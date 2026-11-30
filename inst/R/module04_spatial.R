@@ -68,7 +68,10 @@ sptools_data$ui<-function(id){
                         # time filter: only for Datalists with a Temporal-Attribute
                         div(id=ns("time_filter_box"),style="display: inline-block",
                             pickerInput_fromtop(ns("time_filter"),label = "Time:",choices = c("None"="None"),inline=T),
-                            pickerInput_fromtop_live(ns("time_level"),label = "Period:",choices = NULL,inline=T)
+                            pickerInput_fromtop_live(ns("time_level"),label = "Period:",choices = NULL,inline=T),
+                            div(id=ns("time_range_box"),style="display: inline-block; width: 230px; vertical-align: top",
+                                dateRangeInput(ns("time_range"),label = span("Period:",tipright("First and last date of the period (both included).")),
+                                               start=NULL,end=NULL,separator="to"))
                         ),
                         div(id=ns("time_agg_box"),style="display: inline-block",
                             pickerInput_fromtop(ns("time_agg"),label = span("Same point:",tipright("Several observations share the same coordinates (e.g. several dates of a station). Choose how they become one value per point: the mean, median, sum, minimum or maximum of a numeric variable, or the most frequent class of a factor. With None the points are drawn on top of each other.")),choices = c("None"="none"),inline=T)
@@ -187,7 +190,7 @@ sptools_data$server<-function(id,vals){
       vals$cur_level_filter<-input$level_filter
       vals$cur_choices_map<-input$choices_map
       vals$cur_time_filter<-input$time_filter
-      vals$cur_time_level<-input$time_level
+      vals$cur_time_level<-time_level_value()
       vals$cur_time_agg<-input$time_agg
 
 
@@ -211,24 +214,54 @@ sptools_data$server<-function(id,vals){
       updatePickerInput(session,"time_filter",choices=choices,selected=selected)
       shinyjs::toggle('time_filter_box',condition=length(units)>0)
     })
+    # observations of the selected factor level
+    rows_in_level<-function(data){
+      factors<-attr(data,"factors")
+      if(isTRUE(input$factor_filter!="None")&&isTRUE(input$factor_filter%in%colnames(factors))&&length(input$level_filter)==1){
+        return(as.character(factors[rownames(data),input$factor_filter])%in%input$level_filter)
+      }
+      rep(TRUE,nrow(data))
+    }
     # periods with observations (within the selected factor level)
     observeEvent(list(input$time_filter,input$factor_filter,input$level_filter,data_saved()),{
       req(input$time_filter)
-      req(input$time_filter!="None")
+      req(!input$time_filter%in%c("None","range"))
       data<-data_saved()
       period<-map_time_period(data,input$time_filter)
       req(period)
-      keep<-rep(TRUE,length(period))
-      factors<-attr(data,"factors")
-      if(isTRUE(input$factor_filter!="None")&&isTRUE(input$factor_filter%in%colnames(factors))&&length(input$level_filter)==1){
-        keep<-as.character(factors[rownames(data),input$factor_filter])%in%input$level_filter
-      }
-      choices<-levels(droplevels(period[keep]))
+      choices<-levels(droplevels(period[rows_in_level(data)]))
       selected<-get_selected_from_choices(vals$cur_time_level,choices)
       updatePickerInput(session,"time_level",choices=choices,selected=selected)
     })
+    # date range: limited to the dates with observations; the previous range is kept when it fits
+    observeEvent(list(input$time_filter,input$factor_filter,input$level_filter,data_saved()),{
+      req(identical(input$time_filter,"range"))
+      data<-data_saved()
+      dt<-map_time_dates(data)
+      req(dt)
+      day<-as.Date(format(dt,"%Y-%m-%d"))[rows_in_level(data)]
+      req(any(!is.na(day)))
+      lims<-range(day,na.rm=TRUE)
+      cur<-suppressWarnings(as.Date(as.character(vals$cur_time_range)))
+      keep<-length(cur)==2&&!anyNA(cur)&&cur[1]>=lims[1]&&cur[2]<=lims[2]
+      updateDateRangeInput(session,"time_range",min=lims[1],max=lims[2],
+                           start=if(keep) cur[1] else lims[1],end=if(keep) cur[2] else lims[2])
+    })
+    observeEvent(input$time_range,{
+      vals$cur_time_range<-as.character(input$time_range)
+    })
+    # Period: a picker for one period, two dates for a date range
+    time_level_value<-reactive({
+      if(identical(input$time_filter,"range")){
+        rg<-input$time_range
+        if(length(rg)!=2||anyNA(rg)) return(NULL)
+        return(as.character(sort(rg)))
+      }
+      input$time_level
+    })
     observe({
-      shinyjs::toggle('time_level',condition=isTRUE(input$time_filter!="None"))
+      shinyjs::toggle('time_level',condition=isTRUE(!input$time_filter%in%c("None","range")))
+      shinyjs::toggle('time_range_box',condition=identical(input$time_filter,"range"))
     })
     # how several observations at the same point become one value
     observeEvent(list(data0(),input$var_map),{
@@ -265,7 +298,7 @@ sptools_data$server<-function(id,vals){
         filter=input$factor_filter,
         filter_level=input$level_filter,
         time_unit=input$time_filter,
-        time_level=input$time_level,
+        time_level=time_level_value(),
         time_agg=input$time_agg,
         saved_data=vals$saved_data
       )
@@ -1043,8 +1076,9 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
       if(vals$cur_factor_filter!="None"){
         name_c=paste0(name_c,"-",vals$cur_level_filter)
       }
-      if(isTRUE(vals$cur_time_filter!="None")&&length(vals$cur_time_level)==1){
-        name_c=paste0(name_c,"-",vals$cur_time_level)
+      time_lab<-map_time_label(vals$cur_time_filter,vals$cur_time_level)
+      if(!is.null(time_lab)){
+        name_c=paste0(name_c,"-",gsub(" ","_",time_lab))
       }
       datalist_name=attr(vals$data_map,"datalist")
       mod_downcenter<-callModule(module_server_figs,"downfigs", vals=vals,generic=generic,message="Map", name_c=name_c,datalist_name=datalist_name)
@@ -3750,8 +3784,9 @@ sptools_gg_opts$server_update_scatter3d<-function(id,vals){
           value=paste0(value," - ",vals$cur_level_filter)
         }
       }
-      if(isTRUE(vals$cur_time_filter!="None")&&length(vals$cur_time_level)==1){
-        value=paste0(value," - ",vals$cur_time_level)
+      time_lab<-map_time_label(vals$cur_time_filter,vals$cur_time_level)
+      if(!is.null(time_lab)){
+        value=paste0(value," - ",time_lab)
       }
       return(value)
     })
@@ -3778,8 +3813,9 @@ sptools_gg_opts$server_update_stack<-function(id,vals){
           value=paste0(value," - ",vals$cur_level_filter)
         }
       }
-      if(isTRUE(vals$cur_time_filter!="None")&&length(vals$cur_time_level)==1){
-        value=paste0(value," - ",vals$cur_time_level)
+      time_lab<-map_time_label(vals$cur_time_filter,vals$cur_time_level)
+      if(!is.null(time_lab)){
+        value=paste0(value," - ",time_lab)
       }
       return(value)
     })

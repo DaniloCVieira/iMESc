@@ -51,7 +51,17 @@ get_data_map<-function(saved_data,name,attr,var,filter,filter_level,
     rownames(factors)[fac==filter_level]}
 
   # time filter: observations of the selected period (year, month, season...)
-  if(length(time_unit)==1&&!identical(time_unit,"None")&&length(time_level)==1){
+  if(identical(time_unit,"range")){
+    # date range: time_level holds the first and the last date (both included)
+    if(length(time_level)==2){
+      dt<-map_time_dates(data)
+      lims<-as.Date(as.character(time_level))
+      if(!is.null(dt)&&!anyNA(lims)){
+        day<-as.Date(format(dt,"%Y-%m-%d"))
+        filtered_rows<-intersect(filtered_rows,rownames(data)[which(day>=min(lims)&day<=max(lims))])
+      }
+    }
+  } else if(length(time_unit)==1&&!identical(time_unit,"None")&&length(time_level)==1){
     period<-map_time_period(data,time_unit)
     if(!is.null(period)){
       filtered_rows<-intersect(filtered_rows,rownames(data)[which(as.character(period)==time_level)])
@@ -84,7 +94,7 @@ map_time_units<-function(data){
   time_attr<-as.data.frame(time_attr)
   col<-default_time_col(time_attr)
   if(is_full_date_col(time_attr[[col]])){
-    return(c("Date"="date","Year"="year","Year-month"="ym","Month (any year)"="month","Season (any year)"="season"))
+    return(c("Date"="date","Date range"="range","Year"="year","Year-month"="ym","Month (any year)"="month","Season (any year)"="season"))
   }
   stats::setNames(paste0("col:",colnames(time_attr)),colnames(time_attr))
 }
@@ -99,24 +109,51 @@ map_time_as_date<-function(tt){
   convert_time_column(tt,guess$type,guess$format,guess$custom)
 }
 
+# Temporal-Attribute aligned to the rows of 'data' (NULL when it cannot be aligned)
+#' @export
+map_time_attr<-function(data){
+  time_attr<-attr(data,"time")
+  if(is.null(time_attr)) return(NULL)
+  time_attr<-as.data.frame(time_attr)
+  if(all(rownames(data)%in%rownames(time_attr))) return(time_attr[rownames(data),,drop=FALSE])
+  if(nrow(time_attr)==nrow(data)) return(time_attr)
+  NULL
+}
+
+# dates of the observations of 'data' (from the full date column of its Temporal-Attribute)
+#' @export
+map_time_dates<-function(data){
+  time_attr<-map_time_attr(data)
+  if(is.null(time_attr)||!ncol(time_attr)) return(NULL)
+  col<-default_time_col(time_attr)
+  if(!is_full_date_col(time_attr[[col]])) return(NULL)
+  map_time_as_date(time_attr[[col]])
+}
+
+# label of the time filter for map titles and file names (NULL when there is no time filter)
+#' @export
+map_time_label<-function(unit,level){
+  if(length(unit)!=1||identical(unit,"None")) return(NULL)
+  if(identical(unit,"range")){
+    if(length(level)!=2) return(NULL)
+    return(paste(as.character(level[1]),"to",as.character(level[2])))
+  }
+  if(length(level)!=1) return(NULL)
+  as.character(level)
+}
+
 # period of each observation of 'data' (aligned to its rows) in a unit of map_time_units();
 # a factor whose levels follow the calendar
 #' @export
 map_time_period<-function(data,unit){
-  time_attr<-attr(data,"time")
+  time_attr<-map_time_attr(data)
   if(is.null(time_attr)||length(unit)!=1) return(NULL)
-  time_attr<-as.data.frame(time_attr)
-  if(all(rownames(data)%in%rownames(time_attr))){
-    time_attr<-time_attr[rownames(data),,drop=FALSE]
-  } else if(nrow(time_attr)!=nrow(data)){
-    return(NULL)
-  }
   if(startsWith(unit,"col:")){
     v<-time_attr[[sub("^col:","",unit)]]
     if(is.null(v)) return(NULL)
     return(factor(as.character(v),levels=unique(as.character(v)[order(v)])))
   }
-  dt<-map_time_as_date(time_attr[[default_time_col(time_attr)]])
+  dt<-map_time_dates(data)
   if(is.null(dt)) return(NULL)
   month_i<-as.integer(format(dt,"%m"))
   if(unit=="date"){

@@ -3721,6 +3721,28 @@ temporal_validation$server<-function(id,vals){
         isTRUE(has_temporal_attribute()) &&
         identical(input$time_block_mode,"fixed")
     })
+    # temporal blocks saved in the Factor-Attribute of X (e.g. by another model)
+    factor_cols<-reactive({
+      args<-vals$trainSL_args
+      req(args$data_x)
+      colnames(attr(vals$saved_data[[args$data_x]],"factors"))
+    })
+    # columns just saved (selected by default in the Block column picker)
+    saved_cols<-reactiveVal(NULL)
+    observeEvent(input$time_block_col,{
+      if(!isTRUE(input$time_block_col%in%saved_cols())) saved_cols(NULL)
+    },ignoreInit=TRUE)
+    using_factor_blocks<-reactive({
+      identical(input$time_block_mode,"factor")&&length(tryCatch(factor_cols(),error=function(e) NULL))>0
+    })
+    factor_block_ids<-reactive({
+      args<-vals$trainSL_args
+      req(args$x_train,input$time_block_col)
+      res<-tryCatch(stcv_blocks_from_factor(attr(vals$saved_data[[args$data_x]],"factors"),input$time_block_col,
+                                            rownames(args$x_train),"temporal blocks"),error=function(e) e)
+      validate(need(!inherits(res,"error"),if(inherits(res,"error")) conditionMessage(res) else ""))
+      res
+    })
     scalar_int_or<-function(x,default){
       x<-suppressWarnings(as.integer(x))
       if(length(x)==0 || !is.finite(x[1]) || is.na(x[1])){
@@ -3787,6 +3809,9 @@ temporal_validation$server<-function(id,vals){
     }
 
     effective_k_time<-reactive({
+      if(isTRUE(using_factor_blocks())){
+        return(as.integer(max(2L,length(attr(factor_block_ids(),"levels")))))
+      }
       if(isTRUE(using_fixed_time_blocks())){
         blocks<-make_fixed_time_blocks(get_temporal_vector(),input$time_block_unit,input$time_block_width)
         n_blocks<-length(unique(blocks[!is.na(blocks)]))
@@ -3804,20 +3829,33 @@ temporal_validation$server<-function(id,vals){
     })
     output$time_block_mode_out<-renderUI({
       req(input$time_source)
-      if(!identical(input$time_source,"time") || !isTRUE(has_temporal_attribute())){
+      time_ok<-identical(input$time_source,"time") && isTRUE(has_temporal_attribute())
+      fac_ok<-length(tryCatch(factor_cols(),error=function(e) NULL))>0
+      if(!time_ok && !fac_ok){
         return(NULL)
       }
-      default<-if(!is.null(temporal_dates())) "fixed" else "observed"
-      sel<-get_selected_from_choices(isolate(input$time_block_mode),c("observed","fixed"))
+      choices<-c(if(time_ok) c("Fixed time units"="fixed"),"Observed time levels"="observed",
+                 if(fac_ok) c("Blocks from Factor-Attribute"="factor"))
+      default<-if(time_ok && !is.null(temporal_dates())) "fixed" else "observed"
+      sel<-get_selected_from_choices(isolate(input$time_block_mode),choices)
       pickerInput_fromtop(
         ns("time_block_mode"),
-        span("Temporal block definition:",tipright("Fixed time units: each block is one calendar unit (e.g. 1 month, 7 days, 1 year); the default for dates. Observed time levels: the ordered distinct dates are split into blocks with the same number of dates, which may cover different periods when the sampling is irregular.")),
-        choices=c("Fixed time units"="fixed","Observed time levels"="observed"),
+        span("Temporal block definition:",tipright("Fixed time units: each block is one calendar unit (e.g. 1 month, 7 days, 1 year); the default for dates. Observed time levels: the ordered distinct dates are split into blocks with the same number of dates, which may cover different periods when the sampling is irregular. Blocks from Factor-Attribute: the blocks saved by another scheme (Save blocks to Factor-Attribute, in the Result), so that other models use exactly the same blocks; use the same scheme parameters (initial train, horizon, gap, step, window) to get the same splits.")),
+        choices=choices,
         selected=if(length(sel)) sel else default
       )
     })
 
     output$temporal_block_controls<-renderUI({
+      if(isTRUE(using_factor_blocks())){
+        cols<-factor_cols()
+        sel<-stcv_pick_col(cols,isolate(saved_cols()),isolate(input$time_block_col),"_block$")
+        return(tagList(
+          pickerInput_fromtop(ns("time_block_col"),span("Block column",tipright("Factor-Attribute column with the temporal block of each observation (e.g. tcv_block, saved from the Result of another temporal scheme). The blocks follow the order of their names (T1, T2... T10).")),
+                              choices=cols,selected=sel,options=shinyWidgets::pickerOptions(liveSearch=TRUE)),
+          uiOutput(ns("time_blocks_table"))
+        ))
+      }
       if(isTRUE(using_fixed_time_blocks())){
         block_width<-isolate(input$time_block_width)
         if(is.null(block_width) || is.na(block_width) || block_width<1){
@@ -3853,6 +3891,9 @@ temporal_validation$server<-function(id,vals){
     # temporal block of each training observation, as the scheme will define it
     temporal_block_ids<-reactive({
       tempo<-get_temporal_vector()
+      if(isTRUE(using_factor_blocks())){
+        return(as.integer(factor_block_ids()))
+      }
       if(isTRUE(using_fixed_time_blocks())){
         return(make_fixed_time_blocks(tempo,input$time_block_unit,input$time_block_width))
       }
@@ -4278,7 +4319,9 @@ temporal_validation$server<-function(id,vals){
         coords_source<-"auxiliary"
       }
       tempo<-get_temporal_vector()
-      if(isTRUE(using_fixed_time_blocks())){
+      if(isTRUE(using_factor_blocks())){
+        tempo<-as.integer(factor_block_ids())
+      } else if(isTRUE(using_fixed_time_blocks())){
         tempo<-make_fixed_time_blocks(tempo,input$time_block_unit,input$time_block_width)
       } else if (exists(".stcv_normalize_time_vector", mode = "function", inherits = TRUE)) {
         tempo <- .stcv_normalize_time_vector(tempo)
@@ -4340,6 +4383,7 @@ temporal_validation$server<-function(id,vals){
       input$time_block_mode,
       input$time_block_width,
       input$time_block_unit,
+      input$time_block_col,
       input$initial_train_blocks,
       input$horizon_blocks,
       input$gap_blocks,
@@ -4365,7 +4409,7 @@ temporal_validation$server<-function(id,vals){
       req(input$validation_type)
       vals$cvt_temporal_splits<-NULL
       time_block_size<-suppressWarnings(as.numeric(input$time_block_size))
-      block_size<-if(isTRUE(using_fixed_time_blocks()) || length(time_block_size)==0 || !is.finite(time_block_size[1]) || is.na(time_block_size[1])) NULL else time_block_size[1]
+      block_size<-if(isTRUE(using_fixed_time_blocks()) || isTRUE(using_factor_blocks()) || length(time_block_size)==0 || !is.finite(time_block_size[1]) || is.na(time_block_size[1])) NULL else time_block_size[1]
       rolling_blocks<-scalar_int_or(input$rolling_train_blocks,NA_integer_)
       if(is.na(rolling_blocks)) rolling_blocks<-NULL
       res<-tryCatch({
@@ -4398,7 +4442,8 @@ temporal_validation$server<-function(id,vals){
           time_var = input$time_var,
           k_time = effective_k_time(),
           time_block_size = block_size,
-          time_block_mode = if(isTRUE(using_fixed_time_blocks())) "fixed" else "observed",
+          time_block_mode = if(isTRUE(using_factor_blocks())) "factor" else if(isTRUE(using_fixed_time_blocks())) "fixed" else "observed",
+          time_block_col = if(isTRUE(using_factor_blocks())) input$time_block_col else NULL,
           time_block_width = if(isTRUE(using_fixed_time_blocks())) input$time_block_width else NA,
           time_block_unit = if(isTRUE(using_fixed_time_blocks())) input$time_block_unit else NA,
           initial_train_blocks = if(identical(input$validation_type,"time_block_prequential")) input$initial_train_blocks else NA,
@@ -4488,17 +4533,27 @@ temporal_validation$server<-function(id,vals){
               div(strong("Time source:"),params$time_source),
               div(strong("Time variable:"),params$time_var),
               div(strong("Temporal blocks:"),stcv$meta$n_time_blocks),
-              if(!is.null(params$time_block_mode)) div(strong("Block definition:"),if(identical(params$time_block_mode,"fixed")) paste(params$time_block_width,params$time_block_unit) else "observed time levels"),
+              if(!is.null(params$time_block_mode)) div(strong("Block definition:"),stcv_block_definition(params)),
               if(length(params$horizons)) div(strong("Horizon blocks:"),paste(params$horizons,collapse=", ")),
               if(isTRUE(params$gap_blocks>0)) div(strong("Gap blocks:"),params$gap_blocks),
               div(strong("Generated splits:"),length(vals$cvt$index))
           ),
+          # the blocks of this scheme can be reused by other models (Blocks from Factor-Attribute)
+          if(!identical(params$time_block_mode,"factor"))
+            div(style="display: flex; gap: 6px; align-items: flex-end; flex-wrap: wrap; padding-top: 8px",
+                textInput(ns("cvt_block_prefix"),span("Column prefix",tipright("The temporal block of each training observation is saved in the Factor-Attribute of the X Datalist (column prefix_block). Other models (other algorithms, or another Y of the same observations) can then use exactly the same blocks with 'Temporal block definition: Blocks from Factor-Attribute'. The temporal CV has no random step: with the same blocks and the same scheme parameters (initial train, horizon, gap, step, window) the splits are the same.")),value="tcv",width="140px"),
+                div(style="margin-bottom: 15px",actionButton(ns("cvt_save_blocks"),span(icon("fas fa-save"),"Save blocks to Factor-Attribute"),style="font-size: 12px"))),
           div(class="half-drop-inline",style="padding-top: 8px; overflow-x: auto",
               fixed_dt(tab,pageLength = 10,dom="ltp",round=NULL,scrollY = "160px",scrollX = "300px",
                        extensions = c("FixedHeader"))),
           plot_checker
         )
       })
+    })
+
+    observeEvent(input$cvt_save_blocks,{
+      req(vals$cvt)
+      saved_cols(stcv_save_blocks_observer(vals,attr(vals$cvt,"params")$stcv,input$cvt_block_prefix,"tcv",spatial=FALSE))
     })
 
     observeEvent(input$run_cvt_fold_plot,{
@@ -4549,6 +4604,44 @@ cvsp_info_lines<-function(k,size,hexagon,selection,repeats,source=NULL){
     },
     div(strong("Repeats:"),repeats)
   )
+}
+# how the temporal blocks of a temporal or spatiotemporal scheme were defined
+stcv_block_definition<-function(params){
+  switch(as.character(params$time_block_mode)[1],
+         fixed=paste(params$time_block_width,params$time_block_unit),
+         factor=paste0("Factor-Attribute (",paste(params$time_block_col,collapse=", "),")"),
+         "observed time levels")
+}
+# saves the temporal blocks (and the spatial folds) of a scheme in the Factor-Attribute of X
+stcv_save_blocks_observer<-function(vals,stcv,prefix,default_prefix,spatial=FALSE){
+  args<-vals$trainSL_args
+  dx<-args$data_x
+  req(isTRUE(dx%in%names(vals$saved_data)),!is.null(stcv))
+  data<-vals$saved_data[[dx]]
+  fac<-attr(data,"factors")
+  prefix<-gsub("[^A-Za-z0-9_.]","_",trimws(as.character(prefix)))
+  if(!length(prefix)||!nzchar(prefix)) prefix<-default_prefix
+  res<-tryCatch({
+    cols<-stcv_blocks_to_factors(stcv,rownames(args$x_train),prefix,existing=colnames(fac),spatial=spatial)
+    list(cols=cols,factors=cvsp_add_fold_columns(fac,cols,rownames(data)))
+  },error=function(e) e)
+  if(inherits(res,"error")){
+    showNotification(paste("The blocks could not be saved:",conditionMessage(res)),type="error",duration=8)
+    return(NULL)
+  }
+  attr(vals$saved_data[[dx]],"factors")<-res$factors
+  showNotification(paste0("Saved in the Factor-Attribute of '",dx,"': ",paste(colnames(res$cols),collapse=", "),
+                          ". Other models can use them with 'Blocks from Factor-Attribute'",
+                          if(spatial) " and 'Spatial folds from Factor-Attribute'" else "",
+                          " and the same scheme parameters."),type="message",duration=10)
+  colnames(res$cols)
+}
+# column selected in a picker of Factor-Attribute columns: the one just saved, else the current
+# one, else the first matching 'pattern'
+stcv_pick_col<-function(cols,saved,current,pattern){
+  if(length(saved)&&any(saved%in%cols)) return(saved[saved%in%cols][1])
+  if(length(current)&&current[1]%in%cols) return(current[1])
+  c(grep(pattern,cols,value=TRUE),cols)[1]
 }
 cvsp_scheme_info<-function(scheme){
   cvsp_info_lines(scheme[[1]]$k,scheme[[1]]$size,attr(scheme,"hexagon"),attr(scheme,"selection"),length(scheme),attr(scheme,"source"))
@@ -4805,8 +4898,10 @@ spatiotemporal_validation$ui<-function(id,cvst_params,time_source="numeric"){
                            pickerInput_fromtop(ns("time_source"),span("Time source:",tipright("Use Numeric-Attribute when the temporal column is also a predictor. Use Temporal-Attribute when the temporal column should only define validation folds.")),choices=c("Numeric-Attribute"="numeric","Temporal-Attribute"="time"),selected=time_source),
                            uiOutput(ns("time_var_out")),
                            pickerInput_fromtop(ns("validation_type"),span("Scheme:",tipright("Spatiotemporal block CV tests combinations of temporal blocks and contiguous spatial folds. Prequential spatiotemporal block CV uses past time blocks for training and future blocks for testing.")),choices=c("Spatiotemporal block CV"="spatiotemporal_contiguous_block_cv","Prequential spatiotemporal block CV"="spatiotemporal_contiguous_block_prequential"),selected="spatiotemporal_contiguous_block_cv"),
+                           uiOutput(ns("spatial_source_out")),
                            numericInput(ns("k_spat"),span("Spatial folds",tipright("Number of contiguous spatial folds.")),value=cvst_params$k_spat,min=2,step=1),
                            uiOutput(ns("time_block_mode_out")),
+                           uiOutput(ns("st_block_col_out")),
                            div(id=ns("k_time_box"),
                                numericInput(ns("k_time"),span("Temporal blocks",tipright("Number of temporal blocks used to discretize the time axis: the ordered distinct dates are split into blocks with the same number of dates.")),value=cvst_params$k_time,min=2,step=1)),
                            div(id=ns("fixed_time_box"),style="display: none",
@@ -4996,21 +5091,89 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
       }
     })
     st_dates<-reactive(tryCatch(stcv_as_date(st_time_vector()),error=function(e) NULL))
+    # ---- blocks and spatial folds saved in the Factor-Attribute of X (e.g. by another model)
+    st_factor_cols<-reactive({
+      args<-vals$trainSL_args
+      req(args$data_x)
+      colnames(attr(vals$saved_data[[args$data_x]],"factors"))
+    })
+    st_has_factors<-reactive(length(tryCatch(st_factor_cols(),error=function(e) NULL))>0)
+    # columns just saved (selected by default in the column pickers); a column picked by the user wins
+    saved_cols<-reactiveVal(NULL)
+    saved_space<-reactiveVal(NULL)
+    observeEvent(input$time_block_col,{
+      if(!isTRUE(input$time_block_col%in%saved_cols())) saved_cols(NULL)
+    },ignoreInit=TRUE)
+    observeEvent(input$space_col,{
+      if(!isTRUE(input$space_col%in%saved_space())) saved_space(NULL)
+    },ignoreInit=TRUE)
+    output$spatial_source_out<-renderUI({
+      req(isTRUE(st_has_factors()))
+      cols<-st_factor_cols()
+      sel_src<-get_selected_from_choices(isolate(input$spatial_source),c("create","factor"))
+      sel_col<-stcv_pick_col(cols,isolate(saved_space()),isolate(input$space_col),"_space$|^spcv_")
+      tagList(
+        pickerInput_fromtop(ns("spatial_source"),span("Spatial folds from:",tipright("Contiguous blocks: the spatial folds are created here (cell size, grid, contiguity, seed). Factor-Attribute: the spatial folds saved by another scheme (Save blocks to Factor-Attribute, in the Result; or the folds of a Spatial block CV), so that other models use exactly the same folds.")),
+                            choices=c("Contiguous blocks (created here)"="create","Factor-Attribute"="factor"),selected=if(length(sel_src)) sel_src else "create"),
+        div(id=ns("space_col_box"),
+            pickerInput_fromtop(ns("space_col"),span("Spatial fold column",tipright("Factor-Attribute column with the spatial fold of each observation (e.g. stcv_space).")),
+                                choices=cols,selected=sel_col,options=shinyWidgets::pickerOptions(liveSearch=TRUE)))
+      )
+    })
+    st_factor_space<-reactive({
+      isTRUE(st_has_factors())&&identical(input$spatial_source,"factor")
+    })
+    observe({
+      fs<-isTRUE(tryCatch(st_factor_space(),error=function(e) FALSE))
+      for(id in c("k_spat","cellsize","grid_shape","contiguity","seed")) shinyjs::toggle(id,condition=!fs)
+      shinyjs::toggle("space_col_box",condition=fs)
+    })
+    st_space_ids<-reactive({
+      args<-vals$trainSL_args
+      req(args$x_train,input$space_col)
+      res<-tryCatch(stcv_blocks_from_factor(attr(vals$saved_data[[args$data_x]],"factors"),input$space_col,
+                                            rownames(args$x_train),"spatial folds",max_levels=50),error=function(e) e)
+      validate(need(!inherits(res,"error"),if(inherits(res,"error")) conditionMessage(res) else ""))
+      res
+    })
+    output$st_block_col_out<-renderUI({
+      req(isTRUE(st_factor_blocks()))
+      cols<-st_factor_cols()
+      sel<-stcv_pick_col(cols,isolate(saved_cols()),isolate(input$time_block_col),"_block$")
+      pickerInput_fromtop(ns("time_block_col"),span("Block column",tipright("Factor-Attribute column with the temporal block of each observation (e.g. stcv_block). The blocks follow the order of their names (T1, T2... T10).")),
+                          choices=cols,selected=sel,options=shinyWidgets::pickerOptions(liveSearch=TRUE))
+    })
+    st_factor_blocks<-reactive({
+      isTRUE(st_has_factors())&&identical(input$time_block_mode,"factor")
+    })
+    st_factor_block_ids<-reactive({
+      args<-vals$trainSL_args
+      req(args$x_train,input$time_block_col)
+      res<-tryCatch(stcv_blocks_from_factor(attr(vals$saved_data[[args$data_x]],"factors"),input$time_block_col,
+                                            rownames(args$x_train),"temporal blocks"),error=function(e) e)
+      validate(need(!inherits(res,"error"),if(inherits(res,"error")) conditionMessage(res) else ""))
+      res
+    })
+
     output$time_block_mode_out<-renderUI({
-      req(identical(input$time_source,"time"))
-      req(!is.null(st_dates()))
-      sel<-get_selected_from_choices(isolate(input$time_block_mode),c("fixed","observed"))
+      time_ok<-identical(input$time_source,"time")&&!is.null(st_dates())
+      fac_ok<-isTRUE(st_has_factors())
+      req(time_ok||fac_ok)
+      choices<-c(if(time_ok) c("Fixed time units"="fixed"),"Observed time levels"="observed",
+                 if(fac_ok) c("Blocks from Factor-Attribute"="factor"))
+      sel<-get_selected_from_choices(isolate(input$time_block_mode),choices)
       pickerInput_fromtop(ns("time_block_mode"),
-                          span("Temporal block definition:",tipright("Fixed time units: each temporal block is one calendar unit (e.g. 1 month, 7 days, 1 year); the default for dates. Observed time levels: the ordered distinct dates are split into blocks with the same number of dates, which may cover different periods when the sampling is irregular.")),
-                          choices=c("Fixed time units"="fixed","Observed time levels"="observed"),
-                          selected=if(length(sel)) sel else "fixed")
+                          span("Temporal block definition:",tipright("Fixed time units: each temporal block is one calendar unit (e.g. 1 month, 7 days, 1 year); the default for dates. Observed time levels: the ordered distinct dates are split into blocks with the same number of dates, which may cover different periods when the sampling is irregular. Blocks from Factor-Attribute: the blocks saved by another scheme, so that other models use exactly the same blocks; use the same scheme parameters to get the same splits.")),
+                          choices=choices,
+                          selected=if(length(sel)) sel else if(time_ok) "fixed" else "observed")
     })
     st_fixed<-reactive({
       identical(input$time_source,"time")&&!is.null(st_dates())&&identical(input$time_block_mode,"fixed")
     })
     observe({
       fixed<-isTRUE(tryCatch(st_fixed(),error=function(e) FALSE))
-      shinyjs::toggle("k_time_box",condition=!fixed)
+      fb<-isTRUE(tryCatch(st_factor_blocks(),error=function(e) FALSE))
+      shinyjs::toggle("k_time_box",condition=!fixed&&!fb)
       shinyjs::toggle("fixed_time_box",condition=fixed)
     })
     # suggested unit from the sampling step, when the temporal column changes
@@ -5021,9 +5184,11 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
       stcv_fixed_blocks(st_dates(),input$time_block_unit%||%"month",input$time_block_width)
     })
     st_k_time<-reactive({
+      if(isTRUE(st_factor_blocks())) return(max(2L,length(attr(st_factor_block_ids(),"levels"))))
       if(isTRUE(st_fixed())) max(2L,length(unique(st_fixed_blocks()))) else input$k_time
     })
     st_block_ids<-reactive({
+      if(isTRUE(st_factor_blocks())) return(as.integer(st_factor_block_ids()))
       if(isTRUE(st_fixed())) return(st_fixed_blocks())
       tempo<-st_time_vector()
       tnorm<-if(exists(".stcv_normalize_time_vector",mode="function",inherits=TRUE)) .stcv_normalize_time_vector(tempo) else tempo
@@ -5076,7 +5241,8 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
       g<-suppressWarnings(as.integer(input$gap_blocks))
       if(!length(g)||is.na(g[1])||g[1]<0) 0L else g[1]
     })
-    observeEvent(list(input$time_source,input$time_var,input$validation_type,input$k_spat,input$k_time,input$cellsize,input$grid_shape,input$contiguity,input$seed,input$initial_train_blocks,input$horizon_blocks,input$gap_blocks,input$step_blocks,input$temporal_window,input$rolling_train_blocks,input$time_block_mode,input$time_block_unit,input$time_block_width),{
+    observeEvent(list(input$time_source,input$time_var,input$validation_type,input$k_spat,input$k_time,input$cellsize,input$grid_shape,input$contiguity,input$seed,input$initial_train_blocks,input$horizon_blocks,input$gap_blocks,input$step_blocks,input$temporal_window,input$rolling_train_blocks,input$time_block_mode,input$time_block_unit,input$time_block_width,
+                      input$time_block_col,input$spatial_source,input$space_col),{
       reset_cvst()
     },ignoreInit=TRUE)
     # scheme cleared elsewhere (training setup changed): ask for a new one
@@ -5106,7 +5272,9 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
         validate(need(input$time_var%in%colnames(args$x_train),"Selected temporal column was not found in the training predictors."))
         args$x_train[,input$time_var]
       }
-      if(isTRUE(st_fixed())){
+      if(isTRUE(st_factor_blocks())){
+        tempo<-as.integer(st_factor_block_ids())
+      } else if(isTRUE(st_fixed())){
         tempo<-st_fixed_blocks()
       } else if(exists(".stcv_normalize_time_vector",mode="function",inherits=TRUE)){
         tempo<-.stcv_normalize_time_vector(tempo)
@@ -5131,7 +5299,8 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
     observeEvent(input$run_cvst,{
       vals$cvst_splits<-NULL
       res<-tryCatch({
-        validate(need(!is.na(input$cellsize) && input$cellsize>0,"Cell size must be provided. Use the Cell Size Evaluation tab or enter it manually."))
+        space_fac<-isTRUE(st_factor_space())
+        if(!space_fac) validate(need(!is.na(input$cellsize) && input$cellsize>0,"Cell size must be provided. Use the Cell Size Evaluation tab or enter it manually."))
         cv_args<-list(
           df=build_cvst_df(),
           spattime_names=c("Lon","Lat","Tempo"),
@@ -5146,6 +5315,8 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
           seed=if(is.na(input$seed)) NULL else input$seed,
           verbose=FALSE
         )
+        # spatial folds saved in the Factor-Attribute (no cell size, grid or seed)
+        if(space_fac) cv_args$fold_sp<-as.integer(st_space_ids())
         if(identical(input$validation_type,"spatiotemporal_contiguous_block_prequential")){
           cv_args$initial_train_blocks<-input$initial_train_blocks
           cv_args$horizon_blocks<-max(st_horizons())
@@ -5162,9 +5333,11 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
           validation_type=input$validation_type,
           time_source=input$time_source,
           time_var=input$time_var,
-          k_spat=input$k_spat,
+          k_spat=if(space_fac) nlevels(cv_obj$data$fold_sp) else input$k_spat,
+          spatial_source=if(space_fac) input$space_col else NULL,
           k_time=st_k_time(),
-          time_block_mode=if(isTRUE(st_fixed())) "fixed" else "observed",
+          time_block_mode=if(isTRUE(st_factor_blocks())) "factor" else if(isTRUE(st_fixed())) "fixed" else "observed",
+          time_block_col=if(isTRUE(st_factor_blocks())) input$time_block_col else NULL,
           time_block_width=if(isTRUE(st_fixed())) input$time_block_width else NA,
           time_block_unit=if(isTRUE(st_fixed())) input$time_block_unit else NA,
           cellsize=input$cellsize,
@@ -5207,14 +5380,19 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
           div(style="background: #dbf4ffff; padding: 10px; font-size: 12px",
               div(strong("Spatiotemporal CV scheme:")),
               div(strong("Scheme: "),params$validation_type),
-              div(strong("Spatial folds: "),params$k_spat),
+              div(strong("Spatial folds: "),params$k_spat,if(length(params$spatial_source)) paste0(" (Factor-Attribute: ",params$spatial_source,")")),
               div(strong("Temporal blocks: "),params$k_time),
-              if(!is.null(params$time_block_mode)) div(strong("Block definition: "),if(identical(params$time_block_mode,"fixed")) paste(params$time_block_width,params$time_block_unit) else "observed time levels"),
-              div(strong("Cell size: "),params$cellsize," meters"),
+              if(!is.null(params$time_block_mode)) div(strong("Block definition: "),stcv_block_definition(params)),
+              if(!length(params$spatial_source)) div(strong("Cell size: "),params$cellsize," meters"),
               if(length(params$horizons)) div(strong("Horizon blocks: "),paste(params$horizons,collapse=", ")),
               if(isTRUE(params$gap_blocks>0)) div(strong("Gap blocks: "),params$gap_blocks),
               div(strong("Generated splits: "),length(vals$cvst$index))
           ),
+          # the blocks and spatial folds can be reused by other models
+          if(!identical(params$time_block_mode,"factor")||!length(params$spatial_source))
+            div(style="display: flex; gap: 6px; align-items: flex-end; flex-wrap: wrap; padding-top: 8px",
+                textInput(ns("cvst_block_prefix"),span("Column prefix",tipright("The temporal block and the spatial fold of each training observation are saved in the Factor-Attribute of the X Datalist (columns prefix_block and prefix_space). Other models (other algorithms, or another Y of the same observations) can then use exactly the same blocks and folds ('Blocks from Factor-Attribute' and 'Spatial folds from: Factor-Attribute'). With the same scheme parameters (initial train, horizon, gap, step, window) the splits are the same.")),value="stcv",width="140px"),
+                div(style="margin-bottom: 15px",actionButton(ns("cvst_save_blocks"),span(icon("fas fa-save"),"Save blocks to Factor-Attribute"),style="font-size: 12px"))),
           div(class="half-drop-inline",style="padding-top: 8px; overflow-x: auto",
               fixed_dt(tab,pageLength=10,dom="ltp",round=NULL,scrollY="160px",scrollX="300px",extensions=c("FixedHeader"))),
           div(style="border-top: 1px solid #dddddd; margin-top: 10px; padding-top: 8px;",
@@ -5230,6 +5408,13 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
           )
         )
       })
+    })
+
+    observeEvent(input$cvst_save_blocks,{
+      req(vals$cvst)
+      new<-stcv_save_blocks_observer(vals,attr(vals$cvst,"params")$stcv,input$cvst_block_prefix,"stcv",spatial=TRUE)
+      saved_cols(new[1])
+      saved_space(new[2])
     })
 
     observeEvent(input$run_cvst_fold_plot,{
@@ -6202,6 +6387,7 @@ sl_validation$server<-function(id,vals){
             div(strong("Time source: "), params$time_source),
             div(strong("Time variable: "), params$time_var),
             div(strong("Temporal blocks: "), stcv$meta$n_time_blocks),
+            if(identical(params$time_block_mode,"factor")) div(strong("Blocks from: "), stcv_block_definition(params)),
             div(strong("Generated splits: "), length(vals$cvt$index))
         )
 
@@ -6223,9 +6409,10 @@ sl_validation$server<-function(id,vals){
         div(style="background-color:#dbf4ffff; padding: 10px; font-size: 12px",
             div(strong("Spatiotemporal CV scheme:")),
             div(strong("Scheme: "), params$validation_type),
-            div(strong("Spatial folds: "), params$k_spat),
+            div(strong("Spatial folds: "), params$k_spat, if(length(params$spatial_source)) paste0(" (Factor-Attribute: ",params$spatial_source,")")),
             div(strong("Temporal blocks: "), stcv$meta$n_time_blocks),
-            div(strong("Cell size: "), params$cellsize, " meters"),
+            if(identical(params$time_block_mode,"factor")) div(strong("Blocks from: "), stcv_block_definition(params)),
+            if(!length(params$spatial_source)) div(strong("Cell size: "), params$cellsize, " meters"),
             div(strong("Generated splits: "), length(vals$cvst$index))
         )
 

@@ -1607,18 +1607,21 @@ stcv_to_caret <- function(cv_obj, drop_empty = TRUE) {
 
   data_out <- cv_obj$data
   row_index_var <- if (".rowid_original" %in% names(data_out)) ".rowid_original" else NULL
+  # rows in increasing order: the same split gives the same training rows in the same order (the
+  # order of the rows changes the fit of models with random steps, e.g. the bootstrap of a random
+  # forest), also when the scheme is rebuilt from the blocks saved in the Factor-Attribute
   index <- lapply(splits, function(sp) {
     if (is.null(row_index_var)) {
-      sp$train_idx
+      sort(sp$train_idx)
     } else {
-      data_out[[row_index_var]][sp$train_idx]
+      sort(data_out[[row_index_var]][sp$train_idx])
     }
   })
   indexOut <- lapply(splits, function(sp) {
     if (is.null(row_index_var)) {
-      sp$test_idx
+      sort(sp$test_idx)
     } else {
-      data_out[[row_index_var]][sp$test_idx]
+      sort(data_out[[row_index_var]][sp$test_idx])
     }
   })
   split_names <- vapply(splits, function(x) {
@@ -1721,6 +1724,7 @@ make_st_validation <- function(df, spattime_names = c("Lon", "Lat", "Tempo"),
                                spatial_work_crs = 3857,
                                drop_na_test = TRUE,
                                verbose = TRUE,
+                               fold_sp = NULL,
                                ...) {
   validation_type <- match.arg(validation_type)
   spatial_selection <- match.arg(spatial_selection)
@@ -1765,17 +1769,34 @@ make_st_validation <- function(df, spattime_names = c("Lon", "Lat", "Tempo"),
     ))
   }
 
-  dat <- make_spatial_folds(
-    df = dat,
-    k_spat = k_spat,
-    selection = spatial_selection,
-    var_name = response,
-    cellsize = cellsize,
-    cellsize_units = cellsize_units,
-    spatial_crs = spatial_crs,
-    spatial_work_crs = spatial_work_crs,
-    ...
-  )
+  if (!is.null(fold_sp)) {
+    # spatial folds given (e.g. read from the Factor-Attribute), in the original row order of df
+    if (length(fold_sp) != nrow(dat)) {
+      stop("fold_sp must have one spatial fold per row of df.")
+    }
+    fs <- fold_sp[dat$.rowid_original]
+    dat$fold_sp <- factor(fs, levels = sort(unique(fs)))
+    dat <- .stcv_restore_attrs(
+      dat,
+      stcv_names = attr(dat, "stcv_names"),
+      stcv_info = attr(dat, "stcv_info"),
+      spatial_folds_info = list(lon = space_names[1], lat = space_names[2],
+                                k_spat = nlevels(dat$fold_sp), selection = "Factor-Attribute",
+                                engine = "given")
+    )
+  } else {
+    dat <- make_spatial_folds(
+      df = dat,
+      k_spat = k_spat,
+      selection = spatial_selection,
+      var_name = response,
+      cellsize = cellsize,
+      cellsize_units = cellsize_units,
+      spatial_crs = spatial_crs,
+      spatial_work_crs = spatial_work_crs,
+      ...
+    )
+  }
 
   if (validation_type == "spatiotemporal_contiguous_block_cv") {
     return(make_st_contiguous_block_cv(
@@ -2355,4 +2376,64 @@ stcv_time_context<-function(time,blocks){
     }
   }
   list(steps_per_block=max(1,spb),irregular=irregular,repeated_steps=anyDuplicated(tv[!is.na(tv)])>0)
+}
+
+# ---- Blocks saved in / read from the Factor-Attribute (Temporal and Spatiotemporal CV) ------
+# The temporal CV has no random step: the same temporal blocks and the same parameters (scheme,
+# initial train, horizon, gap, step, window) give the same splits. Saving the temporal block of
+# each observation (and the spatial fold, the random part of the spatiotemporal CV) in the
+# Factor-Attribute lets other models (other algorithms, another Y of the same observations, or
+# another session) use exactly the same blocks.
+# stcv: scheme of make_st_validation(); ids: IDs of the training rows (in the order used to build it)
+#' @export
+stcv_blocks_to_factors<-function(stcv,ids,prefix="tcv",existing=character(0),spatial=FALSE){
+  dat<-stcv$data
+  if(is.null(dat)||!"fold_time"%in%names(dat)) stop("The scheme has no temporal blocks.")
+  rows<-if(".rowid_original"%in%names(dat)) dat$.rowid_original else seq_len(nrow(dat))
+  if(max(rows)>length(ids)) stop("The scheme does not match the training observations.")
+  ft<-factor(dat$fold_time)
+  tb<-rep(NA_character_,length(ids))
+  tb[rows]<-as.character(ft)
+  cols<-list(block=factor(tb,levels=levels(ft)))
+  if(isTRUE(spatial)){
+    if(!"fold_sp"%in%names(dat)) stop("The scheme has no spatial folds.")
+    fs<-dat$fold_sp
+    lab<-ifelse(is.na(fs),NA,paste0("S",as.character(fs)))
+    lev<-unique(lab[!is.na(lab)])
+    num<-suppressWarnings(as.numeric(gsub("[^0-9.]","",lev)))
+    if(!anyNA(num)) lev<-lev[order(num)]
+    sp<-rep(NA_character_,length(ids))
+    sp[rows]<-lab
+    cols$space<-factor(sp,levels=lev)
+  }
+  new<-paste0(prefix,"_",names(cols))
+  new<-make.unique(c(existing,new),sep="_")[length(existing)+seq_along(new)]
+  df<-data.frame(cols,row.names=ids,check.names=FALSE)
+  colnames(df)<-new
+  df
+}
+
+# blocks (or folds) of the training observations read from a Factor-Attribute column: an integer
+# code per observation following the order of the levels (numeric order of their names, e.g.
+# T2 before T10). what: "temporal blocks" or "spatial folds", for the messages
+#' @export
+stcv_blocks_from_factor<-function(factors,col,ids,what="temporal blocks",max_levels=Inf){
+  if(length(col)!=1||!nzchar(col)) stop("Select the Factor-Attribute column with the ",what,".")
+  if(is.null(factors)) stop("The X Datalist has no Factor-Attribute.")
+  if(!col%in%colnames(factors)) stop("Column not found in the Factor-Attribute: ",col)
+  out<-setdiff(ids,rownames(factors))
+  if(length(out)) stop(length(out)," training observation(s) are not in the Factor-Attribute (e.g. ",paste(utils::head(out,3),collapse=", "),").")
+  v<-factors[ids,col]
+  lev<-if(is.factor(v)) levels(droplevels(v)) else sort(unique(as.character(v[!is.na(v)])))
+  v<-as.character(v)
+  if(anyNA(v)){
+    stop(sprintf("'%s' has no %s for %d training observation(s) (e.g. %s).",col,sub("s$","",what),sum(is.na(v)),
+                 paste(utils::head(ids[is.na(v)],3),collapse=", ")))
+  }
+  num<-suppressWarnings(as.numeric(gsub("[^0-9.]","",lev)))
+  if(!anyNA(num)&&!anyDuplicated(num)) lev<-lev[order(num)]
+  if(length(lev)<2) stop(sprintf("'%s' needs at least 2 %s.",col,what))
+  # e.g. an ID column chosen as spatial folds: one fold per observation
+  if(length(lev)>max_levels) stop(sprintf("'%s' has %d different values: it does not look like a column of %s (at most %d).",col,length(lev),what,max_levels))
+  structure(match(v,lev),levels=lev)
 }

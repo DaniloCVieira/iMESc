@@ -72,7 +72,7 @@ check_model
 
 #' @export
 # Environmental breadth (EB), niche breadth (NB) and niche position (NP) of each species along an
-# axis of the OMI analysis (Doledec et al. 2000), as in Vieira et al. ("A simulation-based framework to explore
+# axis of the OMI analysis (Doledec et al. 2000), as in Vieira & Fonseca (2019, Oecologia 190: 535-545; "A simulation-based framework to explore
 # the importance of non-selection and selection processes in structuring ecological
 # communities"). On the site scores of the chosen axis: NP is the abundance-weighted mean, NB is
 # twice the abundance-weighted standard deviation around NP, and EB is the range of the scores of

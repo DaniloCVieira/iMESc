@@ -61,7 +61,7 @@ niche_help_content<-function(){
                 em("Tol")," (tolerance: niche breadth along the OMI axes; small values = specialists) and ",em("Rtol")," (residual tolerance: niche variability not explained by the OMI axes), with their percentages of the inertia."),
         tags$li(strong("Species, variable and site coordinates: "),"positions of the niche centres, of the environmental variables and of the observations on the OMI axes."),
         tags$li(strong("Axis upon niche axis: "),"the PCA axes projected on the OMI axes."),
-        tags$li(strong("EBNB: "),"along one OMI axis (",em("Axis"),"), using the scores of the observations:",
+        tags$li(strong("EBNB "),"(Vieira & Fonseca 2019): along one OMI axis (",em("Axis"),"), using the scores of the observations:",
                 tags$ul(
                   tags$li(strong("NP"),", niche position: the mean score weighted by the abundance of the species;"),
                   tags$li(strong("NB"),", niche breadth: twice the abundance-weighted standard deviation around NP;"),
@@ -73,7 +73,7 @@ niche_help_content<-function(){
       tags$ul(
         tags$li("Doledec S., Chessel D., Gimaret-Carpentier C. (2000). Niche separation in community analysis: a new method. Ecology 81(10): 2914-2927."),
         tags$li("Dray S., Dufour A.-B. (2007). The ade4 package: implementing the duality diagram for ecologists. Journal of Statistical Software 22(4): 1-20."),
-        tags$li("Vieira et al. A simulation-based framework to explore the importance of non-selection and selection processes in structuring ecological communities (EB and NB).")
+        tags$li("Vieira D.C., Fonseca G. (2019). A simulation-based framework to explore the importance of non-selection and selection processes in structuring ecological communities. Oecologia 190(3): 535-545 (EB and NB).")
       )
   )
 }

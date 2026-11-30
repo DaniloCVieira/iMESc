@@ -4215,13 +4215,34 @@ temporal_validation$server<-function(id,vals){
           )
         )
       }
-      pickerInput_fromtop(
-        ns("time_var"),
-        span("Time variable:",tipright("Column that defines temporal order or temporal groups.")),
-        choices = choices,
-        selected = get_selected_from_choices(vals$cur_cvt_time_var, choices),
-        options=shinyWidgets::pickerOptions(liveSearch = TRUE, windowPadding="top")
+      # Temporal-Attribute: a full date by default (a part of the date such as Day is not chronological)
+      selected<-if(identical(time_source,"time")&&!isTRUE(vals$cur_cvt_time_var%in%choices)){
+        default_time_col(attr(data_x,"time"))
+      } else{
+        get_selected_from_choices(vals$cur_cvt_time_var, choices)
+      }
+      div(
+        pickerInput_fromtop(
+          ns("time_var"),
+          span("Time variable:",tipright("Column that defines temporal order or temporal groups.")),
+          choices = choices,
+          selected = selected,
+          options=shinyWidgets::pickerOptions(liveSearch = TRUE, windowPadding="top")
+        ),
+        uiOutput(ns("time_var_check"))
       )
+    })
+
+    output$time_var_check<-renderUI({
+      req(identical(input$time_source,"time"))
+      req(input$time_var)
+      args<-vals$trainSL_args
+      req(args$data_x)
+      msg<-time_col_warning(attr(vals$saved_data[[args$data_x]],"time"),input$time_var,
+                            consequence="the temporal blocks would put together unrelated dates and 'past' and 'future' would not follow the calendar (with a date, blocks of a month or a year come from the block unit and width)")
+      if(is.null(msg)) return(NULL)
+      div(style="padding: 6px 8px; margin-bottom: 8px; background: #fde2e1; border-left: 4px solid #b42318; font-size: 12px; color: #7a271a",
+          icon("triangle-exclamation"),strong(" Time variable: "),msg)
     })
 
     observeEvent(input$time_var,{
@@ -4933,7 +4954,28 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
       if(length(choices)==0){
         return(div(style="padding: 8px; background: #fff8dbff; font-size: 12px",em("No temporal column is available in the selected source.")))
       }
-      pickerInput_fromtop(ns("time_var"),span("Time variable:",tipright("Column that defines temporal order or temporal groups.")),choices=choices,selected=get_selected_from_choices(vals$cur_cvst_time_var,choices),options=shinyWidgets::pickerOptions(liveSearch=TRUE,windowPadding="top"))
+      # Temporal-Attribute: a full date by default (a part of the date such as Day is not chronological)
+      selected<-if(identical(input$time_source,"time")&&!isTRUE(vals$cur_cvst_time_var%in%choices)){
+        default_time_col(attr(data_x,"time"))
+      } else{
+        get_selected_from_choices(vals$cur_cvst_time_var,choices)
+      }
+      div(
+        pickerInput_fromtop(ns("time_var"),span("Time variable:",tipright("Column that defines temporal order or temporal groups.")),choices=choices,selected=selected,options=shinyWidgets::pickerOptions(liveSearch=TRUE,windowPadding="top")),
+        uiOutput(ns("time_var_check"))
+      )
+    })
+
+    output$time_var_check<-renderUI({
+      req(identical(input$time_source,"time"))
+      req(input$time_var)
+      args<-vals$trainSL_args
+      req(args$data_x)
+      msg<-time_col_warning(attr(vals$saved_data[[args$data_x]],"time"),input$time_var,
+                            consequence="the temporal blocks would put together unrelated dates and 'past' and 'future' would not follow the calendar (with a date, blocks of a month or a year come from the block unit and width)")
+      if(is.null(msg)) return(NULL)
+      div(style="padding: 6px 8px; margin-bottom: 8px; background: #fde2e1; border-left: 4px solid #b42318; font-size: 12px; color: #7a271a",
+          icon("triangle-exclamation"),strong(" Time variable: "),msg)
     })
     observeEvent(input$time_var,{vals$cur_cvst_time_var<-input$time_var})
     observeEvent(input$time_source,{vals$cur_cvst_time_var<-NULL})

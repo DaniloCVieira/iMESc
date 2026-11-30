@@ -8026,6 +8026,7 @@ tool2_tab10$ui<-function(id){
                        ),
                        div(
                          uiOutput(ns("time_col_ui")),
+                         uiOutput(ns("time_col_check")),
                          uiOutput(ns("group_by_coords_ui"))
                        ),
                        checkboxInput(
@@ -8318,10 +8319,29 @@ tool2_tab10$server<-function(id,vals){
       }
       pickerInput_fromtop_live(
         session$ns("time_col"),
-        tiphelp5("Temporal column","Temporal attribute used to order lags, rolling summaries, LED, and seasonal predictors."),
+        tiphelp5("Temporal column","Temporal attribute used to order lags, rolling summaries, LED, and seasonal predictors. Use a full date (or date-time): a part of the date such as Day or Month does not give the chronological order."),
         choices=colnames(time_attr),
-        selected=colnames(time_attr)[1]
+        selected=default_time_col(time_attr)
       )
+    })
+
+    # the order given by the temporal column must be chronological: warns when a part of the date
+    # is selected (e.g. Day instead of Date) or when several observations of a series share a time
+    output$time_col_check<-renderUI({
+      dat<-data_x()
+      req(input$time_col)
+      msgs<-time_col_warning(attr(dat,"time"),input$time_col)
+      if(is.null(msgs)){
+        tt<-get_time_values(dat,input$time_col)
+        if(!is.null(tt)&&anyDuplicated(paste(as.character(get_series_groups(dat)),as.character(tt)))){
+          msgs<-paste0("Several observations share the same value of '",input$time_col,"' within a series",
+                       if(!isTRUE(input$group_by_coords)||is.null(attr(dat,"coords"))) " (no Group by coordinates)" else "",
+                       ": their order is not chronological, so lags, leads and windows move through them in row order.")
+        }
+      }
+      if(is.null(msgs)) return(NULL)
+      div(style="padding: 6px 8px; margin-bottom: 8px; background: #fde2e1; border-left: 4px solid #b42318; font-size: 12px; color: #7a271a",
+          icon("triangle-exclamation"),strong(" Temporal column: "),msgs)
     })
 
     output$group_by_coords_ui<-renderUI({
@@ -8996,7 +9016,7 @@ tool2_tab10$server<-function(id,vals){
         updatePickerInput(session,"vars",choices=num_cols,selected=num_cols[1])
         time_attr<-attr(dat,"time")
         if(!is.null(time_attr)&&ncol(as.data.frame(time_attr))){
-          updatePickerInput(session,"time_col",selected=colnames(time_attr)[1])
+          updatePickerInput(session,"time_col",selected=default_time_col(time_attr))
         }
       }
       updateTextInput(session,"prefix",value="")
@@ -9149,6 +9169,7 @@ tool2_tab11$ui<-function(id){
                          value=""
                        ),
                        uiOutput(ns("time_col_ui")),
+                       uiOutput(ns("time_col_check")),
                        uiOutput(ns("coords_status_ui"))
                      )
                    ),
@@ -9328,10 +9349,19 @@ tool2_tab11$server<-function(id,vals){
       }
       pickerInput_fromtop_live(
         session$ns("time_col"),
-        tiphelp5("Temporal column","Optional temporal attribute used by same-time spatial summaries and space-time lag features."),
+        tiphelp5("Temporal column","Optional temporal attribute used by same-time spatial summaries and space-time lag features. Use a full date (or date-time): a part of the date such as Day or Month groups different dates together."),
         choices=colnames(time_attr),
-        selected=colnames(time_attr)[1]
+        selected=default_time_col(time_attr)
       )
+    })
+
+    output$time_col_check<-renderUI({
+      dat<-data_x()
+      req(input$time_col)
+      msg<-time_col_warning(attr(dat,"time"),input$time_col)
+      if(is.null(msg)) return(NULL)
+      div(style="padding: 6px 8px; margin-bottom: 8px; background: #fde2e1; border-left: 4px solid #b42318; font-size: 12px; color: #7a271a",
+          icon("triangle-exclamation"),strong(" Temporal column: "),msg)
     })
 
     output$coords_status_ui<-renderUI({

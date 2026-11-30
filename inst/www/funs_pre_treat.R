@@ -430,6 +430,48 @@ guess_time_settings<-function(x){
   res
 }
 
+# Temporal-Attribute column selected by default in the temporal tools: a full date or date-time
+# (Date/POSIXct, or text read as a date), else the column with the most distinct values. The
+# first column was used before, and a part of the date (Year, Month, Day) does not give the
+# chronological order of the observations
+#' @export
+is_full_date_col<-function(x){
+  if(inherits(x,c("Date","POSIXt"))) return(TRUE)
+  if(is.numeric(x)) return(FALSE)
+  g<-tryCatch(guess_time_settings(x),error=function(e) NULL)
+  !is.null(g)&&isTRUE(g$type%in%c("date","datetime"))
+}
+#' @export
+default_time_col<-function(time_attr){
+  if(is.null(time_attr)) return(NULL)
+  time_attr<-as.data.frame(time_attr)
+  cols<-colnames(time_attr)
+  if(!length(cols)) return(NULL)
+  is_date<-vapply(time_attr,is_full_date_col,logical(1))
+  n_unique<-vapply(time_attr,function(x) as.numeric(length(unique(x[!is.na(x)]))),numeric(1))
+  cand<-if(any(is_date)) which(is_date) else seq_along(cols)
+  cols[cand[which.max(n_unique[cand])]]
+}
+
+# Warning when a full date column exists and the selected temporal column has fewer distinct
+# values (e.g. 'Day' instead of 'Date'): ordering by it is not chronological, because
+# observations of different dates that share its value come together. NULL when there is no issue
+#' @export
+time_col_warning<-function(time_attr,time_col,consequence="lags, leads and windows would mix unrelated dates"){
+  if(is.null(time_attr)||length(time_col)!=1) return(NULL)
+  time_attr<-as.data.frame(time_attr)
+  if(!time_col%in%colnames(time_attr)) return(NULL)
+  best<-default_time_col(time_attr)
+  if(is.null(best)||identical(best,time_col)||!is_full_date_col(time_attr[[best]])) return(NULL)
+  n_distinct<-function(x) length(unique(x[!is.na(x)]))
+  n_sel<-n_distinct(time_attr[[time_col]])
+  n_best<-n_distinct(time_attr[[best]])
+  if(n_sel>=n_best) return(NULL)
+  paste0("'",time_col,"' has only ",n_sel," distinct values, while '",best,"' has ",n_best,
+         ". '",time_col,"' looks like a part of the date: ordering by it is not chronological (observations of different dates that share the same '",
+         time_col,"' come together), so ",consequence,". Select '",best,"'.")
+}
+
 # ---- Outlier handling (Options > Outlier Handling) -----------------------------------------
 # Detection works on (optionally transformed) values, by variable and group; limits are
 # reported back in the original units so that values can be capped.

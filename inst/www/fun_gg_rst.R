@@ -31,7 +31,8 @@ validate_data<-function(data){
 
 #' @export
 
-get_data_map<-function(saved_data,name,attr,var,filter,filter_level){
+get_data_map<-function(saved_data,name,attr,var,filter,filter_level,
+                       time_unit="None",time_level=NULL,time_agg="none",agg_by=NULL){
 
   req(  all(sapply(list(name,  attr,  var,  filter),length)>0))
   data<-saved_data[[name]]
@@ -49,12 +50,124 @@ get_data_map<-function(saved_data,name,attr,var,filter,filter_level){
     fac<-factors[,filter]
     rownames(factors)[fac==filter_level]}
 
+  # time filter: observations of the selected period (year, month, season...)
+  if(length(time_unit)==1&&!identical(time_unit,"None")&&length(time_level)==1){
+    period<-map_time_period(data,time_unit)
+    if(!is.null(period)){
+      filtered_rows<-intersect(filtered_rows,rownames(data)[which(as.character(period)==time_level)])
+    }
+  }
+
   req(var%in%colnames(data_selected))
   newdata<-data_selected[filtered_rows,var, drop=F]
+  # several observations at the same coordinates (e.g. several dates): one value per point
+  if(length(time_agg)==1&&!identical(time_agg,"none")&&nrow(newdata)){
+    by<-NULL
+    if(length(agg_by)==1&&agg_by%in%colnames(factors)) by<-as.character(factors[rownames(newdata),agg_by])
+    newdata<-map_aggregate(newdata,coords[rownames(newdata),,drop=FALSE],time_agg,by)
+  }
   final_data<-data_migrate(data,newdata,name)
   # only the small arguments are kept (saved_data would store every Datalist inside the map data)
-  attr(final_data,"args")<-list(name=name,attr=attr,var=var,filter=filter,filter_level=filter_level)
+  attr(final_data,"args")<-list(name=name,attr=attr,var=var,filter=filter,filter_level=filter_level,
+                                time_unit=time_unit,time_level=time_level,time_agg=time_agg)
   return(final_data)
+}
+
+# ---- Time filter of the Spatial Tools ---------------------------------------------------------
+# With a full date in the Temporal-Attribute the periods are computed from it (one date, a year,
+# a month of a year, a month or a season of any year); without one, each Temporal-Attribute
+# column can be filtered by its own values
+#' @export
+map_time_units<-function(data){
+  time_attr<-attr(data,"time")
+  if(is.null(time_attr)||!ncol(as.data.frame(time_attr))) return(character(0))
+  time_attr<-as.data.frame(time_attr)
+  col<-default_time_col(time_attr)
+  if(is_full_date_col(time_attr[[col]])){
+    return(c("Date"="date","Year"="year","Year-month"="ym","Month (any year)"="month","Season (any year)"="season"))
+  }
+  stats::setNames(paste0("col:",colnames(time_attr)),colnames(time_attr))
+}
+
+# dates of a Temporal-Attribute column (Date, POSIXct or text read as a date)
+#' @export
+map_time_as_date<-function(tt){
+  if(inherits(tt,"Date")) return(tt)
+  if(inherits(tt,"POSIXt")) return(tt)
+  guess<-guess_time_settings(tt)
+  if(!guess$type%in%c("date","datetime")) return(NULL)
+  convert_time_column(tt,guess$type,guess$format,guess$custom)
+}
+
+# period of each observation of 'data' (aligned to its rows) in a unit of map_time_units();
+# a factor whose levels follow the calendar
+#' @export
+map_time_period<-function(data,unit){
+  time_attr<-attr(data,"time")
+  if(is.null(time_attr)||length(unit)!=1) return(NULL)
+  time_attr<-as.data.frame(time_attr)
+  if(all(rownames(data)%in%rownames(time_attr))){
+    time_attr<-time_attr[rownames(data),,drop=FALSE]
+  } else if(nrow(time_attr)!=nrow(data)){
+    return(NULL)
+  }
+  if(startsWith(unit,"col:")){
+    v<-time_attr[[sub("^col:","",unit)]]
+    if(is.null(v)) return(NULL)
+    return(factor(as.character(v),levels=unique(as.character(v)[order(v)])))
+  }
+  dt<-map_time_as_date(time_attr[[default_time_col(time_attr)]])
+  if(is.null(dt)) return(NULL)
+  month_i<-as.integer(format(dt,"%m"))
+  if(unit=="date"){
+    lab<-if(inherits(dt,"POSIXt")) format(dt,"%Y-%m-%d %H:%M:%S") else format(dt,"%Y-%m-%d")
+    return(factor(lab,levels=unique(lab[order(dt)])))
+  }
+  if(unit=="year"){
+    lab<-format(dt,"%Y")
+    return(factor(lab,levels=sort(unique(lab))))
+  }
+  if(unit=="ym"){
+    lab<-format(dt,"%Y-%m")
+    return(factor(lab,levels=sort(unique(lab))))
+  }
+  if(unit=="month"){
+    return(factor(month.name[month_i],levels=month.name))
+  }
+  if(unit=="season"){
+    seasons<-c("Dec-Feb","Mar-May","Jun-Aug","Sep-Nov")
+    return(factor(seasons[(month_i%%12)%/%3+1],levels=seasons))
+  }
+  NULL
+}
+
+# one value per coordinate (and per level of 'by', when given): mean/median/sum/min/max of a
+# numeric variable, the most frequent class of a factor. The row kept is the first one of each point
+#' @export
+map_aggregate<-function(newdata,coords,fun="mean",by=NULL){
+  if(is.null(coords)||!nrow(newdata)) return(newdata)
+  key<-do.call(paste,c(lapply(as.data.frame(coords),function(x) if(is.numeric(x)) round(x,8) else x),sep="_"))
+  if(!is.null(by)) key<-paste(key,by,sep="|")
+  groups<-split(seq_len(nrow(newdata)),factor(key,levels=unique(key)))
+  if(!any(lengths(groups)>1)) return(newdata)
+  first<-vapply(groups,function(i) i[1],integer(1))
+  x<-newdata[[1]]
+  out<-newdata[first,,drop=FALSE]
+  if(is.factor(x)||is.character(x)){
+    val<-vapply(groups,function(i){
+      tb<-table(as.character(x[i]))
+      if(!length(tb)) NA_character_ else names(tb)[which.max(tb)]
+    },character(1))
+    out[[1]]<-if(is.factor(x)) factor(val,levels=levels(x)) else val
+  } else{
+    f<-switch(fun,median=stats::median,sum=sum,min=min,max=max,mean)
+    out[[1]]<-vapply(groups,function(i){
+      v<-x[i]
+      v<-v[!is.na(v)]
+      if(!length(v)) NA_real_ else as.numeric(f(v))
+    },numeric(1))
+  }
+  out
 }
 col_factor_map<-function(newcolhabs,pal,data,reverse_palette){
 
@@ -2096,15 +2209,17 @@ gg_plotList<-function(cur_data,
                       filter_level,
                       saved_data,args,factor_filter,padding=0.1,main=colnames(data),round=round,raster=T,raster_resolution=0.036,down_grade_raster=F,down_grade=2,base_shape_args,
                       layer_shape_args,
-                      args_extra_shape,interp_args,interp_gstat=NULL,interp=F,session=MockShinySession$new(),custom_breaks,circles=circles,pie=pie,breaks_on=T,titles,grid_sub_hadj,args_barscale,...) {
+                      args_extra_shape,interp_args,interp_gstat=NULL,interp=F,session=MockShinySession$new(),custom_breaks,circles=circles,pie=pie,breaks_on=T,titles,grid_sub_hadj,args_barscale,time_args=NULL,...) {
 
 
-  data=get_data_map(name=cur_data,
+  # time_args: time filter of the Data setup (time_unit, time_level, time_agg, agg_by), the same
+  # one used to build 'factor_filter'
+  data=do.call(get_data_map,c(list(name=cur_data,
                     attr=cur_choices_map,
                     var=cur_var_map,
                     filter="None",
                     filter_level=NULL,
-                    saved_data=saved_data)
+                    saved_data=saved_data),time_args))
 
   args$breaks_on<-breaks_on
   j=1

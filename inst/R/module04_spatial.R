@@ -64,7 +64,15 @@ sptools_data$ui<-function(id){
                                             choices = c("Numeric-Attribute","Factor-Attribute"),inline=T),
                         pickerInput_fromtop_live(ns("var_map"),label = "Variable:",choices = NULL,inline=T),
                         pickerInput_fromtop_live(ns("factor_filter"),label = "Filter",choices = NULL,inline=T),
-                        pickerInput_fromtop_live(ns("level_filter"),label = "Level",choices = NULL,inline=T)
+                        pickerInput_fromtop_live(ns("level_filter"),label = "Level",choices = NULL,inline=T),
+                        # time filter: only for Datalists with a Temporal-Attribute
+                        div(id=ns("time_filter_box"),style="display: inline-block",
+                            pickerInput_fromtop(ns("time_filter"),label = "Time:",choices = c("None"="None"),inline=T),
+                            pickerInput_fromtop_live(ns("time_level"),label = "Period:",choices = NULL,inline=T)
+                        ),
+                        div(id=ns("time_agg_box"),style="display: inline-block",
+                            pickerInput_fromtop(ns("time_agg"),label = span("Same point:",tipright("Several observations share the same coordinates (e.g. several dates of a station). Choose how they become one value per point: the mean, median, sum, minimum or maximum of a numeric variable, or the most frequent class of a factor. With None the points are drawn on top of each other.")),choices = c("None"="none"),inline=T)
+                        )
 
 
 
@@ -178,6 +186,9 @@ sptools_data$server<-function(id,vals){
       vals$cur_factor_filter<-input$factor_filter
       vals$cur_level_filter<-input$level_filter
       vals$cur_choices_map<-input$choices_map
+      vals$cur_time_filter<-input$time_filter
+      vals$cur_time_level<-input$time_level
+      vals$cur_time_agg<-input$time_agg
 
 
 
@@ -187,6 +198,64 @@ sptools_data$server<-function(id,vals){
     observe({
       shinyjs::toggle('level_filter',condition=input$factor_filter!="None")
     })
+
+    # ---- time filter (Datalists with a Temporal-Attribute)
+    data_saved<-reactive({
+      req(input$data_map%in%names(vals$saved_data))
+      vals$saved_data[[input$data_map]]
+    })
+    observeEvent(data_saved(),{
+      units<-map_time_units(data_saved())
+      choices<-c("None"="None",units)
+      selected<-if(isTRUE(vals$cur_time_filter%in%choices)) vals$cur_time_filter else "None"
+      updatePickerInput(session,"time_filter",choices=choices,selected=selected)
+      shinyjs::toggle('time_filter_box',condition=length(units)>0)
+    })
+    # periods with observations (within the selected factor level)
+    observeEvent(list(input$time_filter,input$factor_filter,input$level_filter,data_saved()),{
+      req(input$time_filter)
+      req(input$time_filter!="None")
+      data<-data_saved()
+      period<-map_time_period(data,input$time_filter)
+      req(period)
+      keep<-rep(TRUE,length(period))
+      factors<-attr(data,"factors")
+      if(isTRUE(input$factor_filter!="None")&&isTRUE(input$factor_filter%in%colnames(factors))&&length(input$level_filter)==1){
+        keep<-as.character(factors[rownames(data),input$factor_filter])%in%input$level_filter
+      }
+      choices<-levels(droplevels(period[keep]))
+      selected<-get_selected_from_choices(vals$cur_time_level,choices)
+      updatePickerInput(session,"time_level",choices=choices,selected=selected)
+    })
+    observe({
+      shinyjs::toggle('time_level',condition=isTRUE(input$time_filter!="None"))
+    })
+    # how several observations at the same point become one value
+    observeEvent(list(data0(),input$var_map),{
+      req(input$var_map%in%colnames(data0()))
+      x<-data0()[[input$var_map]]
+      choices<-if(is.numeric(x)){
+        c("None"="none","Mean"="mean","Median"="median","Sum"="sum","Minimum"="min","Maximum"="max")
+      } else{
+        c("None"="none","Most frequent"="mode")
+      }
+      selected<-if(isTRUE(vals$cur_time_agg%in%choices)) vals$cur_time_agg else "none"
+      updatePickerInput(session,"time_agg",choices=choices,selected=selected)
+    })
+    # the option appears only when the filtered observations repeat coordinates
+    repeated_coords<-reactive({
+      args<-data_inputs()
+      req(args$name%in%names(args$saved_data))
+      req(args$var%in%colnames(data0()))
+      args$time_agg<-"none"
+      res<-tryCatch(do.call(get_data_map,args),error=function(e) NULL)
+      co<-attr(res,"coords")
+      !is.null(co)&&nrow(co)>0&&anyDuplicated(as.data.frame(co))>0
+    })
+    observe({
+      shinyjs::toggle('time_agg_box',condition=isTRUE(repeated_coords())||isTRUE(input$time_agg!="none"))
+    })
+
     data_inputs<-reactive({
 
       list(
@@ -195,6 +264,9 @@ sptools_data$server<-function(id,vals){
         var=input$var_map,
         filter=input$factor_filter,
         filter_level=input$level_filter,
+        time_unit=input$time_filter,
+        time_level=input$time_level,
+        time_agg=input$time_agg,
         saved_data=vals$saved_data
       )
     })
@@ -971,6 +1043,9 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
       if(vals$cur_factor_filter!="None"){
         name_c=paste0(name_c,"-",vals$cur_level_filter)
       }
+      if(isTRUE(vals$cur_time_filter!="None")&&length(vals$cur_time_level)==1){
+        name_c=paste0(name_c,"-",vals$cur_time_level)
+      }
       datalist_name=attr(vals$data_map,"datalist")
       mod_downcenter<-callModule(module_server_figs,"downfigs", vals=vals,generic=generic,message="Map", name_c=name_c,datalist_name=datalist_name)
     })
@@ -1332,6 +1407,11 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
           var=vals$cur_var_map,
           filter="None",
           filter_level=NULL,
+          # the time filter applies here too (one value per point and per level of the factor filter)
+          time_unit=vals$cur_time_filter,
+          time_level=vals$cur_time_level,
+          time_agg=vals$cur_time_agg,
+          agg_by=vals$cur_factor_filter,
           saved_data=vals$saved_data
         )
 
@@ -1964,7 +2044,9 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
           custom_breaks=get_breaks_filter(),
           breaks_on=!input$unif_breaks_grid,
           titles=grid_titles(),
-          grid_sub_hadj=input$grid_sub_hadj
+          grid_sub_hadj=input$grid_sub_hadj,
+          time_args=list(time_unit=vals$cur_time_filter,time_level=vals$cur_time_level,
+                         time_agg=vals$cur_time_agg,agg_by=vals$cur_factor_filter)
         )
 
 
@@ -3668,6 +3750,9 @@ sptools_gg_opts$server_update_scatter3d<-function(id,vals){
           value=paste0(value," - ",vals$cur_level_filter)
         }
       }
+      if(isTRUE(vals$cur_time_filter!="None")&&length(vals$cur_time_level)==1){
+        value=paste0(value," - ",vals$cur_time_level)
+      }
       return(value)
     })
 
@@ -3692,6 +3777,9 @@ sptools_gg_opts$server_update_stack<-function(id,vals){
         if(vals$cur_factor_filter!="None"){
           value=paste0(value," - ",vals$cur_level_filter)
         }
+      }
+      if(isTRUE(vals$cur_time_filter!="None")&&length(vals$cur_time_level)==1){
+        value=paste0(value," - ",vals$cur_time_level)
       }
       return(value)
     })
@@ -4694,6 +4782,11 @@ sptools_colors$server_update<-function(id,vals){
         var=vals$cur_var_map,
         filter="None",
         filter_level=NULL,
+        # the time filter applies here too (one value per point and per level of the factor filter)
+        time_unit=vals$cur_time_filter,
+        time_level=vals$cur_time_level,
+        time_agg=vals$cur_time_agg,
+        agg_by=vals$cur_factor_filter,
         saved_data=vals$saved_data
       )
 

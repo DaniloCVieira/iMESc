@@ -13184,7 +13184,7 @@ sl_module$server<-function(id,vals){
 
               vals$model_error<-m<-try(suppressWarnings({
                 set.seed(seed)
-                do.call(train,args_train)}), silent=T)
+                do.call(caret::train,args_train)}), silent=T)
 
 
 

@@ -1356,14 +1356,21 @@ tool1$server <- function(id, vals) {
         paired_name = "chl_fza",
         datalist_label = "drivers_fza/chl_fza",
         numeric_label = "environmental drivers and chlorophyll-a (CHL) from Foz do Amazonas, Brazil",
-        factor_label = "automatically generated from Numeric-Attribute IDs, for both Datalists",
+        factor_label = "season, rainfall period, Amazon discharge phase and shelf zone, for both Datalists",
         coords_label = "satellite pixel coordinates from Foz do Amazonas, for both Datalists",
         time_label = "temporal attribute for the satellite time series, for both Datalists",
         base_shape_label = "base shape of Foz do Amazonas, for both Datalists",
         layer_shape_label = "layer shape of Foz do Amazonas, for both Datalists",
         numeric_path = "inst/www/drivers_fza.csv",
         paired_numeric_path = "inst/www/chl_fza.csv",
-        factor_path = NULL,
+        factor_path = "inst/www/fza_factors.csv",
+        # levels in calendar/hydrological and coast-to-offshore order (not alphabetical)
+        factor_levels = list(
+          Season = c("Summer", "Autumn", "Winter", "Spring"),
+          Rainfall = c("Rainy", "Dry"),
+          Discharge = c("Rising", "High", "Falling", "Low"),
+          Zone = c("Coastal", "Offshore")
+        ),
         coords_path = "inst/www/fza_coords.csv",
         time_path = "inst/www/fza_time.csv",
         base_shape_path = "inst/www/fza_base_shape.rds",
@@ -1436,7 +1443,12 @@ tool1$server <- function(id, vals) {
               tags$li(strong("Temporal coverage: "), "monthly data from 2021-01-01 to 2025-12-31."),
               tags$li(strong("Attributes included: "), "Numeric, Factor, Coords-Attribute, Temporal-Attribute, Base-Shape, and Layer-Shape, in both Datalists."),
               tags$li(strong("Coordinates: "), "longitude and latitude in decimal degrees."),
-              tags$li(strong("Temporal attribute: "), "a date column named ", tags$code("Date"), ".")
+              tags$li(strong("Temporal attribute: "), "a date column named ", tags$code("Date"), "."),
+              tags$li(strong("Factor attribute: "),
+                      tags$code("Season"), " (Summer Dec-Feb, Autumn Mar-May, Winter Jun-Aug, Spring Sep-Nov; Brazilian/austral calendar); ",
+                      tags$code("Rainfall"), " (Rainy Jan-Jun, Dry Jul-Dec); ",
+                      tags$code("Discharge"), " (phase of the Amazon discharge: Rising Jan-Mar, High Apr-Jun, Falling Jul-Sep, Low Oct-Dec; the surface salinity is lowest in April-May and highest in October-November); ",
+                      tags$code("Zone"), " (Coastal: points up to 100 km from the coast; Offshore: farther).")
             ),
 
             tags$table(
@@ -1866,7 +1878,15 @@ tool1$server <- function(id, vals) {
       }
 
       if (length(path) > 0) {
-        imesc_data(path, input$sheet_fac, "Factors")[rownames(datao), , drop = FALSE]
+        fac <- imesc_data(path, input$sheet_fac, "Factors")[rownames(datao), , drop = FALSE]
+        # example data: levels in a meaningful order (the import orders them alphabetically)
+        levs <- if (input$up_or_ex == "upload") NULL else selected_example()[["factor_levels"]]
+        for (col in intersect(names(levs), colnames(fac))) {
+          if (all(as.character(fac[[col]]) %in% levs[[col]])) {
+            fac[[col]] <- factor(as.character(fac[[col]]), levels = levs[[col]])
+          }
+        }
+        fac
       }
     })
 

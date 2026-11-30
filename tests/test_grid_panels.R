@@ -1,0 +1,22 @@
+# Grid maps of the Spatial Tools: panels from a Factor-Attribute column or from the periods of the time
+check("tags a) to z) then aa), ab)... without repeating",{
+  tg<-panel_tags(60)
+  !anyDuplicated(tg)&&identical(tg[c(1,26,27,28,52,53)],c("a)","z)","aa)","ab)","az)","ba)"))
+})
+check("uppercase and numbered tags",identical(panel_tags(28,"uppercase")[c(1,27)],c("A)","AA)"))&&identical(panel_tags(3,"numbers"),c("1)","2)","3)")))
+check("no panels: no tags",length(panel_tags(0))==0)
+d<-rep(as.Date(c("2021-01-15","2021-07-15","2022-01-10","2022-07-20")),each=3)
+ids<-paste0("o",seq_along(d))
+dat<-data.frame(chl=c(1:12),row.names=ids)
+attr(dat,"coords")<-data.frame(x=rep(1:3,4),y=rep(0,12),row.names=ids)
+attr(dat,"factors")<-data.frame(sector=factor(rep(c("N","S","S"),4),levels=c("S","N")),row.names=ids)
+attr(dat,"time")<-data.frame(Date=d,row.names=ids)
+check("panels from a Factor-Attribute column keep its level order",identical(levels(map_panel_factor(dat,"sector")),c("S","N")))
+check("panels from the time",identical(as.character(map_panel_factor(dat,"time:month"))[c(1,4)],c("January","July")))
+check("unknown panel source",is.null(map_panel_factor(dat,"none"))&&is.null(map_panel_factor(dat,NULL)))
+sd<-list(ts=dat)
+m<-get_data_map(sd,"ts","Numeric-Attribute","chl","None",NULL,time_agg="mean",agg_by="time:month")
+pf<-map_panel_factor(dat,"time:month")[match(rownames(m),ids)]
+check("one value per point and per month (panels by time)",nrow(m)==6&&identical(m$chl[as.character(pf)=="January"],c(4,5,6))&&identical(m$chl[as.character(pf)=="July"],c(7,8,9)))
+m<-get_data_map(sd,"ts","Numeric-Attribute","chl","sector","S",time_agg="mean",agg_by="time:year")
+check("panels by year with the factor filter",nrow(m)==4&&identical(m$chl,c(3.5,4.5,9.5,10.5)))

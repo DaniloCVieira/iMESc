@@ -72,8 +72,10 @@ get_data_map<-function(saved_data,name,attr,var,filter,filter_level,
   newdata<-data_selected[filtered_rows,var, drop=F]
   # several observations at the same coordinates (e.g. several dates): one value per point
   if(length(time_agg)==1&&!identical(time_agg,"none")&&nrow(newdata)){
+    # agg_by: a Factor-Attribute column or "time:<unit>" (the panels of a grid of maps)
     by<-NULL
-    if(length(agg_by)==1&&agg_by%in%colnames(factors)) by<-as.character(factors[rownames(newdata),agg_by])
+    pf<-map_panel_factor(data,agg_by)
+    if(!is.null(pf)) by<-as.character(pf[match(rownames(newdata),rownames(data))])
     newdata<-map_aggregate(newdata,coords[rownames(newdata),,drop=FALSE],time_agg,by)
   }
   final_data<-data_migrate(data,newdata,name)
@@ -176,6 +178,36 @@ map_time_period<-function(data,unit){
     return(factor(seasons[(month_i%%12)%/%3+1],levels=seasons))
   }
   NULL
+}
+
+# panels of a grid of maps: the levels of a Factor-Attribute column or, with "time:<unit>", the
+# periods of the time (a unit of map_time_units) of each observation of 'data' (aligned to its
+# rows); NULL when not available
+#' @export
+map_panel_factor<-function(data,by){
+  if(length(by)!=1||is.na(by)) return(NULL)
+  if(startsWith(by,"time:")) return(map_time_period(data,sub("^time:","",by)))
+  factors<-attr(data,"factors")
+  if(is.null(factors)||!by%in%colnames(factors)) return(NULL)
+  f<-factors[[by]][match(rownames(data),rownames(factors))]
+  if(is.factor(f)) f else as.factor(f)
+}
+
+# tags of n panels: a)...z), aa), ab)... (never repeated); "uppercase": A), B)...; "numbers": 1), 2)...
+#' @export
+panel_tags<-function(n,style="lowercase"){
+  if(!length(n)||is.na(n)||n<1) return(character(0))
+  if(identical(style,"numbers")) return(paste0(seq_len(n),")"))
+  lets<-if(identical(style,"uppercase")) LETTERS else letters
+  vapply(seq_len(n),function(k){
+    s<-""
+    while(k>0){
+      r<-(k-1)%%26
+      s<-paste0(lets[r+1],s)
+      k<-(k-1)%/%26
+    }
+    paste0(s,")")
+  },character(1))
 }
 
 # one value per coordinate (and per level of 'by', when given): mean/median/sum/min/max of a
@@ -2342,12 +2374,10 @@ gg_plotList<-function(cur_data,
 
   # time_args: time filter of the Data setup (time_unit, time_level, time_agg, agg_by), the same
   # one used to build 'factor_filter'
-  data=do.call(get_data_map,c(list(name=cur_data,
-                    attr=cur_choices_map,
-                    var=cur_var_map,
-                    filter="None",
-                    filter_level=NULL,
-                    saved_data=saved_data),time_args))
+  # (time_args can also hold the factor filter: filter, filter_level)
+  dargs<-list(name=cur_data,attr=cur_choices_map,var=cur_var_map,filter="None",filter_level=NULL,saved_data=saved_data)
+  dargs[names(time_args)]<-time_args
+  data=do.call(get_data_map,dargs)
 
   args$breaks_on<-breaks_on
   j=1

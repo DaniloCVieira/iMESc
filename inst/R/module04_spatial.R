@@ -1132,7 +1132,12 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
     observe({
       cond_ggplot<-input$mode_plot=="ggplot"
       not_leaflet<-input$mode_plot!="leaflet"
-      shinyjs::toggle('create_grid',condition = !vals$cur_factor_filter%in%"None"&cond_ggplot)
+      # Grid maps: panels from the levels of a Factor-Attribute column or from the periods of the time
+      grid_ok<-isTRUE(vals$cur_data%in%names(vals$saved_data))&&{
+        d<-vals$saved_data[[vals$cur_data]]
+        length(colnames(attr(d,"factors")))>0||length(map_time_units(d))>0
+      }
+      shinyjs::toggle('create_grid',condition = grid_ok&cond_ggplot)
       shinyjs::toggle("down_btn_generic", condition=input$mode_plot=="plot3D")
       shinyjs::toggle("down_btn_ll", condition=input$mode_plot=="leaflet")
       shinyjs::toggle("down_btn_plotly", condition=input$mode_plot=="plotly")
@@ -1308,44 +1313,145 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
         }
         args[unique(names(args))]
       })
+      # ---- Grid maps: one map per panel. The panels are the levels of a Factor-Attribute column or
+      # the periods of the time (year, month, season...); the user chooses which panels, their order
+      # and their subtitles, and each panel gets a tag a), b)... z), aa), ab)... that never repeats.
+      # The same panels, order and subtitles are used by the preview and by RUN
+      grid_default_max<-24   # panels selected by default
+      # Factor-Attribute columns and time units that can define the panels
+      grid_factor_cols<-reactive({
+        req(vals$cur_data%in%names(vals$saved_data))
+        colnames(attr(vals$saved_data[[vals$cur_data]],"factors"))
+      })
+      grid_time_units<-reactive({
+        req(vals$cur_data%in%names(vals$saved_data))
+        u<-map_time_units(vals$saved_data[[vals$cur_data]])
+        u[u!="range"]
+      })
+      # key of the panels: a Factor-Attribute column or "time:<unit>"
+      grid_panel_key<-reactive({
+        if(identical(input$grid_panels_by,"time")){
+          req(input$grid_time_unit)
+          paste0("time:",input$grid_time_unit)
+        } else{
+          req(input$grid_factor_col)
+          input$grid_factor_col
+        }
+      })
+      # how several observations at the same point become one value in each panel
+      grid_agg_value<-reactive({
+        if(is.null(input$grid_agg)) vals$cur_time_agg else input$grid_agg
+      })
+      # filters of the Data setup used by the grid: the time filter, and the factor filter unless
+      # the panels are the levels of the same column
+      grid_data_args_for<-function(key,agg){
+        by_filter<-isTRUE(vals$cur_factor_filter!="None")&&!identical(key,vals$cur_factor_filter)
+        list(filter=if(by_filter) vals$cur_factor_filter else "None",
+             filter_level=if(by_filter) vals$cur_level_filter else NULL,
+             time_unit=vals$cur_time_filter,time_level=vals$cur_time_level,
+             time_agg=agg,agg_by=key)
+      }
+      grid_data_for<-function(key,agg){
+        req(vals$cur_data,vals$cur_choices_map,vals$cur_var_map)
+        do.call(get_data_map,c(list(name=vals$cur_data,attr=vals$cur_choices_map,var=vals$cur_var_map,
+                                    saved_data=vals$saved_data),grid_data_args_for(key,agg)))
+      }
+      # panel of each observation of 'data' (all the panels with observations)
+      grid_panel_of<-function(data,key){
+        orig<-vals$saved_data[[vals$cur_data]]
+        pf<-map_panel_factor(orig,key)
+        req(!is.null(pf))
+        droplevels(pf[match(rownames(data),rownames(orig))])
+      }
+      grid_data_args<-reactive({
+        grid_data_args_for(grid_panel_key(),grid_agg_value())
+      })
+      grid_data<-reactive({
+        req(vals$data_map)
+        grid_data_for(grid_panel_key(),grid_agg_value())
+      })
+      grid_panel_all<-reactive({
+        grid_panel_of(grid_data(),grid_panel_key())
+      })
+      # panels chosen in the picker (in the order of the levels)
+      grid_panels_chosen<-reactive({
+        levs<-levels(grid_panel_all())
+        levs[levs%in%input$grid_panels]
+      })
+      # how the list of subtitles was drawn: panel key, levels, counter (ids of its inputs) and order
+      grid_rendered<-reactiveVal(NULL)
+      # subtitles typed, per panel key and level (kept when the panels or their source change)
+      grid_label_store<-reactiveVal(list())
+      # panels selected and their order, per panel key
+      grid_sel_store<-reactiveVal(list())
+      grid_order_store<-reactiveVal(list())
+      # order of the panels in the list (dragged by the user)
+      grid_rank_order<-reactive({
+        r<-grid_rendered()
+        req(r)
+        v<-trimws(gsub("\\\n.*","",as.character(input$rank_grid)))
+        parts<-strsplit(v,"_")
+        cnt<-vapply(parts,function(p) if(length(p)) p[1] else "",character(1))
+        idx<-suppressWarnings(as.integer(vapply(parts,function(p) if(length(p)>1) p[2] else NA_character_,character(1))))
+        if(!length(v)||any(cnt!=as.character(r$counter))||anyNA(idx)||!setequal(idx,r$shown)) return(r$order)
+        r$levs[idx]
+      })
+      # panels of the grid, in their order
+      grid_panels_selected<-reactive({
+        chosen<-grid_panels_chosen()
+        req(length(chosen)>0)
+        ord<-tryCatch(grid_rank_order(),error=function(e) character(0))
+        c(ord[ord%in%chosen],chosen[!chosen%in%ord])
+      })
+      # subtitles typed in the list (saved before the list is drawn again)
+      save_grid_labels<-function(){
+        r<-isolate(grid_rendered())
+        if(is.null(r)) return(invisible())
+        st<-isolate(grid_label_store())
+        cur<-st[[r$key]]
+        if(is.null(cur)) cur<-list()
+        for(i in r$shown){
+          v<-isolate(input[[paste0("grid_label_",r$counter,"_",i)]])
+          if(!is.null(v)) cur[[r$levs[i]]]<-as.character(v)
+        }
+        st[[r$key]]<-cur
+        grid_label_store(st)
+        invisible()
+      }
+      # subtitle of each level (the level name unless one was typed)
+      grid_current_labels<-reactive({
+        levs<-levels(grid_panel_all())
+        key<-grid_panel_key()
+        labs<-stats::setNames(levs,levs)
+        st<-grid_label_store()[[key]]
+        if(length(st)){
+          ok<-names(st)[names(st)%in%levs]
+          labs[ok]<-unlist(st[ok])
+        }
+        r<-grid_rendered()
+        if(!is.null(r)&&identical(r$key,key)){
+          for(i in r$shown){
+            v<-input[[paste0("grid_label_",r$counter,"_",i)]]
+            if(!is.null(v)&&r$levs[i]%in%levs) labs[r$levs[i]]<-as.character(v)
+          }
+        }
+        labs
+      })
+      # tags of the panels, by position: a)...z), aa), ab)... (or A), B)... or 1), 2)...)
       grid_letteres<-reactive({
-        req(input$letter_grid)
-        levs0<-levs<-levels(get_factor_filter())
-        lets<-letters
-        if(input$letter_grid=="uppercase"){
-          lets<-LETTERS
-        }
-        leton<-NULL
-
-        leton<-paste0(rep(lets, length.out = length(levs)),")")
-        leton
+        panel_tags(length(grid_panels_selected()),if(is.null(input$letter_grid)) "lowercase" else input$letter_grid)
       })
-      get_grid_order<-reactive({
-        req(input$rank_grid)
-        input$add_letter_grid
-        as.numeric(gsub("\\\n.*","",input$rank_grid))
-      })
-      # subtitles typed in the grid window, kept for the next time it is opened
-      grid_labels_store<-reactiveVal(NULL)
       grid_titles<-reactive({
-        levs<-levels(get_factor_filter())
-        leton<-NULL
-        if(isTRUE(input$add_letter_grid)){
-
-          leton<-grid_letteres()
-        }
-
-        lapply(seq_along(levs),function(i){
-          lab<-input[[paste0("grid_label_",i)]]
-          if(is.null(lab)) lab<-levs[i]
-          paste(leton[i],lab)
-        })
+        sel<-grid_panels_selected()
+        labs<-grid_current_labels()[sel]
+        tags<-if(isTRUE(input$add_letter_grid)) grid_letteres() else rep("",length(sel))
+        as.list(trimws(paste(tags,labs)))
       })
       get_layout_grid<-reactive({
-        levs<-levels(get_factor_filter())
+        n<-length(grid_panels_selected())
         req(isTRUE(input$ncol_grid>=1))
         ncol=input$ncol_grid
-        nrow=ceiling(length(levs)/ncol)
+        nrow=ceiling(n/ncol)
         m<-matrix(1:(nrow*ncol),nrow,ncol,byrow =T,)
 
         p_heights<-(1-input$grid_main_height)/nrow
@@ -1359,76 +1465,211 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
         return(list(m=m,heights=heights))
 
       })
-      crete_ggrid_modal<-reactive({
+      # number of columns: follows the number of panels (about a square) until the user changes it
+      grid_ncol_auto<-reactiveVal(TRUE)
+      # values sent by the app (a value that comes back from the browser is not a choice of the user)
+      grid_ncol_sent<-reactiveVal(numeric(0))
+      grid_auto_ncol<-function(n) max(1,ceiling(sqrt(n)))
+      grid_send_ncol<-function(v){
+        grid_ncol_sent(unique(c(isolate(grid_ncol_sent()),v)))
+        updateNumericInput(session,"ncol_grid",value=v)
+      }
+      observeEvent(input$ncol_grid,{
+        if(!isTRUE(as.numeric(input$ncol_grid)%in%grid_ncol_sent())) grid_ncol_auto(FALSE)
+      })
+      observeEvent(length(grid_panels_chosen()),{
+        req(isTRUE(grid_ncol_auto()))
+        n<-length(grid_panels_chosen())
+        req(n>0)
+        grid_send_ncol(grid_auto_ncol(n))
+      })
+      # the panels offered follow the source of the panels (Factor-Attribute column or time unit)
+      observeEvent(grid_panel_key(),ignoreInit=TRUE,{
+        key<-grid_panel_key()
+        levs<-levels(grid_panel_all())
+        prev<-grid_sel_store()[[key]]
+        sel<-if(length(prev)&&any(prev%in%levs)) prev[prev%in%levs] else utils::head(levs,grid_default_max)
+        grid_ncol_auto(TRUE)
+        grid_ncol_sent(numeric(0))
+        updatePickerInput(session,"grid_panels",choices=levs,selected=sel)
+      })
+      observeEvent(input$grid_panels,ignoreNULL=FALSE,{
+        key<-tryCatch(grid_panel_key(),error=function(e) NULL)
+        req(key)
+        levs<-tryCatch(levels(grid_panel_all()),error=function(e) NULL)
+        req(levs)
+        sel<-input$grid_panels
+        st<-grid_sel_store()
+        st[[key]]<-sel[sel%in%levs]
+        grid_sel_store(st)
+      })
+      observeEvent(input$grid_panels_by,{
+        shinyjs::toggle("grid_factor_box",condition=!identical(input$grid_panels_by,"time"))
+        shinyjs::toggle("grid_time_box",condition=identical(input$grid_panels_by,"time"))
+      })
+      # the window is built with the current values each time it opens (its outputs are drawn again,
+      # see input$create_grid, and their cached HTML is dropped when it closes)
+      crete_ggrid_modal<-function(){
+        if(isTRUE(interp)&&identical(vals$interp_args$interp_type,"krige")){
+          return(modalDialog(title="Create Grid maps",easyClose=TRUE,footer=modalButton("Dismiss"),
+                             "Not available for krigging method"))
+        }
+        cur<-function(id,default){
+          v<-input[[id]]
+          if(is.null(v)) default else v
+        }
+        fcols<-grid_factor_cols()
+        units<-grid_time_units()
+        by_choices<-c(if(length(fcols)) c("Factor-Attribute"="factor"),if(length(units)) c("Time"="time"))
+        by<-input$grid_panels_by
+        if(!isTRUE(by%in%by_choices)){
+          by<-if(isTRUE(vals$cur_factor_filter%in%fcols)||!"time"%in%by_choices) by_choices[1] else "time"
+        }
+        fcol<-input$grid_factor_col
+        if(!isTRUE(fcol%in%fcols)) fcol<-if(isTRUE(vals$cur_factor_filter%in%fcols)) vals$cur_factor_filter else fcols[1]
+        unit<-input$grid_time_unit
+        if(!isTRUE(unit%in%units)){
+          pref<-c("month","season","year","ym")
+          unit<-if(any(pref%in%units)) pref[pref%in%units][1] else units[1]
+        }
+        x<-vals$data_map[,1]
+        agg_choices<-if(is.numeric(x)){
+          c("Mean"="mean","Median"="median","Sum"="sum","Minimum"="min","Maximum"="max","None"="none")
+        } else{
+          c("Most frequent"="mode","None"="none")
+        }
+        agg<-input$grid_agg
+        if(!isTRUE(agg%in%agg_choices)){
+          agg<-if(isTRUE(vals$cur_time_agg%in%agg_choices)&&!identical(vals$cur_time_agg,"none")) vals$cur_time_agg else agg_choices[1]
+        }
+        key<-if(identical(by,"time")) paste0("time:",unit) else fcol
+        levs<-tryCatch(levels(grid_panel_of(grid_data_for(key,agg),key)),error=function(e) character(0))
+        prev<-grid_sel_store()[[key]]
+        sel<-if(length(prev)&&any(prev%in%levs)) prev[prev%in%levs] else utils::head(levs,grid_default_max)
+        ncol<-if(isTRUE(grid_ncol_auto())||is.null(input$ncol_grid)) grid_auto_ncol(length(sel)) else input$ncol_grid
+        if(isTRUE(grid_ncol_auto())) grid_ncol_sent(ncol)
+        # the main title is the variable, unless it was edited for the same variable
+        main<-if(!is.null(input$main_grid)&&identical(vals$grid_main_var,colnames(vals$data_map))) input$main_grid else colnames(vals$data_map)
+        vals$grid_main_var<-colnames(vals$data_map)
         modalDialog(
           title="Create Grid maps",
           easyClose = T,
+          size="l",
           footer = div(
             modalButton("Dismiss"),
             inline(div(actionButton(ns("run_grid"),"RUN >>"),class="save_changes")),
           ),
-          div(
+          tags$script(HTML("$(document).off('hide.bs.modal.imescGrid').on('hide.bs.modal.imescGrid',function(e){if(!$(e.target).find('.imesc-grid-modal').length) return;$(e.target).find('.shiny-html-output').each(function(){if(window.Shiny&&Shiny.shinyapp&&Shiny.shinyapp.$values){delete Shiny.shinyapp.$values[this.id];}});});")),
+          div(class="imesc-grid-modal",
             column(
               12,class='mp0',
-
               column(
-                6,class='mp0',style="max-height: 400px;overflow-y: auto",
-                div(uiOutput(ns("grid_ui")))
+                6,class='mp0',style="max-height: 500px;overflow-y: auto",
+                div(
+                  "Creates one map per panel and arranges them in a grid. The panels are the levels of a Factor-Attribute column or the periods of the time.",
+                  box_caret(
+                    ns("grid_titles"),
+                    color="#c3cc74ff",
+                    title="Panels",
+                    hide_content=F,
+                    div(
+                      radioButtons(ns("grid_panels_by"),span("Panels by",tipright("Factor-Attribute: one map per level of a column. Time: one map per period (year, month, season...) of the Temporal-Attribute.")),
+                                   choices=by_choices,selected=by,inline=TRUE),
+                      div(id=ns("grid_factor_box"),style=if(identical(by,"time")) "display: none",
+                          pickerInput(ns("grid_factor_col"),"Factor-Attribute column",choices=fcols,selected=fcol,
+                                      options=shinyWidgets::pickerOptions(liveSearch=TRUE))),
+                      div(id=ns("grid_time_box"),style=if(!identical(by,"time")) "display: none",
+                          pickerInput(ns("grid_time_unit"),"Time unit",choices=units,selected=unit)),
+                      pickerInput(ns("grid_panels"),span("Panels",tipright("Levels (or periods) shown as panels. Only the levels with observations are listed; with many levels, the first ones are selected.")),
+                                  choices=levs,selected=sel,multiple=TRUE,
+                                  options=shinyWidgets::pickerOptions(actionsBox=TRUE,liveSearch=TRUE,selectedTextFormat="count > 3",countSelectedText="{0} panels selected")),
+                      pickerInput(ns("grid_agg"),span("Same point:",tipright("Several observations at the same coordinates within a panel (e.g. several dates of a station in the same month). Choose how they become one value per point; with None the points are drawn on top of each other.")),
+                                  choices=agg_choices,selected=agg),
+                      uiOutput(ns("grid_panels_note"))
+                    )
+                  ),
+                  box_caret(
+                    ns("grid_titles"),
+                    color="#c3cc74ff",
+                    title="Layout",
+                    hide_content=F,
+                    div(numericInput(ns("ncol_grid"),span("Number of columns",tipright("Follows the number of panels until it is changed.")),ncol,min=1,step=1))
+                  ),
+                  box_caret(
+                    ns("grid_titles"),
+                    color="#c3cc74ff",
+                    title="Title",
+                    hide_content=F,
+                    div(
+                      textInput(ns("main_grid"),"Main Title",value=main),
+                      numericInput(ns("grid_main_size"),"Size",cur("grid_main_size",12)),
+                      numericInput(ns("grid_main_height"),"Height",cur("grid_main_height",.1)),
+                      numericInput(ns("grid_main_hadj"),span("hadj",tipright("horizontal adjustment")),cur("grid_main_hadj",0))
+                    )
+                  ),
+                  box_caret(
+                    ns("grid_titles"),
+                    color="#c3cc74ff",
+                    title="Subtitles",
+                    hide_content=F,
+                    div(
+                      div(style="display: flex",
+                          checkboxInput(ns("add_letter_grid"),"Add tag",cur("add_letter_grid",TRUE),width="100px"),
+                          pickerInput(ns("letter_grid"),NULL,c("a), b)... aa), ab)"="lowercase","A), B)... AA), AB)"="uppercase","1), 2), 3)"="numbers"),selected=cur("letter_grid","lowercase"))
+                      ),
+                      uiOutput(ns("titles_grid")),
+                      numericInput(ns("grid_sub_hadj"),span("hadj",tipright("horizontal adjustment")),cur("grid_sub_hadj",0))
+                    )
+                  ),
+                  box_caret(
+                    ns("grid_titles"),
+                    color="#c3cc74ff",
+                    title="Breaks",
+                    hide_content=F,
+                    div(
+                      checkboxInput(ns("unif_breaks_grid"),span("Unify breaks",tiphelp("If checked, all maps in the grid will use break ranges based on the entire dataset for uniformity. If unchecked, the breaks for each map will be determined by the data range of the filtered subset.")),cur("unif_breaks_grid",TRUE)),
+                      numericInput(ns("nbreaks_grid"),"Number of breaks",cur("nbreaks_grid",5)),
+                      numericInput(ns("round_grid"),"Round",cur("round_grid",2))
+                    )
+                  )
+                )
               ),
               column(
-                6,class='mp0',style="max-height: 400px;overflow-y: auto",
-
+                6,class='mp0',style="max-height: 500px;overflow-y: auto",
                 box_caret(ns("box_layout"),
                           title="Preview",
                           div(uiOutput(ns("grid_preview")))
                 )
               )
-
-            ),
-            div(style="position:absolute;right: 0px",
-
             )
           )
         )
-      })
+      }
       get_breaks_filter<-reactive({
-        data<-unfiltered_data()
-
-
-        filt_data<-    vals$data_map
+        data<-grid_data()
         req(isTRUE(input$nbreaks_grid>=2))
-        req(filt_data)
+        req(vals$data_map)
         req(data)
-
-
+        f<-get_factor_filter()
         if(isTRUE(input$unif_breaks_grid)){
           x<-data[,1]
-          lapply(split(data,get_factor_filter()),function(a){
+          lapply(split(data,f),function(a){
             if(is.factor(x)){
               levels(x)[levels(x)%in%x]
             } else{
-
               round(seq(min(x,na.rm=T),max(x,na.rm=T),len=input$nbreaks_grid),T)
             }
           })
         } else{
-
-          lapply(split(data,get_factor_filter()),function(x){
+          lapply(split(data,f),function(x){
             if(is.factor(x[,1])){
               x<-x[,1]
               levels(x)[levels(x)%in%x]
-
             } else{
               round(seq(min(x,na.rm=T),max(x,na.rm=T),len=input$nbreaks_grid),T)
             }
-
-
           })
         }
-
-
-
-
       })
       unfiltered_data<-reactive({
         req(vals$data_map)
@@ -1453,21 +1694,16 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
         res<-do.call(get_data_map,args)
         res
       })
+      # panel of each observation of grid_data(): the selected panels, in their order (the
+      # observations of the other panels are left out)
       get_factor_filter<-reactive({
-        data<-unfiltered_data()
-        factors<-attr(data,"factors")
-
-        req(vals$cur_factor_filter!="None")
-        req(vals$cur_factor_filter%in%colnames(factors))
-        # one panel per level with observations (grid titles, breaks and layout follow these levels)
-        factor_filter=droplevels(as.factor(factors[,vals$cur_factor_filter]))
-        factor_filter
+        factor(as.character(grid_panel_all()),levels=grid_panels_selected())
       })
       get_grid_layout<-reactive({
-        levs<-levels(get_factor_filter())
+        n<-length(grid_panels_selected())
         req(isTRUE(input$ncol_grid>=1))
         ncol=input$ncol_grid
-        nrow=ceiling(length(levs)/ncol)
+        nrow=ceiling(n/ncol)
         c(nrow,ncol)
       })
       args_for_map3<-reactive({
@@ -1560,94 +1796,61 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
         req(input$mode_plot == "ggplot")
         sptools_extra_shape$ui(session$ns("sptools_extra_shape"), vals$data_map)
       })
-      output$grid_ui<-renderUI({
-        if(isTRUE(interp))
-          validate(need( vals$interp_args$interp_type!="krige",'Not available for krigging method'))
-        div(
-          "This tool allows you to create grid maps using ggplot and the GridExtra package. The data will be subset based on the selected filter to generate maps that will be displayed in a grid.",
-          div(strong("Current Filter:"),emgreen(vals$cur_factor_filter),style="font-size: 14px"
-          ),
-          div(
-            box_caret(
-              ns("grid_titles"),
-              color="#c3cc74ff",
-              title="Layout",
-              hide_content=F,
-              div(        numericInput(ns("ncol_grid"),"Number of columns",2),)
-
-            ),
-            box_caret(
-              ns("grid_titles"),
-              color="#c3cc74ff",
-              title="Title",
-              hide_content=F,
-              div(
-                textInput(ns("main_grid"),"Main Title",value=colnames(vals$data_map)),
-                numericInput(ns("grid_main_size"),"Size",12),
-                numericInput(ns("grid_main_height"),"Height",.1),
-                numericInput(ns("grid_main_hadj"),span("hadj",tipright("horizontal adjustment")),0),
-
-              )
-
-            )
-          ),
-          box_caret(
-            ns("grid_titles"),
-            color="#c3cc74ff",
-            title="Subtitles",
-            hide_content=F,
-            div(
-              div(style="display: flex",
-                  checkboxInput(ns("add_letter_grid"),"Add letter",T,width="100px"),
-                  pickerInput(ns("letter_grid"),NULL,c("lowercase","uppercase"))
-              ),
-              uiOutput(ns("titles_grid")),
-              numericInput(ns("grid_sub_hadj"),span("hadj",tipright("horizontal adjustment")),0)
-            )
-
-          ),
-
-          box_caret(
-            ns("grid_titles"),
-            color="#c3cc74ff",
-            title="Breaks",
-            hide_content=F,
-            div(
-
-              checkboxInput(ns("unif_breaks_grid"),span("Unify breaks",tiphelp("If checked, all maps in the grid will use break ranges based on the entire dataset for uniformity. If unchecked, the breaks for each map will be determined by the data range of the filtered subset.")),T),
-              numericInput(ns("nbreaks_grid"),"Number of breaks",5),
-              numericInput(ns("round_grid"),"Round",2)
-            )
-
-          )
-
-
-
-
-
-
+      output$grid_panels_note<-renderUI({
+        input$create_grid
+        levs<-levels(grid_panel_all())
+        n<-length(grid_panels_chosen())
+        key<-grid_panel_key()
+        filt<-c(
+          if(isTRUE(vals$cur_factor_filter!="None")&&!identical(key,vals$cur_factor_filter)) paste0(vals$cur_factor_filter," = ",paste(vals$cur_level_filter,collapse=", ")),
+          map_time_label(vals$cur_time_filter,vals$cur_time_level)
         )
-
+        div(style="font-size: 12px; margin-bottom: 6px",
+            div(strong(n)," of ",length(levs)," panels selected."),
+            if(length(filt)) div("Data setup filter: ",em(paste(filt,collapse="; "))),
+            if(n>36) div(style="color: #b35c00",icon("triangle-exclamation")," Many panels: each map will be small and the grid slow to draw."))
       })
       output$titles_grid<-renderUI({
-        levs<-levels(get_factor_filter())
-        # the subtitles start with the level names (the labels typed when the grid was last
-        # created are kept while the levels are the same); they were created empty and filled
-        # by an update sent before the window was drawn, so reopening the window lost them
-        input$create_grid   # drawn again each time the window opens (with the labels kept)
-        prev<-isolate(grid_labels_store())
-        labs<-if(!is.null(prev)&&identical(prev$levs,levs)) prev$labels else levs
-        outputs<-lapply(seq_along(levs),function(i){
+        chosen<-grid_panels_chosen()
+        req(length(chosen)>0)
+        levs<-levels(grid_panel_all())
+        key<-grid_panel_key()
+        add_tag<-isTRUE(input$add_letter_grid)
+        style<-if(is.null(input$letter_grid)) "lowercase" else input$letter_grid
+        input$create_grid   # drawn again each time the window opens
+        isolate({
+          # the subtitles typed and the order dragged are kept when the list is drawn again
+          save_grid_labels()
+          prev<-grid_rendered()
+          if(!is.null(prev)){
+            os<-grid_order_store()
+            os[[prev$key]]<-tryCatch(grid_rank_order(),error=function(e) prev$order)
+            grid_order_store(os)
+          }
+          ord<-grid_order_store()[[key]]
+          if(is.null(ord)) ord<-character(0)
+          shown_levs<-c(ord[ord%in%chosen],chosen[!chosen%in%ord])
+          counter<-(if(is.null(prev)) 0 else prev$counter)+1
+          shown<-match(shown_levs,levs)
+          grid_rendered(list(key=key,levs=levs,counter=counter,shown=shown,order=shown_levs))
+          labs<-stats::setNames(levs,levs)
+          st<-grid_label_store()[[key]]
+          if(length(st)){
+            ok<-names(st)[names(st)%in%levs]
+            labs[ok]<-unlist(st[ok])
+          }
+        })
+        outputs<-lapply(seq_along(shown),function(j){
+          i<-shown[j]
           div(style="display: flex",div(
-            i,style="font-size:0px",
-          ),textInput(ns(paste0("grid_label_",i)),NULL,value=labs[i]))
+            paste0(counter,"_",i),style="font-size:0px",
+          ),textInput(ns(paste0("grid_label_",counter,"_",i)),NULL,value=labs[[shown_levs[j]]]))
         })
         div(span(tags$label("Edit/Drag and drop to order")),
             div(style="display: flex",
-
-                sortable::rank_list(
+                if(add_tag) sortable::rank_list(
                   text = NULL,
-                  labels = lapply(grid_letteres(),function(x) div(x,class="shiny-input-container leton",style="width: fit-content;   margin-right: 2px")),
+                  labels = lapply(panel_tags(length(shown),style),function(x) div(x,class="shiny-input-container leton",style="width: fit-content;   margin-right: 2px")),
                   input_id = ns("rank_grid_letters"),
                   options = sortable::sortable_options(sort=F),
                   class="rank_grid"
@@ -1656,23 +1859,20 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
                   text = NULL,
                   labels = outputs,
                   input_id = ns("rank_grid"),
-
                   class="rank_grid"
-                ),
-                uiOutput(ns("render_grid_labels"))
+                )
             )
         )
-
       })
       output$grid_preview<-renderUI({
-
-        levs<-levels(get_factor_filter())
+        input$create_grid
+        levs<-grid_panels_selected()
         breaks<-lapply(get_breaks_filter(),function(x) paste(x,collapse=", "))
         titles<-grid_titles()
         m<-get_layout_grid()$m
         heights<-get_layout_grid()$heights
 
-        psg<-gg_grid_preview_list(levs,breaks,titles,grid_sub_hadj=input$grid_sub_hadj)[get_grid_order()]
+        psg<-gg_grid_preview_list(levs,breaks,titles,grid_sub_hadj=input$grid_sub_hadj)
         names(psg)<-c(levs)
         height=sum(rep(400,nrow(m)))
         width=sum(rep(600,ncol(m)))
@@ -1680,7 +1880,6 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
         height=dims$new_height
 
         width=dims$new_width
-        # resize_with_aspect_ratio(new_width = 250, width = 200, height = 300)
 
         renderPlot({
           ml<-gg_grid2(psg,m,heights,main=input$main_grid,grid_main_hadj=input$grid_main_hadj,grid_main_size=input$grid_main_size/(ncol(m)))
@@ -2021,6 +2220,10 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
           showNotification("Number of breaks must be 2 or more.",type="warning")
           return()
         }
+        if(!length(tryCatch(grid_panels_chosen(),error=function(e) NULL))){
+          showNotification("Select at least one panel.",type="warning")
+          return()
+        }
 
         removeModal()
         vals$cur_ggheight<-250*get_grid_layout()[1]
@@ -2032,14 +2235,10 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
         vals$fwidth<-round(Pixel_to_cm(vals$cur_ggwidth))
 
 
-        data<-unfiltered_data()
-
+        # the panels, their order and subtitles are the ones of the preview
         factor_filter=get_factor_filter()
-        levs<-levels(factor_filter)
-        grid_labels_store(list(levs=levs,labels=vapply(seq_along(levs),function(i){
-          lab<-input[[paste0("grid_label_",i)]]
-          if(is.null(lab)) levs[i] else as.character(lab)
-        },character(1))))
+        titles<-grid_titles()
+        save_grid_labels()
 
         args_map<-args_for_map3()
 
@@ -2077,10 +2276,10 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
           session=getDefaultReactiveDomain(),
           custom_breaks=get_breaks_filter(),
           breaks_on=!input$unif_breaks_grid,
-          titles=grid_titles(),
+          titles=titles,
           grid_sub_hadj=input$grid_sub_hadj,
-          time_args=list(time_unit=vals$cur_time_filter,time_level=vals$cur_time_level,
-                         time_agg=vals$cur_time_agg,agg_by=vals$cur_factor_filter)
+          # filters of the Data setup and the panels (the same data of the preview)
+          time_args=grid_data_args()
         )
 
 

@@ -1970,30 +1970,27 @@ position_barscale<-function(bar_scale,position,pxrange,pyrange,n_bins,pad_x,pax_
   move_x<-(max(pxrange)-min(pxrange))*pad_x
   move_y<-(max(pyrange)-min(pyrange))*pax_y
   bs<-bar_scale
+  # the bar is moved (translated) to the corner, keeping its size: scaling the coordinates by a
+  # ratio changed its length (wrong distance) and, at the top, flipped and stretched it
   if(grepl("bottom",position)){
-    yss<-ys*min(pyrange)/min(ys)
-    bs[,c('ymin','ymax')]<-  matrix(yss,nrow=n_bins)
-    bs$ymin<-bs$ymin+move_y
-    bs$ymax<-bs$ymax+move_y
+    shift<-min(pyrange)-min(ys)+move_y
+    bs$ymin<-bs$ymin+shift
+    bs$ymax<-bs$ymax+shift
   }
   if(grepl("top",position)){
-    yss<-ys*max(pyrange)/max(ys)
-    bs[,c('ymin','ymax')]<-  matrix(yss,nrow=n_bins)
-    bs$ymin<-bs$ymin-move_y
-    bs$ymax<-bs$ymax-move_y
+    shift<-max(pyrange)-max(ys)-move_y
+    bs$ymin<-bs$ymin+shift
+    bs$ymax<-bs$ymax+shift
   }
   if(grepl("left",position)){
-    xss<-xs*min(pxrange)/min(xs)
-    bs[,c('xmin','xmax')]<-  matrix(xss,nrow=n_bins)
-    bs$xmin<-bs$xmin+move_x
-    bs$xmax<-bs$xmax+move_x
+    shift<-min(pxrange)-min(xs)+move_x
+    bs$xmin<-bs$xmin+shift
+    bs$xmax<-bs$xmax+shift
   }
   if(grepl("right",position)){
-    xss<-xs*max(pxrange)/max(xs)
-    bs[,c('xmin','xmax')]<-  matrix(xss,nrow=n_bins)
-
-    bs$xmin<-bs$xmin-move_x
-    bs$xmax<-bs$xmax-move_x
+    shift<-max(pxrange)-max(xs)-move_x
+    bs$xmin<-bs$xmin+shift
+    bs$xmax<-bs$xmax+shift
   }
   bs
 }
@@ -2170,11 +2167,11 @@ add_bar_scale<-function(p,data,position="bottomright",
 
 
   {
-    pos_y =   min(pyrange)
-    pos_x = max(pxrange)
-
-
     bar_height=((max(pyrange)-min(pyrange))*bar_height)/10
+    # the length of a degree of longitude depends on the latitude: the bar is built at the
+    # latitude where it is drawn (top or bottom of the map)
+    pos_y = if(grepl("top",position)) max(pyrange)-bar_height else min(pyrange)
+    pos_x = max(pxrange)
 
     bar_scale<-bar_scale_coordinates(n_bins = n_bins, bins_km = bins_km, pos_y =   pos_y, pos_x =pos_x, bar_height = bar_height,crs=crs.info,move_bin=0,unit=unit)
     bar_lab<-attr(bar_scale,"posx_label_bar")

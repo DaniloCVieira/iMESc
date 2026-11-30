@@ -143,7 +143,9 @@ gg_circles<-function(p,rasterpoints,rst,newcolhabs,pal,fillOpacity,reverse_palet
         guide="none",colours=colors,breaks =breaks, limits = lims)+
       scale_radius(range=range,
                    breaks,
-                   name=colnames(rst[,1]),
+                   # the size legend is the one shown (the colour guide is "none"), so it carries the
+                   # legend title (colnames(rst[,1]) was always NULL: rst[,1] is a vector)
+                   name=leg_title,
                    labels=breaks_label(breaks,rasterpoints$z),
                    limits = lims,
                    )      +

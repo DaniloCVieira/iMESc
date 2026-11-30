@@ -38,6 +38,45 @@
 #' ## Notes:
 #' - Some indices (e.g., Chao1, Fisher's alpha) require integer abundance data.
 
+# Help of Biodiversity Tools > Niche Analysis
+niche_help_content<-function(){
+  div(style="font-size: 13px; line-height: 1.45",
+      p("The Niche Analysis measures the ecological niche of each species in a multivariate environmental space with the ",
+        strong("Outlying Mean Index (OMI)"),", or niche separation analysis (Doledec et al. 2000), computed with the ade4 package (Dray & Dufour 2007)."),
+      h4("How it works"),
+      tags$ol(
+        tags$li("A PCA of the environmental variables defines the environmental space; each observation (site/sample) is a point in it."),
+        tags$li("The niche centre of a species is the mean position of the observations, weighted by the abundance of the species."),
+        tags$li("The OMI axes are the directions that best separate the niche centres from the mean environmental conditions of the study (the marginality of the species).")
+      ),
+      h4("Data"),
+      tags$ul(
+        tags$li(strong("Species: "),"abundance (or presence/absence) of each species (columns) in each observation (rows). Zero or positive values."),
+        tags$li(strong("Environment: "),"environmental variables measured in the same observations (matched by ID)."),
+        tags$li(strong("Standardize: "),"standardizes the environmental variables before the PCA (normed PCA). Keep it checked when the variables have different units or ranges, otherwise those with the largest values dominate the axes.")
+      ),
+      h4("Results"),
+      tags$ul(
+        tags$li(strong("Niche params: "),"for each species, ",em("inertia")," (total variability of its niche), ",em("OMI")," (marginality: distance between its niche centre and the mean conditions; large values = species of uncommon conditions), ",
+                em("Tol")," (tolerance: niche breadth along the OMI axes; small values = specialists) and ",em("Rtol")," (residual tolerance: niche variability not explained by the OMI axes), with their percentages of the inertia."),
+        tags$li(strong("Species, variable and site coordinates: "),"positions of the niche centres, of the environmental variables and of the observations on the OMI axes."),
+        tags$li(strong("Axis upon niche axis: "),"the PCA axes projected on the OMI axes."),
+        tags$li(strong("EBNB: "),"along one OMI axis (",em("Axis"),"), using the scores of the observations:",
+                tags$ul(
+                  tags$li(strong("NP"),", niche position: the mean score weighted by the abundance of the species;"),
+                  tags$li(strong("NB"),", niche breadth: twice the abundance-weighted standard deviation around NP;"),
+                  tags$li(strong("EB"),", environmental breadth: the range of the scores of the observations where the species occurs.")
+                ),
+                "Comparing NB with EB shows how concentrated the abundance of a species is within the range of conditions where it occurs. The plot shows NP (point), NB (solid bar) and EB (dashed bar) of the species chosen in 'Species shown'.")
+      ),
+      h4("References"),
+      tags$ul(
+        tags$li("Doledec S., Chessel D., Gimaret-Carpentier C. (2000). Niche separation in community analysis: a new method. Ecology 81(10): 2914-2927."),
+        tags$li("Dray S., Dufour A.-B. (2007). The ade4 package: implementing the duality diagram for ecologists. Journal of Statistical Software 22(4): 1-20."),
+        tags$li("Vieira et al. A simulation-based framework to explore the importance of non-selection and selection processes in structuring ecological communities (EB and NB).")
+      )
+  )
+}
 diversity_tool<-list()
 diversity_tool$ui<-function(id){
   module_progress("Loading module: Diversity Tools")
@@ -137,15 +176,16 @@ diversity_tool$ui<-function(id){
                    div(style="display: flex;gap:15px",class="setup_box picker-flex",
 
                        div(style="display: flex;",
-                           div(tiphelp_icon(inline(tags$div("Y",class="trailab")),"Predictors")),
+                           div(tiphelp_icon(inline(tags$div("Species",class="trailab")),"Species data: the abundance (or presence/absence) of each species (columns) in each observation (rows). Values must be zero or positive.")),
                            pickerInput(ns("omi_X"),NULL, choices=NULL)),
                        div(style="text-align: center",
                            div(strong("~")),
                            div(actionLink(ns("rev_rda"),icon("arrow-right-arrow-left"),style=""))
                        ),
                        div(style="display: flex;",
-                           div(tiphelp_icon(inline(tags$div("X",class="trailab")),"Response data")),
+                           div(tiphelp_icon(inline(tags$div("Environment",class="trailab")),"Environmental data: the variables measured in the same observations (matched by ID). A PCA of these variables defines the environmental space where the niches are measured.")),
                            pickerInput(ns("omi_Y"),NULL, choices=NULL)),
+                       checkboxInput(ns("omi_scale"),tiphelp5("Standardize","Standardize the environmental variables before the PCA (normed PCA, each variable with mean 0 and variance 1). Keep it checked when the variables have different units or ranges; otherwise the variables with the largest values dominate the environmental axes."),value=TRUE),
                        actionButton(ns('run_niche'),"RUN")
 
                    )
@@ -163,7 +203,7 @@ diversity_tool$ui<-function(id){
                    div(div(class="radio_search radio_yellow",
                            radioGroupButtons(ns("show_niche"), "Show", choices = c("Plot","Table"))),
 
-                       pickerInput(ns("omi_result"),'Result',choices=c('Niche params',"species coordinates","variable coordinates","Site coordinates","Axis upon niche axis","EBNB"),selected="EBNB"),
+                       pickerInput(ns("omi_result"),tiphelp5("Result","Niche params: the niche parameters of each species (inertia, OMI, Tol, Rtol and their percentages). Species coordinates: the position of each species (its niche centre) on the OMI axes. Variable coordinates: the environmental variables on the OMI axes. Site coordinates: the observations on the OMI axes. Axis upon niche axis: the PCA axes projected on the OMI axes. EBNB: the environmental breadth (EB), niche breadth (NB) and niche position (NP) of each species along one OMI axis."),choices=c('Niche params',"species coordinates","variable coordinates","Site coordinates","Axis upon niche axis","EBNB"),selected="EBNB"),
                        uiOutput(ns("ebnb_pc")),
                        pickerInput_fromtop_live(ns("palette"),
                                                 label = "Palette:",
@@ -173,7 +213,7 @@ diversity_tool$ui<-function(id){
                  div(id=ns("ebnb_obsel"),
                      box_caret(
                        ns("box6"),
-                       title="Observation selection",
+                       title=tiphelp5("Species shown","Species shown in the EB/NB plot (the first 20 are selected). Select or deselect rows to change the plot."),
                        color="#c3cc74ff",
                        DT::dataTableOutput(ns('observation_selection'))
 
@@ -483,7 +523,13 @@ diversity_tool$server<-function (id,vals ){
 
 
     observeEvent(input$niche_help,{
-      browseURL("https://danilocvieira.github.io/iMESc_help/#niche-analysis")
+      showModal(modalDialog(
+        title="Niche Analysis",
+        easyClose=TRUE,
+        size="l",
+        niche_help_content(),
+        footer=modalButton("Close")
+      ))
     })
 
 
@@ -1520,7 +1566,7 @@ cursor: move;
       p<-ggplot(df,aes(x=NP, y=reorder(id,NP, decreasing=T)))+
         geom_errorbar(aes(xmin  = NP-( EB/2), xmax  = NP+( EB/2),color="EB"),linetype="dashed")+
         geom_errorbar(aes(xmin  = NP-( NB/2), xmax  = NP+( NB/2),color="NB"))+ geom_point(aes(color="NP"))
-      p<-p+xlab(paste0("Niche Axis",input$ebnb_pc))+ylab("Species")+scale_color_manual(values=vals$newcolhabs[[input$palette]](3),name="")
+      p<-p+xlab(paste0("OMI axis ",input$ebnb_pc))+ylab("Species")+scale_color_manual(values=vals$newcolhabs[[input$palette]](3),name="")
       vals$plot_niche<-p
       renderPlot(p)
 
@@ -1539,7 +1585,7 @@ cursor: move;
     output$ebnb_pc<-renderUI({
       req(!is.null(vals$omi_result))
       req(input$omi_result=="EBNB")
-      span("PC",inline( pickerInput(ns("ebnb_pc"),NULL,choices=c(1:ncol(vals$omi_result$ls)), width="50px")))
+      span(tiphelp5("Axis","OMI axis (from the PCA of the environmental variables) along which EB, NB and NP are measured. Axis 1 is the environmental gradient that best separates the species niches."),inline( pickerInput(ns("ebnb_pc"),NULL,choices=c(1:ncol(vals$omi_result$ls)), width="50px")))
 
     })
     # the results belong to the X/Y pair of the run: cleared when X or Y changes
@@ -1548,6 +1594,10 @@ cursor: move;
       vals$omi_result<-NULL
     })
     observeEvent(ignoreInit = T,input$omi_Y,{
+      vals$niche_result<-NULL
+      vals$omi_result<-NULL
+    })
+    observeEvent(ignoreInit = T,input$omi_scale,{
       vals$niche_result<-NULL
       vals$omi_result<-NULL
     })
@@ -1566,7 +1616,9 @@ cursor: move;
         return()
       }
       res<-try(silent=TRUE,{
-        dudi1<-ade4::dudi.pca(xy$x, scale = F, scannf  = FALSE)
+        # centred PCA, standardized (normed) by default: the same environmental space is used by
+        # the OMI results and by EB/NB/NP
+        dudi1<-ade4::dudi.pca(xy$x, center = TRUE, scale = isTRUE(input$omi_scale), scannf  = FALSE)
         nic1<-ade4::niche(dudi1, data.frame(xy$y), scannf = FALSE)
         vals$niche_params<-ade4::niche.param(nic1)
         vals$omi_result<-nic1
@@ -1591,7 +1643,9 @@ cursor: move;
       req(input$ebnb_pc)
       xy<-niche_xy()
       req(xy$n>2)
-      res<-try(EBNB(xy$y,xy$x,as.numeric(input$ebnb_pc)),silent=TRUE)
+      req(!is.null(vals$omi_result))
+      # the OMI of the RUN: EB, NB and NP are measured on the same axes as the other results
+      res<-try(EBNB(xy$y,xy$x,as.numeric(input$ebnb_pc),omi=vals$omi_result),silent=TRUE)
       req(!inherits(res,"try-error"))
       res
     })

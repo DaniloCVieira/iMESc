@@ -3610,7 +3610,7 @@ sl_custom_grid$server<-function(id,vals){
 }
 sl_validation<-list()
 temporal_validation<-list()
-temporal_validation$ui<-function(id,time_source="numeric"){
+temporal_validation$ui<-function(id,time_source="numeric",cur=list()){
   ns<-NS(id)
   tabsetPanel(
     tabPanel(
@@ -3629,7 +3629,7 @@ temporal_validation$ui<-function(id,time_source="numeric"){
                        "Numeric-Attribute" = "numeric",
                        "Temporal-Attribute" = "time"
                      ),
-                     selected = time_source
+                     selected = cv_cur(cur,"time_source",time_source)
                    ),
                    uiOutput(ns("time_var_out")),
                    uiOutput(ns("time_block_mode_out")),
@@ -3640,24 +3640,24 @@ temporal_validation$ui<-function(id,time_source="numeric"){
                        "Leave-one-time-block-out CV" = "time_block_cv",
                        "Prequential temporal CV" = "time_block_prequential"
                      ),
-                     selected = "time_block_prequential"
+                     selected = cv_cur(cur,"validation_type","time_block_prequential")
                    ),
                    uiOutput(ns("temporal_scheme_note")),
                    uiOutput(ns("temporal_block_controls")),
                    div(
                      id = ns("prequential_args"),
-                     numericInput(ns("initial_train_blocks"), span("Initial train blocks",tipright("Number of temporal blocks used in the first training window. For expanding windows, training starts with these blocks and then grows. For rolling windows, this is the default window length when rolling train blocks is empty.")), value = 1, min = 1, step = 1),
-                     textInput(ns("horizon_blocks"), span("Horizon blocks",tipright("Number of future temporal blocks included in each test set. A value of 1 means each split tests the next temporal block. Several horizons can be given separated by commas (e.g. 1, 3, 7): the folds use the largest one and, after training, Performance > By Horizon shows the metrics for each horizon (test block t+h, or the cumulative window t+1...t+h), using the same origins. With lags or windows of the response among the predictors, use Horizon evaluation = Recursive (below) for horizons beyond the leakage-free limit.")), value = "1"),
-                     numericInput(ns("gap_blocks"), span("Gap blocks",tipright("Number of temporal blocks skipped between the end of the training window and the start of the test window. With gap = g, each split trains up to t and tests t+g+1...t+g+h. Use it when predictions are made some time ahead or to reduce temporal autocorrelation between train and test. 0 = no gap.")), value = 0, min = 0, step = 1),
+                     numericInput(ns("initial_train_blocks"), span("Initial train blocks",tipright("Number of temporal blocks used in the first training window. For expanding windows, training starts with these blocks and then grows. For rolling windows, this is the default window length when rolling train blocks is empty.")), value = cv_cur(cur,"initial_train_blocks",1), min = 1, step = 1),
+                     textInput(ns("horizon_blocks"), span("Horizon blocks",tipright("Number of future temporal blocks included in each test set. A value of 1 means each split tests the next temporal block. Several horizons can be given separated by commas (e.g. 1, 3, 7): the folds use the largest one and, after training, Performance > By Horizon shows the metrics for each horizon (test block t+h, or the cumulative window t+1...t+h), using the same origins. With lags or windows of the response among the predictors, use Horizon evaluation = Recursive (below) for horizons beyond the leakage-free limit.")), value = cv_cur(cur,"horizon_blocks","1")),
+                     numericInput(ns("gap_blocks"), span("Gap blocks",tipright("Number of temporal blocks skipped between the end of the training window and the start of the test window. With gap = g, each split trains up to t and tests t+g+1...t+g+h. Use it when predictions are made some time ahead or to reduce temporal autocorrelation between train and test. 0 = no gap.")), value = cv_cur(cur,"gap_blocks",0), min = 0, step = 1),
                      uiOutput(ns("horizon_eval_out")),
-                     numericInput(ns("step_blocks"), span("Step blocks",tipright("Number of temporal blocks by which the validation origin moves after each split. Larger values generate fewer splits.")), value = 1, min = 1, step = 1),
+                     numericInput(ns("step_blocks"), span("Step blocks",tipright("Number of temporal blocks by which the validation origin moves after each split. Larger values generate fewer splits.")), value = cv_cur(cur,"step_blocks",1), min = 1, step = 1),
                      pickerInput_fromtop(
                        ns("temporal_window"),
                        span("Temporal window",tipright("Expanding keeps all past blocks and grows the training set through time. Rolling keeps a fixed-size training window that moves forward.")),
                        choices = c("Expanding" = "expanding", "Rolling" = "rolling"),
-                       selected = "expanding"
+                       selected = cv_cur(cur,"temporal_window","expanding")
                      ),
-                     numericInput(ns("rolling_train_blocks"), span("Rolling train blocks",tipright("Training window length for rolling prequential validation. If left empty, the app uses Initial train blocks as the rolling window length.")), value = NA, min = 1, step = 1),
+                     numericInput(ns("rolling_train_blocks"), span("Rolling train blocks",tipright("Training window length for rolling prequential validation. If left empty, the app uses Initial train blocks as the rolling window length.")), value = cv_cur(cur,"rolling_train_blocks",NA), min = 1, step = 1),
                      uiOutput(ns("prequential_split_preview"))
                    ),
                    uiOutput(ns("leakage_check")),
@@ -3680,7 +3680,7 @@ temporal_validation$ui<-function(id,time_source="numeric"){
                        ns("temporal_scheme_plot_type"),
                        span("Preview:",tipright("Static keeps the original preview. Interactive uses Plotly with zoom, pan, and tooltips.")),
                        choices=c("Static"="static","Interactive"="plotly"),
-                       selected="static"
+                       selected=cv_cur(cur,"temporal_scheme_plot_type","static")
                      ),
                      uiOutput(ns("temporal_scheme_plot_ui"))
                    )
@@ -3828,6 +3828,7 @@ temporal_validation$server<-function(id,vals){
       tryCatch(stcv_as_date(get_temporal_vector()),error=function(e) NULL)
     })
     output$time_block_mode_out<-renderUI({
+      vals$cv_window_open  # drawn again when a validation window is opened (with the current inputs)
       req(input$time_source)
       time_ok<-identical(input$time_source,"time") && isTRUE(has_temporal_attribute())
       fac_ok<-length(tryCatch(factor_cols(),error=function(e) NULL))>0
@@ -3847,6 +3848,7 @@ temporal_validation$server<-function(id,vals){
     })
 
     output$temporal_block_controls<-renderUI({
+      vals$cv_window_open  # drawn again when a validation window is opened (with the current inputs)
       if(isTRUE(using_factor_blocks())){
         cols<-factor_cols()
         sel<-stcv_pick_col(cols,isolate(saved_cols()),isolate(input$time_block_col),"_block$")
@@ -3880,9 +3882,9 @@ temporal_validation$server<-function(id,vals){
           numericInput(
             ns("k_time"),
             span("Temporal resolution (blocks)",tipright("Number of temporal blocks used to discretize the time axis. In leave-one-time-block-out CV, each block becomes one test fold. In prequential CV, these blocks are combined with initial train, horizon, and step settings to generate the final splits.")),
-            value = 5, min = 2, step = 1
+            value = if(is.null(isolate(input$k_time))) 5 else isolate(input$k_time), min = 2, step = 1
           ),
-          numericInput(ns("time_block_size"), span("Temporal block size",tipright("Optional number of observed time levels per temporal block. When supplied, this overrides the requested temporal resolution.")), value = NA, min = 1, step = 1),
+          numericInput(ns("time_block_size"), span("Temporal block size",tipright("Optional number of observed time levels per temporal block. When supplied, this overrides the requested temporal resolution.")), value = if(is.null(isolate(input$time_block_size))) NA else isolate(input$time_block_size), min = 1, step = 1),
           uiOutput(ns("time_blocks_table"))
         )
       }
@@ -3934,6 +3936,7 @@ temporal_validation$server<-function(id,vals){
       tryCatch(sl_recursive_setup(data_x,colnames(args$x_train),colnames(args$y_train),y_all),error=function(e) list(ok=FALSE,reason=conditionMessage(e)))
     })
     output$horizon_eval_out<-renderUI({
+      vals$cv_window_open  # drawn again when a validation window is opened (with the current inputs)
       req(identical(input$validation_type,"time_block_prequential"))
       rs<-recursive_setup()
       hv<-tryCatch(valid_horizon(),error=function(e) Inf)
@@ -4232,6 +4235,7 @@ temporal_validation$server<-function(id,vals){
     })
 
     output$time_var_out<-renderUI({
+      vals$cv_window_open  # drawn again when a validation window is opened (with the current inputs)
       args<-vals$trainSL_args
       req(args$x_train)
       data_x<-vals$saved_data[[args$data_x]]
@@ -4527,6 +4531,7 @@ temporal_validation$server<-function(id,vals){
               em("No spatial coordinates were found for this Datalist. Use the temporal scheme preview in Parameters to inspect the folds."))
         }
         div(
+          cv_scheme_kept_note(),
           div(style="background: #dbf4ffff; padding: 10px; font-size: 12px",
               div(strong("Temporal CV scheme:")),
               div(strong("Scheme:"),params$validation_type),
@@ -4604,6 +4609,25 @@ cvsp_info_lines<-function(k,size,hexagon,selection,repeats,source=NULL){
     },
     div(strong("Repeats:"),repeats)
   )
+}
+# note in the Result of the validation windows: the scheme is kept when the window is closed
+cv_scheme_kept_note<-function(){
+  div(style="background: #e3f4e4; border-left: 4px solid #2f6f3e; padding: 6px 8px; margin-bottom: 8px; font-size: 12px; color: #1e4d2b",
+      icon("circle-check"),strong(" Scheme ready: "),
+      "it will be used for training. Closing this window keeps it; it is discarded only when its parameters or the training data change.")
+}
+# When a validation window is closed, the browser keeps the last HTML of its outputs and puts it
+# back when the window opens again: the pickers drawn by renderUI came back with the value they had
+# when they were drawn (not the current one) and sent it, discarding the scheme. The cached HTML of
+# these outputs is dropped when the window closes, so the server draws them again with the
+# current inputs (they depend on vals$cv_window_open)
+cv_window_script<-function(){
+  tags$script(HTML("$(document).off('hide.bs.modal.imescCv').on('hide.bs.modal.imescCv',function(e){var ids=['time_block_mode_out','temporal_block_controls','horizon_eval_out','time_var_out','spatial_source_out','st_block_col_out'];$(e.target).find('.shiny-html-output').each(function(){var id=this.id;if(ids.some(function(s){return id.slice(-s.length-1)==='-'+s;})&&window.Shiny&&Shiny.shinyapp&&Shiny.shinyapp.$values){delete Shiny.shinyapp.$values[id];}});});"))
+}
+# value of an input of a validation window when it is opened again (the last one used), else the default
+cv_cur<-function(cur,name,default){
+  v<-cur[[name]]
+  if(is.null(v)) default else v
 }
 # how the temporal blocks of a temporal or spatiotemporal scheme were defined
 stcv_block_definition<-function(params){
@@ -4884,7 +4908,7 @@ spatial_size_evaluation$server<-function(id,vals,cvsp_params,result_cvsp_sizeeva
   })
 }
 spatiotemporal_validation<-list()
-spatiotemporal_validation$ui<-function(id,cvst_params,time_source="numeric"){
+spatiotemporal_validation$ui<-function(id,cvst_params,time_source="numeric",cur=list()){
   ns<-NS(id)
   tabsetPanel(
     id=ns("cvst_tabs"),
@@ -4895,9 +4919,9 @@ spatiotemporal_validation$ui<-function(id,cvst_params,time_source="numeric"){
         column(5,class="mp0",
                box_caret(ns("cvst_parameters"),color="#c3cc74ff",title="Parameters",
                          div(
-                           pickerInput_fromtop(ns("time_source"),span("Time source:",tipright("Use Numeric-Attribute when the temporal column is also a predictor. Use Temporal-Attribute when the temporal column should only define validation folds.")),choices=c("Numeric-Attribute"="numeric","Temporal-Attribute"="time"),selected=time_source),
+                           pickerInput_fromtop(ns("time_source"),span("Time source:",tipright("Use Numeric-Attribute when the temporal column is also a predictor. Use Temporal-Attribute when the temporal column should only define validation folds.")),choices=c("Numeric-Attribute"="numeric","Temporal-Attribute"="time"),selected=cv_cur(cur,"time_source",time_source)),
                            uiOutput(ns("time_var_out")),
-                           pickerInput_fromtop(ns("validation_type"),span("Scheme:",tipright("Spatiotemporal block CV tests combinations of temporal blocks and contiguous spatial folds. Prequential spatiotemporal block CV uses past time blocks for training and future blocks for testing.")),choices=c("Spatiotemporal block CV"="spatiotemporal_contiguous_block_cv","Prequential spatiotemporal block CV"="spatiotemporal_contiguous_block_prequential"),selected="spatiotemporal_contiguous_block_cv"),
+                           pickerInput_fromtop(ns("validation_type"),span("Scheme:",tipright("Spatiotemporal block CV tests combinations of temporal blocks and contiguous spatial folds. Prequential spatiotemporal block CV uses past time blocks for training and future blocks for testing.")),choices=c("Spatiotemporal block CV"="spatiotemporal_contiguous_block_cv","Prequential spatiotemporal block CV"="spatiotemporal_contiguous_block_prequential"),selected=cv_cur(cur,"validation_type","spatiotemporal_contiguous_block_cv")),
                            uiOutput(ns("spatial_source_out")),
                            numericInput(ns("k_spat"),span("Spatial folds",tipright("Number of contiguous spatial folds.")),value=cvst_params$k_spat,min=2,step=1),
                            uiOutput(ns("time_block_mode_out")),
@@ -4905,8 +4929,8 @@ spatiotemporal_validation$ui<-function(id,cvst_params,time_source="numeric"){
                            div(id=ns("k_time_box"),
                                numericInput(ns("k_time"),span("Temporal blocks",tipright("Number of temporal blocks used to discretize the time axis: the ordered distinct dates are split into blocks with the same number of dates.")),value=cvst_params$k_time,min=2,step=1)),
                            div(id=ns("fixed_time_box"),style="display: none",
-                               numericInput(ns("time_block_width"),span("Block width",tipright("Number of calendar units per temporal block (e.g. 1 month, 7 days).")),value=1,min=1,step=1),
-                               pickerInput_fromtop(ns("time_block_unit"),span("Block unit",tipright("Calendar unit used to group the dates into ordered temporal blocks.")),choices=c("Day"="day","Week"="week","Month"="month","Quarter"="quarter","Year"="year"),selected="month")),
+                               numericInput(ns("time_block_width"),span("Block width",tipright("Number of calendar units per temporal block (e.g. 1 month, 7 days).")),value=cv_cur(cur,"time_block_width",1),min=1,step=1),
+                               pickerInput_fromtop(ns("time_block_unit"),span("Block unit",tipright("Calendar unit used to group the dates into ordered temporal blocks.")),choices=c("Day"="day","Week"="week","Month"="month","Quarter"="quarter","Year"="year"),selected=cv_cur(cur,"time_block_unit","month"))),
                            uiOutput(ns("time_blocks_table")),
                            numericInput(ns("cellsize"),span("Cell size",tipright("Spatial cell size, in metres, used to build contiguous spatial blocks. Use the Cell Size Evaluation tab to estimate a candidate value.")),value=cvst_params$cellsize,min=1,step=1),
                            pickerInput_fromtop(ns("grid_shape"),span("Grid shape",tipright("Shape of the spatial grid used before grouping cells into contiguous folds.")),choices=c("square","hexagon"),selected=cvst_params$grid_shape),
@@ -5037,6 +5061,7 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
     })
 
     output$time_var_out<-renderUI({
+      vals$cv_window_open  # drawn again when a validation window is opened (with the current inputs)
       args<-vals$trainSL_args
       req(args$x_train)
       data_x<-vals$saved_data[[args$data_x]]
@@ -5108,6 +5133,7 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
       if(!isTRUE(input$space_col%in%saved_space())) saved_space(NULL)
     },ignoreInit=TRUE)
     output$spatial_source_out<-renderUI({
+      vals$cv_window_open  # drawn again when a validation window is opened (with the current inputs)
       req(isTRUE(st_has_factors()))
       cols<-st_factor_cols()
       sel_src<-get_selected_from_choices(isolate(input$spatial_source),c("create","factor"))
@@ -5137,6 +5163,7 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
       res
     })
     output$st_block_col_out<-renderUI({
+      vals$cv_window_open  # drawn again when a validation window is opened (with the current inputs)
       req(isTRUE(st_factor_blocks()))
       cols<-st_factor_cols()
       sel<-stcv_pick_col(cols,isolate(saved_cols()),isolate(input$time_block_col),"_block$")
@@ -5156,6 +5183,7 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
     })
 
     output$time_block_mode_out<-renderUI({
+      vals$cv_window_open  # drawn again when a validation window is opened (with the current inputs)
       time_ok<-identical(input$time_source,"time")&&!is.null(st_dates())
       fac_ok<-isTRUE(st_has_factors())
       req(time_ok||fac_ok)
@@ -5377,6 +5405,7 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
         tab<-clean_cvst_splits(stcv)
         vals$cvst_splits<-tab
         div(
+          cv_scheme_kept_note(),
           div(style="background: #dbf4ffff; padding: 10px; font-size: 12px",
               div(strong("Spatiotemporal CV scheme:")),
               div(strong("Scheme: "),params$validation_type),
@@ -5954,6 +5983,7 @@ sl_validation$server<-function(id,vals){
 
       req(!is.null(cvsp_scheme()))
       div(
+        cv_scheme_kept_note(),
         div(style="background: #dbf4ffff; padding: 10px; font-size: 12px",
             cvsp_scheme_info(cvsp_scheme()),
             div(pickerInput(ns("cvsp_showrepeat"),"Show Repeat:",names(cvsp_scheme())))
@@ -6005,12 +6035,9 @@ sl_validation$server<-function(id,vals){
     })
     observeEvent(input$spatialBlocks_module, {
       start_spatial_validation()
-      cvsp_scheme(NULL)
-      cvsp_scheme_cache(list(key=NULL,result=NULL))
-      cvsp_plot_cache(new.env(parent=emptyenv()))
-      result_cvsp_sizeeval(NULL)
-      vals$cur_cvsp_size<-NA
-      vals$cvsp<-NULL
+      # the current scheme is kept: opening the window to look at it must not discard it (it is
+      # cleared when its parameters or the training data change)
+      vals$cv_window_open<-(if(is.null(vals$cv_window_open)) 0 else vals$cv_window_open)+1
       showModal(modal_cvsp())
     })
 
@@ -6021,31 +6048,50 @@ sl_validation$server<-function(id,vals){
       time_attr<-attr(vals$saved_data[[data_x]],"time")
       if(!is.null(time_attr)&&ncol(as.data.frame(time_attr))>0) "time" else "numeric"
     }
+    # inputs of a validation window (module id) as they were when it was closed: the window
+    # opens again with them, so the scheme created with them is not discarded
+    cv_window_inputs<-function(id){
+      nms<-c("time_source","validation_type","initial_train_blocks","horizon_blocks","gap_blocks","step_blocks",
+             "temporal_window","rolling_train_blocks","temporal_scheme_plot_type","time_block_width","time_block_unit")
+      out<-lapply(nms,function(n) isolate(input[[paste0(id,"-",n)]]))
+      names(out)<-nms
+      out[!vapply(out,is.null,logical(1))]
+    }
+    # the buttons that open the windows say whether a scheme already exists
+    observe({
+      updateActionButton(session,"spatialBlocks_module",label=if(is.null(vals$cvsp)) "Create New Spatial CV scheme" else "View / edit Spatial CV scheme")
+      updateActionButton(session,"temporalValidation_module",label=if(is.null(vals$cvt)) "Create New Temporal CV scheme" else "View / edit Temporal CV scheme")
+      updateActionButton(session,"spatiotemporalValidation_module",label=if(is.null(vals$cvst)) "Create New Spatiotemporal CV scheme" else "View / edit Spatiotemporal CV scheme")
+    })
     observeEvent(input$temporalValidation_module,{
       start_temporal_validation()
+      vals$cv_window_open<-(if(is.null(vals$cv_window_open)) 0 else vals$cv_window_open)+1
       showModal(
         modalDialog(
           title = "Temporal Cross-Validation",
           easyClose = TRUE,
           size = "l",
-          temporal_validation$ui(ns("temporal_validation"),time_source=default_time_source()),
+          cv_window_script(),
+          temporal_validation$ui(ns("temporal_validation"),time_source=default_time_source(),cur=cv_window_inputs("temporal_validation")),
           footer = tagList(
-            modalButton("Cancel")
+            modalButton("Close")
           )
         )
       )
     })
     observeEvent(input$spatiotemporalValidation_module,{
       start_spatiotemporal_validation()
+      vals$cv_window_open<-(if(is.null(vals$cv_window_open)) 0 else vals$cv_window_open)+1
       showModal(
         modalDialog(
           title = "Spatiotemporal Cross-Validation",
           easyClose = TRUE,
           size = "l",
 
-          spatiotemporal_validation$ui(ns("spatiotemporal_validation"),cvst_params,time_source=default_time_source()),
+          cv_window_script(),
+          spatiotemporal_validation$ui(ns("spatiotemporal_validation"),cvst_params,time_source=default_time_source(),cur=cv_window_inputs("spatiotemporal_validation")),
           footer = tagList(
-            modalButton("Cancel")
+            modalButton("Close")
           )
         )
       )
@@ -6060,7 +6106,7 @@ sl_validation$server<-function(id,vals){
         uiOutput(ns("spatial_cv")),
 
         footer = tagList(
-          modalButton("Cancel")
+          modalButton("Close")
         )
       )
     }

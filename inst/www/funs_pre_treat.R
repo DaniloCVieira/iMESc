@@ -71,12 +71,23 @@ check_model<-check_model0
 check_model
 
 #' @export
-EBNB<-function(abund, envi, PC=1){
+# Environmental breadth (EB), niche breadth (NB) and niche position (NP) of each species along an
+# axis of the OMI analysis (Doledec et al. 2000), as in Vieira et al. ("A simulation-based framework to explore
+# the importance of non-selection and selection processes in structuring ecological
+# communities"). On the site scores of the chosen axis: NP is the abundance-weighted mean, NB is
+# twice the abundance-weighted standard deviation around NP, and EB is the range of the scores of
+# the sites where the species occurs.
+# omi: the ade4::niche result of the analysis (its axes are used); without it, a centred PCA
+# (standardized when scale=TRUE) of envi is computed. The PCA was neither centred nor standardized
+# before, so EB/NB/NP were measured on axes different from those of the OMI results
+EBNB<-function(abund, envi, PC=1, scale=TRUE, omi=NULL){
 
   EBNB.table<-data.frame(matrix(NA, ncol(abund),3 ))
   colnames(EBNB.table)<-c("EB","NB","NP")
-  pca<-ade4::dudi.pca(envi, scale=F, scannf=F, center=F)
-  omi<-ade4::niche(pca,abund, scannf=FALSE)
+  if(is.null(omi)){
+    pca<-ade4::dudi.pca(envi, scale=scale, scannf=F, center=TRUE)
+    omi<-ade4::niche(pca,abund, scannf=FALSE)
+  }
   omi_scores<-omi$ls[,PC]
   df <- sweep(abund, 2, apply(abund, 2, sum), "/")
   pa<-abund

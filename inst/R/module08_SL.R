@@ -4622,7 +4622,7 @@ cv_scheme_kept_note<-function(){
 # these outputs is dropped when the window closes, so the server draws them again with the
 # current inputs (they depend on vals$cv_window_open)
 cv_window_script<-function(){
-  tags$script(HTML("$(document).off('hide.bs.modal.imescCv').on('hide.bs.modal.imescCv',function(e){var ids=['time_block_mode_out','temporal_block_controls','horizon_eval_out','time_var_out','spatial_source_out','st_block_col_out'];$(e.target).find('.shiny-html-output').each(function(){var id=this.id;if(ids.some(function(s){return id.slice(-s.length-1)==='-'+s;})&&window.Shiny&&Shiny.shinyapp&&Shiny.shinyapp.$values){delete Shiny.shinyapp.$values[id];}});});"))
+  tags$script(HTML("$(document).off('hide.bs.modal.imescCv').on('hide.bs.modal.imescCv',function(e){var ids=['time_block_mode_out','temporal_block_controls','horizon_eval_out','time_var_out','spatial_source_out','st_block_col_out','spatial_cv_tab1','spatial_cv_tab2'];$(e.target).find('.shiny-html-output').each(function(){var id=this.id;if(ids.some(function(s){return id.slice(-s.length-1)==='-'+s;})&&window.Shiny&&Shiny.shinyapp&&Shiny.shinyapp.$values){delete Shiny.shinyapp.$values[id];}});});"))
 }
 # value of an input of a validation window when it is opened again (the last one used), else the default
 cv_cur<-function(cur,name,default){
@@ -5568,13 +5568,11 @@ sl_validation$server<-function(id,vals){
       vals$cur_cvsp_size<-input$cvsp_size
     })
 
-    output$cvsp_sizeout<-renderUI({
-      numericInput(ns("cvsp_size"), span( "Size:",tipright('Block size used to create spatial folds and separate training from testing data. The value must be provided in metres. Larger blocks increase spatial separation between folds, but may reduce the number of available blocks and lead to unbalanced folds. Use the size evaluation tool to explore different values.')), value = vals$cur_cvsp_size)
-    })
 
     observeEvent(result_cvsp_sizeeval(),{
       req(!is.null(result_cvsp_sizeeval()$best_result$size))
       vals$cur_cvsp_size<-result_cvsp_sizeeval()$best_result$size
+      updateNumericInput(session,"cvsp_size",value=vals$cur_cvsp_size)
     })
 
     cvsp_params <- reactiveValues(
@@ -5658,8 +5656,14 @@ sl_validation$server<-function(id,vals){
     })
 
 
+    # the tabs of the spatial window are drawn when the window opens (vals$cv_window_open) or the
+    # selection changes (the checkerboard fixes 2 folds), with the current values. They depended on
+    # all the parameters, which change at each value typed: the tab was drawn again in the middle
+    # of the typing, the input lost the focus and the value typed could be lost
     output$spatial_cv_tab1<-renderUI({
-      div(
+      vals$cv_window_open
+      cvsp_params$selection
+      isolate(div(
 
         column( 5,class="mp0",
                 box_caret(
@@ -5672,7 +5676,7 @@ sl_validation$server<-function(id,vals){
                     checkboxInput(ns("cvsp_hexagon"),span("Hexagonal spatial blocks"),value=cvsp_params$hexagon),
                     pickerInput_fromtop(ns("cvsp_selection"),span("Selection",tipright('Type of assignment of blocks into folds. Can be random, systematic, or checkerboard. The checkerboard always gives 2 folds and does not work with hexagonal spatial blocks.')),c("random",'systematic','checkerboard'), selected = cvsp_params$selection),
                     div(style="",
-                        uiOutput(ns("cvsp_sizeout")),
+                        numericInput(ns("cvsp_size"), span( "Size:",tipright('Block size used to create spatial folds and separate training from testing data. The value must be provided in metres. Larger blocks increase spatial separation between folds, but may reduce the number of available blocks and lead to unbalanced folds. Use the size evaluation tool to explore different values.')), value = vals$cur_cvsp_size),
                         uiOutput(ns("cvsp_size_warning"))
                     ),
 
@@ -5722,10 +5726,12 @@ sl_validation$server<-function(id,vals){
 
 
 
-      )
+      ))
     })
     output$spatial_cv_tab2<-renderUI({
-      spatial_size_evaluation$ui(ns("cvsp_size_eval"),cvsp_params)
+      vals$cv_window_open
+      cvsp_params$selection2
+      isolate(spatial_size_evaluation$ui(ns("cvsp_size_eval"),cvsp_params))
     })
     output$spatial_cv<-renderUI({
       tabsetPanel(
@@ -6103,6 +6109,7 @@ sl_validation$server<-function(id,vals){
         easyClose = TRUE,
         size = "l",
 
+        cv_window_script(),
         uiOutput(ns("spatial_cv")),
 
         footer = tagList(
@@ -6519,6 +6526,7 @@ sl_validation$server<-function(id,vals){
         result_cvsp_sizeeval(NULL)
         result_cvst_sizeeval(NULL)
         vals$cur_cvsp_size<-NA
+        updateNumericInput(session,"cvsp_size",value=NA)
       }
       if(stale(vals$cvt)){
         vals$cvt<-NULL

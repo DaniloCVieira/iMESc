@@ -2129,6 +2129,81 @@ bar_scale_coordinates <- function(n_bins = 4, bins_km = 100, pos_y = -27, pos_x 
   return(coords)
 }
 
+# x and y limits of the map panel: the limits of coord_sf/coord_cartesian when they are set,
+# else the range of the data of the layers
+map_panel_limits<-function(p){
+  lim<-p$coordinates$limits
+  pscales<-tryCatch(ggplot2:::layer_scales(p),error=function(e) NULL)
+  x<-if(length(lim$x)==2&&all(is.finite(lim$x))) sort(lim$x) else pscales$x$range$range
+  y<-if(length(lim$y)==2&&all(is.finite(lim$y))) sort(lim$y) else pscales$y$range$range
+  list(x=x,y=y)
+}
+# shift (x, y) that brings the scale bar and its labels inside the panel. The size of the text in
+# data units is estimated: ggplot text size is in mm and a map panel is about 100 mm high; the
+# width of a character is about 0.6 of its height, and a degree of longitude is shorter than a
+# degree of latitude by cos(latitude)
+# distances shown at the ticks of the scale bar (bin_km: length of a bin in km). They are in the
+# unit chosen, unless the numbers would be very large or very small in it (e.g. 400000 m or
+# 0.0004 km): then the unit that suits the length of the bar is used (400 km, 40 cm)
+scale_bar_label_values<-function(bin_km,n_bins,unit="km"){
+  to_m<-c(km=1000,m=1,cm=0.01)
+  if(!unit%in%names(to_m)) unit<-"km"
+  total_m<-bin_km*1000*n_bins
+  total_u<-total_m/to_m[[unit]]
+  if(!(total_u>=1&&total_u<10000)){
+    unit<-if(total_m>=1000) "km" else if(total_m>=1) "m" else "cm"
+  }
+  v<-seq(0,n_bins)*bin_km*1000/to_m[[unit]]
+  v<-signif(v,6)
+  labels<-format(v,scientific=FALSE,trim=TRUE,drop0trailing=TRUE)
+  labels[length(labels)]<-paste(labels[length(labels)],unit)
+  list(labels=labels,unit=unit)
+}
+scale_bar_text_size<-function(bar,yr,size_text=3){
+  text_h<-diff(range(yr))*size_text/100
+  lat<-mean(c(bar$ymin,bar$ymax))
+  cosl<-if(abs(lat)<=90) max(cos(lat*pi/180),0.2) else 1
+  list(h=text_h,w=0.6*text_h/cosl)
+}
+# labels of the scale bar: the numbers centred on the ticks, the unit right after the last number
+# (with the unit inside the last label, "100 km" was centred on the tick and ran over the previous
+# number); when the numbers still overlap (short bar, big text) only the first and last are kept
+scale_bar_label_layout<-function(lab,unit,bar,yr,size_text=3){
+  ts<-scale_bar_text_size(bar,yr,size_text)
+  num<-sub(paste0(" ",unit,"$"),"",as.character(lab$label))
+  w<-nchar(num)*ts$w
+  keep<-rep(TRUE,length(num))
+  if(length(num)>2){
+    gaps<-diff(lab$x)-(w[-1]+w[-length(w)])/2
+    if(any(gaps<ts$w)) keep<-seq_along(num)%in%c(1,length(num))
+  }
+  out<-data.frame(x=lab$x[keep],y=lab$y[keep],label=num[keep],hjust=0.5,stringsAsFactors=FALSE)
+  last<-nrow(out)
+  out<-rbind(out,data.frame(x=out$x[last]+nchar(out$label[last])*ts$w/2+ts$w*0.5,y=out$y[last],label=unit,hjust=0,stringsAsFactors=FALSE))
+  out
+}
+# area taken by the scale bar and its labels (estimated text size)
+scale_bar_extent<-function(bar,lab,yr,size_text=3){
+  ts<-scale_bar_text_size(bar,yr,size_text)
+  lab_chr<-as.character(lab$label)
+  hj<-if(!is.null(lab$hjust)) lab$hjust else rep(0.5,nrow(lab))
+  c(left=min(c(bar$xmin,lab$x-hj*nchar(lab_chr)*ts$w)),
+    right=max(c(bar$xmax,lab$x+(1-hj)*nchar(lab_chr)*ts$w)),
+    bottom=min(c(bar$ymin,lab$y-ts$h/2)),
+    top=max(c(bar$ymax,lab$y+ts$h/2)))
+}
+scale_bar_fit_shift<-function(bar,lab,xr,yr,size_text=3,pad_x=0.01,pad_y=0.01){
+  dy<-diff(range(yr)); dx<-diff(range(xr))
+  ext<-scale_bar_extent(bar,lab,yr,size_text)
+  left<-ext[["left"]]; right<-ext[["right"]]; bottom<-ext[["bottom"]]; top<-ext[["top"]]
+  mx<-dx*min(max(pad_x,0),0.4); my<-dy*min(max(pad_y,0),0.4)
+  sx<-0; sy<-0
+  if(right>max(xr)-mx) sx<-max(xr)-mx-right
+  if(left+sx<min(xr)+mx) sx<-min(xr)+mx-left
+  if(top>max(yr)-my) sy<-max(yr)-my-top
+  if(bottom+sy<min(yr)+my) sy<-min(yr)+my-bottom
+  c(sx,sy)
+}
 add_bar_scale<-function(p,data,position="bottomright",
                         unit="km",
                         position_label='above',
@@ -2159,9 +2234,11 @@ add_bar_scale<-function(p,data,position="bottomright",
     }
   }
 
-  pscales<-ggplot2:::layer_scales(p)
-  pyrange<-pscales$y$range$range
-  pxrange<-pscales$x$range$range
+  # corners of the panel: the limits of the map (coord_sf xlim/ylim); the range of the data of
+  # the layers is used only when the map has no limits (it can be far from the panel corners)
+  lims<-map_panel_limits(p)
+  pxrange<-lims$x
+  pyrange<-lims$y
 
 
 
@@ -2178,12 +2255,29 @@ add_bar_scale<-function(p,data,position="bottomright",
     bar_scale<-position_barscale(bar_scale,position,pxrange,pyrange,n_bins,pad_x,pad_y)
     newranges<-bar_scale
     bar_lab2<-add_label_bar(newranges,n_bins,bins_km,unit,position_label,padding_bar=2)
+    # the labels show the real distances: bins_km is already in km here (the labels showed these
+    # km values with the unit chosen, e.g. "400 m" on a bar of 400 km)
+    lab_vals<-scale_bar_label_values(as.numeric(bins_km),n_bins,unit)
+    bar_lab2$label<-lab_vals$labels
+    bar_lab2<-scale_bar_label_layout(bar_lab2,lab_vals$unit,newranges,pyrange,size_scalebar_text)
+    # the labels must fit in the panel too (at the top, labels above the bar were cut): the bar
+    # and its labels are moved together into the panel
+    shift<-scale_bar_fit_shift(newranges,bar_lab2,pxrange,pyrange,size_scalebar_text,pad_x,pad_y)
+    newranges[,c("xmin","xmax")]<-newranges[,c("xmin","xmax")]+shift[1]
+    newranges[,c("ymin","ymax")]<-newranges[,c("ymin","ymax")]+shift[2]
+    bar_lab2$x<-bar_lab2$x+shift[1]
+    bar_lab2$y<-bar_lab2$y+shift[2]
 
 
+    # light background behind the bar and its labels, so they can be read over land or data
+    ext<-scale_bar_extent(newranges,bar_lab2,pyrange,size_scalebar_text)
+    mx<-diff(range(pxrange))*0.008; my<-diff(range(pyrange))*0.008
+    bg<-data.frame(xmin=ext[["left"]]-mx,xmax=ext[["right"]]+mx,ymin=ext[["bottom"]]-my,ymax=ext[["top"]]+my)
+    p<-p+geom_rect(data=bg,mapping=aes(xmin=xmin,xmax=xmax,ymin=ymin,ymax=ymax),fill="white",alpha=0.7,color=NA,inherit.aes=FALSE)
     p<-p+ggnewscale::new_scale_fill()
     nudge_y=0
     p<-p+
-      geom_rect(data = newranges, mapping=aes(xmin=xmin,xmax=xmax,ymin=ymin,ymax=ymax,fill=color),color="black",linewidth=0.3,show.legend=F)+geom_text(data=bar_lab2,aes(x,y,label=label),  nudge_y=nudge_y,size=size_scalebar_text)
+      geom_rect(data = newranges, mapping=aes(xmin=xmin,xmax=xmax,ymin=ymin,ymax=ymax,fill=color),color="black",linewidth=0.3,show.legend=F)+geom_text(data=bar_lab2,aes(x,y,label=label,hjust=hjust),  nudge_y=nudge_y,size=size_scalebar_text)
 
     p<-p+scale_fill_manual(values=c("black","white"))+guides(fill="none")
     p

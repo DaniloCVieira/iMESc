@@ -1,8 +1,8 @@
 
 # Outlier Handling (Options, tool 12): detection (univariate, temporal and multivariate),
 # visual inspection, selection of the flagged values and treatment into a new Datalist.
-tool2_outliers<-list()
-tool2_outliers$ui<-function(id){
+tool2_tab12<-list()
+tool2_tab12$ui<-function(id){
   ns<-NS(id)
   div(
     div(
@@ -82,7 +82,7 @@ tool2_outliers$ui<-function(id){
   )
 }
 
-tool2_outliers$server<-function(id,vals){
+tool2_tab12$server<-function(id,vals){
   moduleServer(id,function(input,output,session){
     ns<-session$ns
     for(b in c("out_setup","out_detect","out_treat","out_results")) box_caret_server(b)
@@ -2464,6 +2464,25 @@ tool1$server <- function(id, vals) {
   })
 }
 
+# Names of the tools of the Options menu, in the order of the menu. The tool in position i is the
+# module tool2_tab<i>, its button tool_kit_<i> and its tab "tab<i>":
+#  1 Rename Datalist          7 Transpose Datalist         13 SMOTE
+#  2 Merge Datalists          8 SHP toolbox                14 Run Script
+#  3 Exchange Attributes      9 Edit Temporal-Attribute    15 Classic Statistics
+#  4 Replace Attributes      10 Temporal Features          16 Datalist manager
+#  5 Edit Datalist columns   11 Spatio-temporal Features   17 Delete Datalist
+#  6 Edit model names        12 Outlier Handling
+tool2_menu_tabs<-function(){
+  tip<-function(name,title){
+    span(name,icon("fas fa-question-circle",class="text-info",`data-toggle`="tooltip",`data-placement`="right",title=title))
+  }
+  tabs<-append(tool2_tabs,list(tip("Spatio-temporal Features","Create spatial and spatio-temporal predictors from Numeric-, Coords-, and Temporal-Attributes.")),after=10)
+  tabs<-append(tabs,list(tip("Outlier Handling","Detect, inspect and treat outliers (univariate, temporal and multivariate methods).")),after=11)
+  tabs<-append(tabs,list(tip("SMOTE","Balance classes by creating synthetic observations from Numeric-Attribute variables.")),after=12)
+  tabs<-append(tabs,list(tip("Classic Statistics","Classic statistical tests of the Datalist variables (e.g. t test, ANOVA, PERMANOVA).")),after=14)
+  # numbered as in the menu
+  lapply(seq_along(tabs),function(i) span(paste0(i,". "),tabs[[i]]))
+}
 tool2<-list()
 # The tool2$ui function creates the user interface for managing and editing Datalists.
 # It provides a toolkit with multiple tabs, each corresponding to a specific operation:
@@ -2471,50 +2490,10 @@ tool2<-list()
 # transposing data, managing shapefiles, executing custom code, generating outputs, and deleting Datalists.
 tool2$ui<-function(id){
   ns=NS(id)
-  tool2_tabs<-append(
-    tool2_tabs,
-    list(span(
-      "Spatio-temporal Features",
-      icon(
-        "fas fa-question-circle",
-        class="text-info",
-        `data-toggle`="tooltip",
-        `data-placement`="right",
-        title="Create spatial and spatio-temporal predictors from Numeric-, Coords-, and Temporal-Attributes."
-      )
-    )),
-    after=10
-  )
-  tool2_tabs<-append(
-    tool2_tabs,
-    list(span(
-      "Outlier Handling",
-      icon(
-        "fas fa-question-circle",
-        class="text-info",
-        `data-toggle`="tooltip",
-        `data-placement`="right",
-        title="Detect, inspect and treat outliers (univariate, temporal and multivariate methods)."
-      )
-    )),
-    after=11
-  )
-  tool2_tabs<-append(
-    tool2_tabs,
-    list(span(
-      "SMOTE",
-      icon(
-        "fas fa-question-circle",
-        class="text-info",
-        `data-toggle`="tooltip",
-        `data-placement`="right",
-        title="Balance classes by creating synthetic observations from Numeric-Attribute variables."
-      )
-    )),
-    after=12
-  )
+  tool2_tabs<-tool2_menu_tabs()
   div(style="margin-top: -35px",
-      div(class="toolkit_items",style="width: 550px; height: 410px;      background: #00000095;; position: fixed;right: 0px; z-index: 9",),
+      # the list of options scrolls when the window is short
+      tags$style(HTML(paste0("#",ns("toolkit"),"{height: auto; max-height: calc(100vh - 55px); overflow-y: auto; overflow-x: hidden;}"))),
       tags$style(HTML("
       .tool2_tab9 .half-drop .form-control,
 .tool2_tab9,
@@ -2549,7 +2528,7 @@ tool2$ui<-function(id){
 
         lapply(seq_along(tool2_tabs),function(i){
           style=""
-          if(i%in%c(15,16)){
+          if(i%in%c(16,17)){
             style="color: brown"
           }
           div(actionButton(ns(paste0('tool_kit_',i)),
@@ -2558,6 +2537,9 @@ tool2$ui<-function(id){
 
       ),
       div(class="tool_page tool2-tabs",
+          # dark backing of the Options menu: it covers the whole tool page (with a fixed height of
+          # 410 px the light tool page showed below it when no tool was open)
+          div(class="toolkit_items",style="position: absolute; top: 0px; left: 0px; right: 0px; bottom: 0px; width: auto; height: auto; background: #00000095; z-index: 9"),
           div(
             class="nav-tools",
             tabsetPanel(type ="hidden",selected="none",
@@ -2606,18 +2588,21 @@ tool2$ui<-function(id){
                                  tool2_tab11$ui(ns("space_time"))
                         ),
                         tabPanel(tool2_tabs[12],value="tab12",
-                                 tool2_outliers$ui(ns("outliers"))
+                                 tool2_tab12$ui(ns("outliers"))
                         ),
                         tabPanel(tool2_tabs[13],value="tab13",
-                                 tool2_tab12$ui(ns("smote"))
+                                 tool2_tab13$ui(ns("smote"))
                         ),
                         tabPanel(tool2_tabs[14],value="tab14",
-                                 tool2_tab13$ui(ns("code"))
+                                 tool2_tab14$ui(ns("code"))
                         ),
                         tabPanel(tool2_tabs[15],value="tab15",
-                                 tool2_tab14$ui(ns("gen"))),
+                                 tool2_tab15$ui(ns("classic"))
+                        ),
                         tabPanel(tool2_tabs[16],value="tab16",
-                                 tool2_tab15$ui(ns("deldatalist"))
+                                 tool2_tab16$ui(ns("gen"))),
+                        tabPanel(tool2_tabs[17],value="tab17",
+                                 tool2_tab17$ui(ns("deldatalist"))
                         )
             )
           )
@@ -2633,48 +2618,7 @@ tool2$server<-function(id,vals){
   moduleServer(id,function(input,output,session){
 
     ns<-session$ns
-    tool2_tabs<-append(
-      tool2_tabs,
-      list(span(
-        "Spatio-temporal Features",
-        icon(
-          "fas fa-question-circle",
-          class="text-info",
-          `data-toggle`="tooltip",
-          `data-placement`="right",
-          title="Create spatial and spatio-temporal predictors from Numeric-, Coords-, and Temporal-Attributes."
-        )
-      )),
-      after=10
-    )
-    tool2_tabs<-append(
-      tool2_tabs,
-      list(span(
-        "Outlier Handling",
-        icon(
-          "fas fa-question-circle",
-          class="text-info",
-          `data-toggle`="tooltip",
-          `data-placement`="right",
-          title="Detect, inspect and treat outliers (univariate, temporal and multivariate methods)."
-        )
-      )),
-      after=11
-    )
-    tool2_tabs<-append(
-      tool2_tabs,
-      list(span(
-        "SMOTE",
-        icon(
-          "fas fa-question-circle",
-          class="text-info",
-          `data-toggle`="tooltip",
-          `data-placement`="right",
-          title="Balance classes by creating synthetic observations from Numeric-Attribute variables."
-        )
-      )),
-      after=12
-    )
+    tool2_tabs<-tool2_menu_tabs()
 
     shinyjs::onevent("mouseleave", "toolkit", {
       shinyjs::hide(selector=".toolkit_items")
@@ -2699,11 +2643,12 @@ tool2$server<-function(id,vals){
       function() tool2_tab9$server("time", vals),
       function() tool2_tab10$server("time_lag", vals),
       function() tool2_tab11$server("space_time", vals),
-      function() tool2_outliers$server("outliers", vals),
-      function() tool2_tab12$server("smote", vals),
-      function() tool2_tab13$server("code", vals),
-      function() tool2_tab14$server("gen", vals),
-      function() tool2_tab15$server("deldatalist", vals)
+      function() tool2_tab12$server("outliers", vals),
+      function() tool2_tab13$server("smote", vals),
+      function() tool2_tab14$server("code", vals),
+      function() tool2_tab15$server("classic", vals),
+      function() tool2_tab16$server("gen", vals),
+      function() tool2_tab17$server("deldatalist", vals)
     )
     tool_started<-rep(FALSE, length(tool_servers))
     start_tool<-function(i){
@@ -2718,6 +2663,8 @@ tool2$server<-function(id,vals){
         start_tool(i)
         updateTabsetPanel(session, "tabs_tool2", selected = paste0("tab", i))
         shinyjs::hide(selector = paste0("#", ns("toolkit")))
+        # the dark backing of the menu too (it was hidden only when the mouse left the menu)
+        shinyjs::hide(selector = ".toolkit_items")
         shinyjs::show(selector = paste0("#", ns("tool2_tabs_container")))
       })
     })
@@ -9792,8 +9739,8 @@ tool2_tab11$server<-function(id,vals){
 }
 
 # SMOTE
-tool2_tab12 <- list()
-tool2_tab12$ui <- function(id) {
+tool2_tab13 <- list()
+tool2_tab13$ui <- function(id) {
   ns <- NS(id)
   smote_help_label <- function(input_id, label) {
     span(
@@ -9931,7 +9878,7 @@ tool2_tab12$ui <- function(id) {
     )
   )
 }
-tool2_tab12$server <- function(id, vals) {
+tool2_tab13$server <- function(id, vals) {
   moduleServer(id, function(input, output, session) {
     smote_help_label <- function(input_id, label) {
       span(
@@ -10498,8 +10445,8 @@ tool2_tab12$server <- function(id, vals) {
 }
 
 # Run custom scripts
-tool2_tab13<-list()
-tool2_tab13$ui<-function(id){
+tool2_tab14<-list()
+tool2_tab14$ui<-function(id){
   ns<-NS(id)
   shortcut_ns <- gsub("[^A-Za-z0-9]", "", ns("run_code"))
   div(
@@ -10543,7 +10490,7 @@ tool2_tab13$ui<-function(id){
     )
   )
 }
-tool2_tab13$server<-function(id,vals){
+tool2_tab14$server<-function(id,vals){
   moduleServer(id,function(input,output,session){
 
     r_code<-reactiveVal()
@@ -10635,9 +10582,797 @@ tool2_tab13$server<-function(id,vals){
   })
 }
 
-# Datalist manager
-tool2_tab14 <- list()
-tool2_tab14$ui <- function(id) {
+# Classic Statistics (Options, tool 15): classic statistical tests (tabs 1 to 7). Wide page, as in
+# Temporal Features and Outlier Handling. The calculations are in inst/www/funs_classic_stats.R
+tool2_tab15<-list()
+# Results box of a tab (prefix p): tables or plots of the last Run, interpretation and downloads
+cs_results_ui<-function(ns,p){
+  id<-function(x) ns(paste0(p,"_",x))
+  box_caret(id("res"),title="Results",
+            button_title=span(actionLink(id("down_table"),span("Download table",icon("fas fa-table"))),
+                              shinyjs::hidden(actionLink(id("down_plot"),span("Download plot",icon("fas fa-download"))))),
+            button_title2=radioGroupButtons(id("view"),NULL,c("Tables"="table","Plots"="plot")),
+            div(
+              uiOutput(id("status")),
+              div(style="display: flex; gap: 10px",
+                  div(id=id("table_box"),pickerInput_fromtop(id("table"),"Table:",choices=NULL,width="260px")),
+                  div(id=id("plot_box"),style="display: flex; gap: 10px",
+                      pickerInput_fromtop(id("plot"),"Plot:",choices=NULL,width="200px"),
+                      div(id=id("plot_var_box"),
+                          pickerInput_fromtop(id("plot_var"),"Variables:",choices=NULL,multiple=TRUE,width="220px",
+                                              options=shinyWidgets::pickerOptions(actionsBox=TRUE,liveSearch=TRUE,selectedTextFormat="count > 2"))),
+                      div(style="flex: none; width: 150px",numericInput(id("base_size"),"Base size:",value=12,min=6,step=1,width="150px")))),
+              uiOutput(id("out"))
+            ))
+}
+# Parameters box of a tab (prefix p) with the Run button
+cs_params_ui<-function(ns,p,...){
+  box_caret(ns(paste0(p,"_par")),title="Parameters",color="#c3cc74ff",
+            button_title=actionButton(ns(paste0(p,"_run")),"Run",icon=icon("play"),class="cs_run"),
+            div(...))
+}
+cs_tab_ui<-function(ns,p,...){
+  div(style="padding-top: 6px",
+      column(4,class="mp0",cs_params_ui(ns,p,...)),
+      column(8,class="mp0",cs_results_ui(ns,p)))
+}
+# rows of a design (factor, fixed/random, nested in) of the ANOVA (p = "an") and PERMANOVA (p = "pm") tabs
+cs_design_rows<-function(ns,p){
+  lapply(1:4,function(i) div(id=ns(paste0(p,"_row",i)),style="display: flex; gap: 4px",
+                             pickerInput_fromtop(ns(paste0(p,"_f",i)),NULL,choices=c("None"="none"),width="130px"),
+                             pickerInput_fromtop(ns(paste0(p,"_t",i)),NULL,choices=c("Fixed"="fixed","Random"="random"),width="95px"),
+                             pickerInput_fromtop(ns(paste0(p,"_n",i)),NULL,choices=c("Not nested"="none"),width="130px")))
+}
+cs_design_tip<-"Up to 4 factors from the Factor-Attribute. Fixed: levels chosen on purpose (e.g. treatments, zones, seasons). Random: levels that represent a population (e.g. sites, blocks, tanks). Nested in: the levels of the factor occur only within one level of another factor (e.g. Site nested in Zone); a nested factor is random. Crossed factors (not nested) generate interactions."
+cs_multi_opts<-function(txt="variables") shinyWidgets::pickerOptions(actionsBox=TRUE,liveSearch=TRUE,selectedTextFormat="count > 3",countSelectedText=paste("{0}",txt,"selected"))
+cs_transf_choices<-c("Original values"="none","log10"="log10","log(x+1)"="log1p","Square root"="sqrt")
+cs_adjust_choices<-c("Holm"="holm","Benjamini-Hochberg (FDR)"="BH","Bonferroni"="bonferroni","None"="none")
+cs_dist_choices<-c("Bray-Curtis"="bray","Euclidean"="euclidean","Jaccard (presence/absence)"="jaccard","Manhattan"="manhattan","Gower"="gower","Canberra"="canberra","Kulczynski"="kulczynski")
+cs_comm_transf_choices<-c("None"="none","Square root"="sqrt","Fourth root"="fourth","log(x+1)"="log1p","Presence/absence"="pa","Hellinger"="hellinger","Standardize (z-scores)"="standardize")
+
+tool2_tab15$ui<-function(id){
+  ns<-NS(id)
+  div(
+    div(
+      class="tool10 tool2_tab10",
+      style="overflow-y: auto; height: calc(100vh - 100px); padding-bottom: 30px",
+      tags$style(HTML(paste0(
+        ".cs_tabs .nav-tabs > li > a {margin: 0 4px 0 0; padding: 4px 12px; border: 1px solid #c8c8c8; border-bottom: 0; border-radius: 4px 4px 0 0; background: #f4f4f4;}",
+        ".cs_tabs .nav-tabs > li.active > a {background: white; font-weight: bold; color: #05668D;}",
+        ".cs_tabs .nav-tabs {margin-bottom: 4px;}",
+        ".cs_tabs > .tabbable > .nav-tabs > li > a {font-size: 14px; padding: 6px 18px; background: #dde6ec; color: #374061;}",
+        ".cs_tabs > .tabbable > .nav-tabs > li.active > a {background: #374061; color: white;}",
+        ".cs_run {padding: 1px 10px; height: 24px; font-size: 12px; background: #05668D; color: white; border: 0;}"))),
+      div(style="position: fixed; right: 80vw;top: 50px ",
+          actionButton(ns("exit_tool_classic"),label=NULL,icon=icon("times"),style="padding: 0px; font-size: 15px; width: 20px; height: 20px;background: Brown; color: white; border: 0px;")),
+      h4(strong("Classic Statistics"),
+         tiphelp_icon(actionLink(ns("help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px;"),"Click for more details","right")),
+      div(class="model_setup",
+          box_caret(ns("cs_setup"),inline=F,title="Setup",color="#374061ff",
+                    div(style="display: flex;gap: 10px;height: 50px",class="setup_box",
+                        div(class="picker-flex",
+                            pickerInput_fromtop_live(ns("data_x"),"Datalist:",choices=NULL)),
+                        div(class="picker-flex",
+                            numericInput(ns("alpha"),tiphelp5("Significance level:","Alpha used to interpret the p-values (usually 0.05)."),value=0.05,min=0.001,max=0.5,step=0.01,width="140px")),
+                        div(class="picker-flex",uiOutput(ns("data_info")))
+                    ))),
+      div(class="cs_tabs",
+          tabsetPanel(
+            id=ns("cs_group"),
+            tabPanel("Parametric",value="par",
+                     tabsetPanel(
+                       id=ns("cs_tabs_par"),
+                       tabPanel("1. Assumptions",value="as",
+                                cs_tab_ui(ns,"as",
+                                          pickerInput_fromtop(ns("as_vars"),tiphelp5("Variables:","Numeric-Attribute variables to check."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
+                                          pickerInput_fromtop(ns("as_group"),tiphelp5("Groups:","Optional Factor-Attribute: normality is tested within each level and the homogeneity of variances among the levels."),choices=c("None"="none")),
+                                          pickerInput_fromtop(ns("as_transf"),tiphelp5("Transformation:","Check the assumptions on transformed values (e.g. log10 for skewed concentrations)."),choices=cs_transf_choices))),
+                       tabPanel("2. t tests",value="tg",
+                                cs_tab_ui(ns,"tg",
+                                          pickerInput_fromtop(ns("tg_vars"),tiphelp5("Variables:","Numeric-Attribute variables compared between the two groups (one test per variable)."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
+                                          pickerInput_fromtop(ns("tg_group"),tiphelp5("Groups:","Factor-Attribute that defines the groups."),choices=NULL),
+                                          div(style="display: flex; gap: 8px",
+                                              pickerInput_fromtop(ns("tg_lev1"),"Group 1:",choices=NULL,width="140px"),
+                                              pickerInput_fromtop(ns("tg_lev2"),"Group 2:",choices=NULL,width="140px")),
+                                          pickerInput_fromtop(ns("tg_test"),tiphelp5("Test:","Welch's t: compares the means without assuming equal variances (recommended default). Student's t: assumes equal variances. Paired t: the same units measured in the two groups (e.g. the same station in two seasons)."),
+                                                              choices=c("Welch's t test"="welch","Student's t test"="student","Paired t test"="paired_t")),
+                                          div(id=ns("tg_pair_box"),
+                                              pickerInput_fromtop(ns("tg_pair"),tiphelp5("Pairs:","Factor-Attribute that identifies the pairs (e.g. station): each pair must have one observation in each group."),choices=NULL)),
+                                          pickerInput_fromtop(ns("tg_alt"),tiphelp5("Alternative:","Two-sided: Group 1 differs from Group 2. Greater / Less: Group 1 is greater / less than Group 2."),
+                                                              choices=c("Two-sided"="two.sided","Group 1 greater"="greater","Group 1 less"="less")),
+                                          numericInput(ns("tg_conf"),"Confidence level:",value=0.95,min=0.5,max=0.999,step=0.01))),
+                       tabPanel("3. ANOVA",value="an",
+                                cs_tab_ui(ns,"an",
+                                          pickerInput_fromtop(ns("an_vars"),tiphelp5("Variables:","Numeric-Attribute response variables (one analysis per variable)."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
+                                          pickerInput_fromtop(ns("an_method"),tiphelp5("Method:","ANOVA: compares the means of the groups (normal residuals, equal variances) for one or more factors, fixed or random, crossed or nested (Underwood 1997). With fixed factors only it is the classical ANOVA. Welch's ANOVA: one factor (the first of the design), without assuming equal variances. For the non-parametric Kruskal-Wallis and Friedman tests, see Non-parametric > Several groups."),
+                                                              choices=c("ANOVA"="anova","Welch's ANOVA"="welch")),
+                                          tags$label(tiphelp5("Design:",paste(cs_design_tip,"The F of each term uses the denominator given by its expected mean squares (EMS): e.g. a fixed factor crossed with a random one is tested over their interaction, and a factor over the random factor nested in it."))),
+                                          cs_design_rows(ns,"an"),
+                                          div(id=ns("an_anova_box"),
+                                              pickerInput_fromtop(ns("an_excl"),tiphelp5("Exclude terms:","Terms removed from the model; their variation is pooled with the residual (pooling, Underwood 1997: usually terms with p > 0.25). Needed when the design has no replication."),
+                                                                  choices=NULL,multiple=TRUE,options=cs_multi_opts("terms")),
+                                              pickerInput_fromtop(ns("an_ss"),tiphelp5("Sums of squares:","Type I (sequential, as in R anova and the GAD package): each term adjusted for the previous ones; the order matters in unbalanced designs. Type II: each term adjusted for the terms that do not contain it. Type III: each term adjusted for all the others. All are equal in balanced designs."),
+                                                                  choices=c("Type I (sequential)"="I","Type II"="II","Type III (partial)"="III")),
+                                              checkboxInput(ns("an_sumzero"),tiphelp5("Fixed effects sum to zero","Rules of Cornfield & Tukey (1956) for the expected mean squares of mixed models (as Underwood 1997 and the GAD package). Uncheck to obtain the EMS of SPSS and SAS proc GLM."),value=TRUE),
+                                              pickerInput_fromtop(ns("an_posthoc"),tiphelp5("Post-hoc test:","Tukey HSD (Tukey-Kramer for unequal n) or Student-Newman-Keuls (SNK, Underwood 1997): comparisons of the means of a fixed factor with the mean square of the denominator of its term."),
+                                                                  choices=c("Tukey HSD"="tukey","Student-Newman-Keuls (SNK)"="snk","None"="none")),
+                                              pickerInput_fromtop(ns("an_ph_factor"),"Post-hoc for:",choices=NULL),
+                                              pickerInput_fromtop(ns("an_ph_within"),tiphelp5("Within levels of:","With a significant interaction, compare the levels of the factor within each level of the other factor (the standard error comes from the interaction term)."),choices=c("None"="none"))),
+                                          div(id=ns("an_adjust_box"),
+                                              pickerInput_fromtop(ns("an_adjust"),tiphelp5("Post-hoc correction:","Correction of the p-values of the pairwise Welch t tests."),choices=cs_adjust_choices)))),
+                       tabPanel("4. Correlation",value="pc",
+                                cs_tab_ui(ns,"pc",
+                                          pickerInput_fromtop(ns("pc_vars"),tiphelp5("Variables:","Numeric-Attribute variables: every pair is tested with Pearson's correlation (linear relationship; approximately normal variables). For Spearman and Kendall, see Non-parametric > Rank correlation."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
+                                          pickerInput_fromtop(ns("pc_adjust"),tiphelp5("p-value correction:","Correction for the number of pairs tested."),choices=cs_adjust_choices))),
+                       tabPanel("5. Regression",value="rg",
+                                cs_tab_ui(ns,"rg",
+                                          pickerInput_fromtop(ns("rg_y"),tiphelp5("Response:","Numeric-Attribute variable explained by the model."),choices=NULL),
+                                          pickerInput_fromtop(ns("rg_x"),tiphelp5("Numeric predictors:","Numeric-Attribute variables."),choices=NULL,multiple=TRUE,options=cs_multi_opts("predictors")),
+                                          pickerInput_fromtop(ns("rg_f"),tiphelp5("Factor predictors:","Optional Factor-Attribute columns (coded as contrasts with the first level)."),choices=NULL,multiple=TRUE,options=cs_multi_opts("factors")),
+                                          checkboxInput(ns("rg_std"),tiphelp5("Standardize numeric predictors","Mean 0 and SD 1: the coefficients become comparable (change of the response per SD of each predictor)."),value=FALSE))),
+                       tabPanel("6. GLM",value="gl",
+                                cs_tab_ui(ns,"gl",
+                                          pickerInput_fromtop(ns("gl_y"),tiphelp5("Response:","Numeric-Attribute variable: counts (Poisson, negative binomial), 0/1 or proportions (binomial), positive continuous values (Gamma, inverse Gaussian) or any continuous values (Gaussian)."),choices=NULL),
+                                          pickerInput_fromtop(ns("gl_family"),tiphelp5("Family:","Distribution of the response. Poisson: counts (variance = mean). Quasi-Poisson or negative binomial: overdispersed counts (variance > mean, common in abundances). Binomial: presence/absence or proportions; quasi-binomial when overdispersed. Gamma and inverse Gaussian: positive, right-skewed values (e.g. biomass, concentrations). Gaussian: the linear model."),
+                                                              choices=cs_glm_families,selected="poisson"),
+                                          pickerInput_fromtop(ns("gl_link"),tiphelp5("Link:","Function that relates the mean of the response to the linear predictor (the first one is the usual link of the family). With log and logit links, exp(Estimate) gives rate ratios and odds ratios."),choices=cs_glm_links$poisson),
+                                          pickerInput_fromtop(ns("gl_x"),tiphelp5("Numeric predictors:","Numeric-Attribute variables."),choices=NULL,multiple=TRUE,options=cs_multi_opts("predictors")),
+                                          pickerInput_fromtop(ns("gl_f"),tiphelp5("Factor predictors:","Optional Factor-Attribute columns (coded as contrasts with the first level)."),choices=NULL,multiple=TRUE,options=cs_multi_opts("factors")),
+                                          pickerInput_fromtop(ns("gl_offset"),tiphelp5("Offset:","Optional sampling effort (e.g. area, volume or time sampled) of each observation, as log(offset): models densities from counts."),choices=c("None"="none")),
+                                          checkboxInput(ns("gl_std"),tiphelp5("Standardize numeric predictors","Mean 0 and SD 1: the coefficients become comparable."),value=FALSE)))
+                     )),
+            tabPanel("Non-parametric",value="np",
+                     tabsetPanel(
+                       id=ns("cs_tabs_np"),
+                       tabPanel("1. Two groups",value="nt",
+                                cs_tab_ui(ns,"nt",
+                                          pickerInput_fromtop(ns("nt_vars"),tiphelp5("Variables:","Numeric-Attribute variables compared between the two groups (one test per variable)."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
+                                          pickerInput_fromtop(ns("nt_group"),tiphelp5("Groups:","Factor-Attribute that defines the groups."),choices=NULL),
+                                          div(style="display: flex; gap: 8px",
+                                              pickerInput_fromtop(ns("nt_lev1"),"Group 1:",choices=NULL,width="140px"),
+                                              pickerInput_fromtop(ns("nt_lev2"),"Group 2:",choices=NULL,width="140px")),
+                                          pickerInput_fromtop(ns("nt_test"),tiphelp5("Test:","Mann-Whitney U (Wilcoxon rank-sum): compares the distributions of two independent groups (ranks); for skewed data or small samples. Wilcoxon signed-rank: the same units measured in the two groups (paired)."),
+                                                              choices=c("Mann-Whitney U (Wilcoxon rank-sum)"="mannwhitney","Wilcoxon signed-rank (paired)"="wilcoxon_paired")),
+                                          div(id=ns("nt_pair_box"),
+                                              pickerInput_fromtop(ns("nt_pair"),tiphelp5("Pairs:","Factor-Attribute that identifies the pairs (e.g. station): each pair must have one observation in each group."),choices=NULL)),
+                                          pickerInput_fromtop(ns("nt_alt"),tiphelp5("Alternative:","Two-sided: Group 1 differs from Group 2. Greater / Less: Group 1 tends to be greater / less than Group 2."),
+                                                              choices=c("Two-sided"="two.sided","Group 1 greater"="greater","Group 1 less"="less")),
+                                          numericInput(ns("nt_conf"),"Confidence level:",value=0.95,min=0.5,max=0.999,step=0.01))),
+                       tabPanel("2. Several groups",value="nk",
+                                cs_tab_ui(ns,"nk",
+                                          pickerInput_fromtop(ns("nk_vars"),tiphelp5("Variables:","Numeric-Attribute variables (one test per variable)."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
+                                          pickerInput_fromtop(ns("nk_method"),tiphelp5("Test:","Kruskal-Wallis: independent groups (ranks; the non-parametric one-way ANOVA). Friedman: groups measured within blocks (e.g. the same stations in each season; the non-parametric randomized block ANOVA)."),
+                                                              choices=c("Kruskal-Wallis"="kruskal","Friedman (blocks)"="friedman")),
+                                          pickerInput_fromtop(ns("nk_group"),tiphelp5("Groups:","Factor-Attribute that defines the groups."),choices=NULL),
+                                          div(id=ns("nk_block_box"),
+                                              pickerInput_fromtop(ns("nk_block"),tiphelp5("Blocks:","Factor-Attribute of the blocks (e.g. station): each block should have one observation per group (the mean is used when there are more)."),choices=NULL)),
+                                          pickerInput_fromtop(ns("nk_adjust"),tiphelp5("Post-hoc correction:","Correction of the p-values of the pairwise Wilcoxon tests."),choices=cs_adjust_choices))),
+                       tabPanel("3. Rank correlation",value="nc",
+                                cs_tab_ui(ns,"nc",
+                                          pickerInput_fromtop(ns("nc_vars"),tiphelp5("Variables:","Numeric-Attribute variables: every pair is tested."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
+                                          pickerInput_fromtop(ns("nc_method"),tiphelp5("Method:","Spearman and Kendall: monotonic relationship, based on ranks (robust to outliers and skewness). Kendall is preferred with many ties or small samples."),
+                                                              choices=c("Spearman"="spearman","Kendall"="kendall")),
+                                          pickerInput_fromtop(ns("nc_adjust"),tiphelp5("p-value correction:","Correction for the number of pairs tested."),choices=cs_adjust_choices))),
+                       tabPanel("4. Contingency tables",value="ct",
+                                cs_tab_ui(ns,"ct",
+                                          pickerInput_fromtop(ns("ct_f1"),"Factor 1:",choices=NULL),
+                                          pickerInput_fromtop(ns("ct_f2"),"Factor 2:",choices=NULL),
+                                          pickerInput_fromtop(ns("ct_test"),tiphelp5("Test:","Chi-square: association between the two factors (expected counts should be 5 or more). Fisher's exact test: for small samples or small expected counts."),
+                                                              choices=c("Chi-square"="chisq","Fisher's exact test"="fisher")),
+                                          checkboxInput(ns("ct_sim"),tiphelp5("Simulated p-value","Monte Carlo p-value (2000 simulations), for tables with small expected counts or large tables in Fisher's test."),value=FALSE)))
+                     )),
+            tabPanel("Multivariate",value="mv",
+                     tabsetPanel(
+                       id=ns("cs_tabs_mv"),
+                       tabPanel("1. PERMANOVA",value="pm",
+                                cs_tab_ui(ns,"pm",
+                           pickerInput_fromtop(ns("pm_vars"),tiphelp5("Variables:","Numeric-Attribute variables (e.g. species abundances) used to compute the distances."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
+                           div(
+                               pickerInput_fromtop(ns("pm_transf"),"Transformation:",choices=cs_comm_transf_choices),
+                               pickerInput_fromtop(ns("pm_dist"),"Distance:",choices=cs_dist_choices)),
+                           tags$label(tiphelp5("Design:",cs_design_tip)),
+                           cs_design_rows(ns,"pm"),
+                           pickerInput_fromtop(ns("pm_excl"),tiphelp5("Exclude terms:","Terms removed from the model; their variation is pooled with the residual. Needed when the design has no replication (e.g. one sample per site and season: exclude Season x Site). Terms with negative components of variation may also be excluded."),
+                                               choices=NULL,multiple=TRUE,options=cs_multi_opts("terms")),
+                           div(
+                               pickerInput_fromtop(ns("pm_ss"),tiphelp5("Sums of squares:","Type III (partial, default of PERMANOVA+): each term given all the others. Type I (sequential): in the order of the design (covariates first). Type II: each term given the terms that do not contain it. All are equal in balanced designs."),
+                                                   choices=c("Type III (partial)"="III","Type I (sequential)"="I","Type II"="II")),
+                               pickerInput_fromtop(ns("pm_method"),tiphelp5("Permutation:","Residuals under a reduced model (default of PERMANOVA+; best power and type I error in multi-factor designs). Raw data: exact for one-way designs and recommended with few replicates per cell (n < 4). Residuals under the full model: faster alternative to the reduced model. The exchangeable units of each test are the cells of its denominator term."),
+                                                   choices=c("Residuals, reduced model"="reduced","Raw data"="raw","Residuals, full model"="full"))),
+                           div(
+                               numericInput(ns("pm_perm"),tiphelp5("Permutations:","999 for inferences at 0.05; 4999 or more at 0.01. Large designs take longer."),value=999,min=99,step=100),
+                               numericInput(ns("pm_seed"),"Seed:",value=1,step=1)),
+                           checkboxInput(ns("pm_mc"),tiphelp5("Monte Carlo p-values","P(MC) from the asymptotic permutation distribution (Anderson & Robinson 2003). Use it when there are few unique permutations (e.g. fewer than 100)."),value=FALSE),
+                           checkboxInput(ns("pm_sumzero"),tiphelp5("Fixed effects sum to zero","Rules of Cornfield & Tukey (1956) for the expected mean squares of mixed models (default of PERMANOVA+). Uncheck to obtain the EMS of SPSS and SAS proc GLM."),value=TRUE),
+                           div(
+                               pickerInput_fromtop(ns("pm_cov_data"),tiphelp5("Covariates:","Optional numeric covariates (from a Datalist with the same observations), fitted before the factors (use Type I sums of squares)."),choices=c("None"="none")),
+                               div(id=ns("pm_cov_box"),pickerInput_fromtop(ns("pm_cov_vars"),"Variables:",choices=NULL,multiple=TRUE,options=cs_multi_opts("covariates")))),
+                           div(
+                               pickerInput_fromtop(ns("pm_pair"),tiphelp5("Pair-wise tests:","Pseudo-t tests between every pair of levels of a factor (usually fixed), with P by permutation and no correction for multiple tests, as in PERMANOVA+. With a significant interaction, choose the other factor in Within levels of."),choices=c("None"="none")),
+                               pickerInput_fromtop(ns("pm_within"),"Within levels of:",choices=c("None"="none"))),
+                           div(
+                               pickerInput_fromtop(ns("pm_disp"),tiphelp5("PERMDISP:","Test of the homogeneity of multivariate dispersions among the levels of a factor (Anderson 2006). PERMANOVA is sensitive to differences in dispersion, especially in unbalanced designs."),choices=c("None"="none")),
+                               pickerInput_fromtop(ns("pm_disp_type"),"Deviations from:",choices=c("Centroid"="centroid","Spatial median"="median"))),
+                           checkboxInput(ns("pm_f2"),tiphelp5("Pseudo-F2 (heterogeneous dispersions)","Modified pseudo-F of Anderson et al. (2017) that tests the centroids allowing different dispersions (one fixed factor)."),value=FALSE))),
+                       tabPanel("2. ANOSIM",value="ao",
+                                cs_tab_ui(ns,"ao",
+                                          pickerInput_fromtop(ns("ao_vars"),tiphelp5("Variables:","Numeric-Attribute variables of the Datalist (e.g. species abundances) used to compute the distances."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
+                                          pickerInput_fromtop(ns("ao_transf"),"Transformation:",choices=cs_comm_transf_choices),
+                                          pickerInput_fromtop(ns("ao_dist"),"Distance:",choices=cs_dist_choices),
+                                          pickerInput_fromtop(ns("ao_group"),tiphelp5("Groups:","Factor-Attribute that defines the groups compared."),choices=NULL),
+                                          pickerInput_fromtop(ns("ao_adjust"),tiphelp5("Pairwise correction:","Correction of the p-values of the pairwise ANOSIM."),choices=cs_adjust_choices),
+                                          numericInput(ns("ao_perm"),"Permutations:",value=999,min=99,step=100),
+                                          numericInput(ns("ao_seed"),"Seed:",value=1,step=1))),
+                       tabPanel("3. Mantel",value="mt",
+                                cs_tab_ui(ns,"mt",
+                                          pickerInput_fromtop(ns("mt_vars"),tiphelp5("Variables:","Numeric-Attribute variables of the Datalist used to compute the distances of matrix X."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
+                                          pickerInput_fromtop(ns("mt_transf"),"Transformation:",choices=cs_comm_transf_choices),
+                                          pickerInput_fromtop(ns("mt_dist"),"Distance:",choices=cs_dist_choices),
+                                          pickerInput_fromtop(ns("mt_y_src"),tiphelp5("Matrix Y:","Distances compared with those of the Datalist: another Datalist (e.g. environmental variables) or the geographic distance between the observations (Coords-Attribute)."),
+                                                              choices=c("Geographic distance"="geo","Another Datalist"="data")),
+                                          div(id=ns("mt_y_box"),
+                                              pickerInput_fromtop(ns("mt_y_data"),"Datalist Y:",choices=NULL),
+                                              pickerInput_fromtop(ns("mt_y_transf"),"Transformation:",choices=cs_comm_transf_choices,selected="standardize"),
+                                              pickerInput_fromtop(ns("mt_y_dist"),"Distance:",choices=cs_dist_choices,selected="euclidean")),
+                                          pickerInput_fromtop(ns("mt_z_src"),tiphelp5("Control (partial Mantel):","Optional third matrix: the correlation between X and Y is tested after removing its effect (e.g. environment x community controlling for the geographic distance)."),
+                                                              choices=c("None"="none","Geographic distance"="geo","Another Datalist"="data")),
+                                          div(id=ns("mt_z_box"),
+                                              pickerInput_fromtop(ns("mt_z_data"),"Datalist Z:",choices=NULL),
+                                              pickerInput_fromtop(ns("mt_z_transf"),"Transformation:",choices=cs_comm_transf_choices,selected="standardize"),
+                                              pickerInput_fromtop(ns("mt_z_dist"),"Distance:",choices=cs_dist_choices,selected="euclidean")),
+                                          pickerInput_fromtop(ns("mt_method"),"Correlation:",choices=c("Pearson"="pearson","Spearman"="spearman")),
+                                          numericInput(ns("mt_perm"),"Permutations:",value=999,min=99,step=100),
+                                          numericInput(ns("mt_seed"),"Seed:",value=1,step=1)))
+                     ))
+          ))
+    )
+  )
+}
+
+tool2_tab15$server<-function(id,vals){
+  moduleServer(id,function(input,output,session){
+    ns<-session$ns
+    box_caret_server("cs_setup")
+    first_or<-function(sel,choices) if(length(sel)==1&&sel%in%choices) sel else unname(choices[1])
+    keep_or<-function(sel,choices,default) if(length(sel)&&all(sel%in%choices)) sel else default
+    alpha<-reactive({
+      a<-input$alpha
+      if(!isTRUE(a>0&&a<1)) 0.05 else a
+    })
+    # the X button closes the tool (observer in pre_process$server)
+    observeEvent(input$exit_tool_classic,{
+      vals$exit_tool_classic<-input$exit_tool_classic
+    })
+
+    # ---- help
+    observeEvent(input$help,{
+      sec<-function(title,color,...) div(style=paste0("border-left: 5px solid ",color,"; background: #fafafa; padding: 8px 12px; margin-bottom: 10px;"),
+                                         h4(title,style=paste0("margin-top: 0; color: ",color,";")),...)
+      showModal(modalDialog(
+        title="Classic Statistics",easyClose=TRUE,footer=modalButton("Close"),size="l",
+        div(style="line-height: 1.45; font-size: 13px;",
+            p("Classic statistical tests of the variables of a Datalist. Choose the Datalist in ",strong("Setup"),", then a group of tests (Parametric, Non-parametric or Multivariate), a tab, the parameters and ",strong("Run"),
+              ". The Results box shows the tables and the plots (Tables / Plots), with a short interpretation. Within each group the tabs follow the usual order of an analysis: check the assumptions, compare groups, relate variables, then models."),
+            h4("Parametric",style="color: #05668D"),
+            sec("1. Assumptions","#05668D",
+                p("Normality (Shapiro-Wilk test, Q-Q plots, histograms), within each group when a factor is chosen, and homogeneity of variances among the groups: Levene (centred on the median, Brown & Forsythe 1974), Bartlett (sensitive to non-normality) and Fligner-Killeen (non-parametric). With large samples small departures become significant: look at the Q-Q plots too. When the assumptions fail, use a transformation, Welch's tests or the Non-parametric tests.")),
+            sec("2. t tests","#05668D",
+                p("Welch's t test (default; unequal variances allowed), Student's t (equal variances) and the paired t test (the same units in both groups, identified by the Pairs factor). Effect size: Cohen's d.")),
+            sec("3. ANOVA","#05668D",
+                p("ANOVA for designs with one or more factors, fixed or random, crossed or nested (Underwood 1997, as the GAD package): F of each term with the denominator given by the expected mean squares, components of variation, exclusion (pooling) of terms, Tukey HSD or Student-Newman-Keuls post-hoc tests with the denominator of the term, and Cochran's C test of the homogeneity of variances. With fixed factors only it is the classical ANOVA. Welch's ANOVA: one factor, unequal variances.")),
+            sec("4. Correlation","#05668D",
+                p("Pearson's correlation tests between numeric variables, with correction for the number of pairs.")),
+            sec("5. Regression","#05668D",
+                p("Linear model with numeric and factor predictors: coefficients with confidence intervals, R squared, F test, residual checks (Shapiro-Wilk, Breusch-Pagan), collinearity (VIF) and diagnostic plots (residuals, Q-Q, Cook's distance).")),
+            sec("6. GLM","#05668D",
+                p("Generalized linear models (stats::glm; negative binomial with MASS::glm.nb): Gaussian, Poisson and quasi-Poisson, negative binomial, binomial and quasi-binomial, Gamma and inverse Gaussian families, with their links and an optional offset (sampling effort). Coefficients (rate and odds ratios with log and logit links), deviance explained, likelihood-ratio (or F) tests of the terms, Pearson dispersion (overdispersion) and diagnostic plots.")),
+            h4("Non-parametric",style="color: #2f6f3e"),
+            sec("1. Two groups","#2f6f3e",
+                p("Mann-Whitney U (Wilcoxon rank-sum) for independent groups and Wilcoxon signed-rank for paired units. Effect size r = |Z|/sqrt(N).")),
+            sec("2. Several groups","#2f6f3e",
+                p("Kruskal-Wallis (independent groups; epsilon squared) and Friedman (groups within blocks; Kendall's W), with pairwise Wilcoxon tests and p-value correction.")),
+            sec("3. Rank correlation","#2f6f3e",
+                p("Spearman's and Kendall's correlation tests between numeric variables, with correction for the number of pairs.")),
+            sec("4. Contingency tables","#2f6f3e",
+                p("Association between two factors: chi-square (with Cramer's V and standardized residuals) or Fisher's exact test, with an optional simulated p-value.")),
+            h4("Multivariate",style="color: #8a4f9e"),
+            sec("1. PERMANOVA","#8a4f9e",
+                p("Permutational multivariate analysis of variance as described by Anderson (2001) and implemented in PERMANOVA+ (Anderson, Gorley & Clarke 2008): a partitioning of the variation of the samples in the space of the chosen distance (sums of squares from Gower's centred matrix), for designs with fixed and random factors, crossed or nested, and covariates."),
+                tags$ul(
+                  tags$li(strong("Pseudo-F")," of each term with the denominator given by the expected mean squares (EMS, Cornfield & Tukey 1956; fixed effects sum to zero): e.g. a fixed factor crossed with a random one is tested over their interaction, and a factor over the random factor nested in it. When no single term matches, a linear combination of mean squares is used."),
+                  tags$li(strong("P-values by permutation")," of the exchangeable units of each test (the cells of the denominator term; Anderson & ter Braak 2003): residuals under a reduced model (default), raw data (exact for one-way designs) or residuals under the full model. P = (no. of pseudo-F* >= pseudo-F + 1)/(no. of permutations + 1). 'Unique perms' is the number of different values of pseudo-F* obtained: with few (< 100), use the Monte Carlo P (Anderson & Robinson 2003)."),
+                  tags$li(strong("Sums of squares")," Type I, II or III (default) for unbalanced designs; equal in balanced designs."),
+                  tags$li(strong("Components of variation:")," S() for fixed and V() for random terms, from the mean squares and the EMS; their square roots are in units of the distance and compare the importance of each source of variation (negative estimates are set by the design and can be pooled)."),
+                  tags$li(strong("Pair-wise tests:")," pseudo-t between pairs of levels, within levels of another factor when there is an interaction; no correction for multiple tests (as in PERMANOVA+), with the average dissimilarities within and between groups."),
+                  tags$li(strong("PERMDISP")," (Anderson 2006): PERMANOVA is sensitive to differences in dispersion; a significant PERMDISP means that significant PERMANOVA effects may reflect dispersion and/or location. ",strong("Pseudo-F2")," (Anderson et al. 2017) tests the centroids allowing different dispersions (one-way)."),
+                  tags$li(strong("Plots:")," PCO of the samples, distances among centroids (main effects or interaction cells), residual PCO after removing chosen terms, and components of variation.")
+                )),
+            sec("2. ANOSIM and 3. Mantel","#8a4f9e",
+                p("Multivariate tests on distance matrices (vegan package). ANOSIM (Clarke 1993): differences in composition among groups, R from -1 to 1, with pairwise tests. Mantel test (Mantel 1967): correlation between two distance matrices (e.g. community x environment or x geographic distance), and partial Mantel controlling for a third matrix. p-values by permutation.")),
+            h4("References"),
+            tags$ul(style="font-size: 12px",
+                    tags$li("Anderson M.J. (2001). A new method for non-parametric multivariate analysis of variance. Austral Ecology 26: 32-46."),
+                    tags$li("Anderson M.J. (2006). Distance-based tests for homogeneity of multivariate dispersions. Biometrics 62: 245-253."),
+                    tags$li("Anderson M.J. (2017). Permutational Multivariate Analysis of Variance (PERMANOVA). Wiley StatsRef: Statistics Reference Online."),
+                    tags$li("Anderson M.J., Gorley R.N., Clarke K.R. (2008). PERMANOVA+ for PRIMER: Guide to Software and Statistical Methods. PRIMER-E, Plymouth."),
+                    tags$li("Anderson M.J., Robinson J. (2003). Generalized discriminant analysis based on distances. Australian & New Zealand Journal of Statistics 45: 301-318."),
+                    tags$li("Anderson M.J., ter Braak C.J.F. (2003). Permutation tests for multi-factorial analysis of variance. Journal of Statistical Computation and Simulation 73: 85-113."),
+                    tags$li("Anderson M.J., Walsh D.C.I., Clarke K.R., Gorley R.N., Guerra-Castro E. (2017). Some solutions to the multivariate Behrens-Fisher problem for dissimilarity-based analyses. Australian & New Zealand Journal of Statistics 59: 57-79."),
+                    tags$li("Brown M.B., Forsythe A.B. (1974). Robust tests for the equality of variances. Journal of the American Statistical Association 69: 364-367."),
+                    tags$li("Clarke K.R. (1993). Non-parametric multivariate analyses of changes in community structure. Australian Journal of Ecology 18: 117-143."),
+                    tags$li("Clarke K.R., Gorley R.N. (2001). PRIMER v5: User Manual/Tutorial. PRIMER-E, Plymouth (interpretation of the ANOSIM R)."),
+                    tags$li("Legendre P., Legendre L. (2012). Numerical Ecology, 3rd ed. Elsevier."),
+                    tags$li("Cornfield J., Tukey J.W. (1956). Average values of mean squares in factorials. Annals of Mathematical Statistics 27: 907-949."),
+                    tags$li("Freedman D., Lane D. (1983). A nonstochastic interpretation of reported significance levels. Journal of Business & Economic Statistics 1: 292-298."),
+                    tags$li("Mantel N. (1967). The detection of disease clustering and a generalized regression approach. Cancer Research 27: 209-220."),
+                    tags$li("Oksanen J. et al. vegan: Community Ecology Package. R package."),
+                    tags$li("Zar J.H. (2010). Biostatistical Analysis, 5th ed. Pearson."))
+        )
+      ))
+    })
+
+    # ---- setup
+    observeEvent(vals$saved_data,{
+      ok<-vapply(vals$saved_data,function(d) any(vapply(d,is.numeric,logical(1))),logical(1))
+      ch<-names(vals$saved_data)[ok]
+      updatePickerInput(session,"data_x",choices=ch,selected=first_or(isolate(input$data_x)%||%vals$cur_data,ch))
+      updatePickerInput(session,"mt_y_data",choices=ch,selected=first_or(isolate(input$mt_y_data),ch))
+      updatePickerInput(session,"mt_z_data",choices=ch,selected=first_or(isolate(input$mt_z_data),ch))
+    })
+    data<-reactive({
+      req(input$data_x%in%names(vals$saved_data))
+      vals$saved_data[[input$data_x]]
+    })
+    num_vars<-reactive({
+      d<-data()
+      colnames(d)[vapply(d,is.numeric,logical(1))]
+    })
+    fac_cols<-reactive({
+      fac<-attr(data(),"factors")
+      if(is.null(fac)) character(0) else colnames(fac)
+    })
+    output$data_info<-renderUI({
+      d<-data()
+      div(style="font-size: 12px; color: #555555; padding-top: 22px",
+          em(paste0(nrow(d)," observations, ",length(num_vars())," numeric variables, ",length(fac_cols())," factors")))
+    })
+    observeEvent(num_vars(),{
+      ch<-num_vars()
+      upd<-function(id,default,multiple=TRUE){
+        old<-isolate(input[[id]])
+        updatePickerInput(session,id,choices=ch,selected=if(multiple) keep_or(old,ch,default) else first_or(old,ch))
+      }
+      upd("as_vars",ch)
+      upd("tg_vars",ch[1]); upd("nt_vars",ch[1])
+      upd("an_vars",ch[1]); upd("nk_vars",ch[1])
+      upd("pc_vars",ch[seq_len(min(6,length(ch)))]); upd("nc_vars",ch[seq_len(min(6,length(ch)))])
+      upd("rg_y",ch[1],multiple=FALSE)
+      upd("rg_x",character(0))
+      upd("gl_y",ch[1],multiple=FALSE)
+      upd("gl_x",character(0))
+      old<-isolate(input$gl_offset)
+      updatePickerInput(session,"gl_offset",choices=c("None"="none",ch),selected=if(isTRUE(old%in%ch)) old else "none")
+      upd("ao_vars",ch); upd("mt_vars",ch)
+    })
+    observeEvent(fac_cols(),{
+      fc<-fac_cols()
+      upd<-function(id,none=FALSE,multiple=FALSE,default=NULL){
+        ch<-if(none) c("None"="none",fc) else fc
+        old<-isolate(input[[id]])
+        sel<-if(multiple) keep_or(old,ch,character(0)) else if(!is.null(default)&&!isTRUE(old%in%ch)) default else first_or(old,ch)
+        updatePickerInput(session,id,choices=ch,selected=sel)
+      }
+      upd("as_group",none=TRUE)
+      upd("tg_group"); upd("tg_pair")
+      upd("nt_group"); upd("nt_pair")
+      upd("nk_group"); upd("nk_block",default=fc[min(2,length(fc))])
+      upd("ct_f1"); upd("ct_f2",default=fc[min(2,length(fc))])
+      upd("rg_f",multiple=TRUE); upd("gl_f",multiple=TRUE)
+      upd("ao_group")
+    })
+    # results are discarded when the Datalist changes
+    results<-list(as=reactiveVal(NULL),tg=reactiveVal(NULL),an=reactiveVal(NULL),pc=reactiveVal(NULL),rg=reactiveVal(NULL),gl=reactiveVal(NULL),
+                  nt=reactiveVal(NULL),nk=reactiveVal(NULL),nc=reactiveVal(NULL),ct=reactiveVal(NULL),
+                  pm=reactiveVal(NULL),ao=reactiveVal(NULL),mt=reactiveVal(NULL))
+    observeEvent(input$data_x,{
+      for(r in results) r(NULL)
+    })
+    fac<-function(col) cs_factor(data(),col)
+    run<-function(p,expr){
+      r<-tryCatch(expr,error=function(e) conditionMessage(e))
+      if(is.character(r)){
+        showNotification(paste("Not computed:",r),type="error",duration=8)
+        return(invisible(NULL))
+      }
+      r$datalist<-input$data_x
+      results[[p]](r)
+      updateRadioGroupButtons(session,paste0(p,"_view"),selected="table")
+    }
+    need_vars<-function(v,n=1,what="variable"){
+      if(length(v)<n){
+        showNotification(paste0("Choose ",if(n>1) paste(n,"or more") else "at least one"," ",what,"(s)."),type="warning")
+        return(FALSE)
+      }
+      TRUE
+    }
+
+    # ---- 1. Assumptions
+    observeEvent(input$as_run,ignoreInit=TRUE,{
+      v<-input$as_vars[input$as_vars%in%num_vars()]
+      req(need_vars(v))
+      g<-if(identical(input$as_group,"none")) NULL else fac(input$as_group)
+      run("as",cs_assumptions(data(),v,g,input$as_transf%||%"none",alpha()))
+    })
+
+    # ---- t tests (parametric) and two groups (non-parametric): two levels of a factor
+    two_groups_ctrl<-function(p,paired_tests){
+      observeEvent(input[[paste0(p,"_group")]],{
+        req(input[[paste0(p,"_group")]]%in%fac_cols())
+        lv<-levels(fac(input[[paste0(p,"_group")]]))
+        updatePickerInput(session,paste0(p,"_lev1"),choices=lv,selected=lv[1])
+        updatePickerInput(session,paste0(p,"_lev2"),choices=lv,selected=lv[min(2,length(lv))])
+      })
+      observe({
+        shinyjs::toggle(paste0(p,"_pair_box"),condition=isTRUE(input[[paste0(p,"_test")]]%in%paired_tests))
+      })
+      observeEvent(input[[paste0(p,"_run")]],ignoreInit=TRUE,{
+        vv<-input[[paste0(p,"_vars")]]
+        v<-vv[vv%in%num_vars()]
+        req(need_vars(v))
+        if(!isTRUE(input[[paste0(p,"_group")]]%in%fac_cols())){
+          showNotification("The Datalist has no Factor-Attribute to define the groups.",type="warning")
+          return()
+        }
+        test<-input[[paste0(p,"_test")]]
+        pair<-if(isTRUE(test%in%paired_tests)) fac(input[[paste0(p,"_pair")]]) else NULL
+        run(p,cs_two_groups(data(),v,fac(input[[paste0(p,"_group")]]),c(input[[paste0(p,"_lev1")]],input[[paste0(p,"_lev2")]]),test,
+                            input[[paste0(p,"_alt")]],input[[paste0(p,"_conf")]]%||%0.95,pair,alpha()))
+      })
+    }
+    two_groups_ctrl("tg","paired_t")
+    two_groups_ctrl("nt","wilcoxon_paired")
+
+    # ---- design of the ANOVA and PERMANOVA tabs (rows p_f, p_t, p_n; terms to exclude p_excl)
+    # lists_none: pickers of factors with "None"; lists_first: pickers of factors (first by default)
+    design_ctrl<-function(p,lists_none=character(0),lists_first=character(0)){
+      pin<-function(what,i){
+        v<-input[[paste0(p,"_",what,i)]]
+        if(length(v)!=1||is.na(v)) "none" else as.character(v)
+      }
+      observeEvent(fac_cols(),{
+        fc<-fac_cols()
+        for(i in 1:4){
+          old<-isolate(input[[paste0(p,"_f",i)]])
+          sel<-if(isTRUE(old%in%fc)) old else if(i==1&&length(fc)) fc[1] else "none"
+          updatePickerInput(session,paste0(p,"_f",i),choices=c("None"="none",fc),selected=sel)
+        }
+      })
+      selected<-reactive({
+        f<-vapply(1:4,function(i) pin("f",i),character(1))
+        f[f!="none"&f%in%fac_cols()]
+      })
+      observe({
+        sel<-selected()
+        for(i in 1:4){
+          oth<-setdiff(sel,pin("f",i))
+          ch<-c("Not nested"="none",if(length(oth)) stats::setNames(oth,paste("in",oth)))
+          old<-isolate(input[[paste0(p,"_n",i)]])
+          updatePickerInput(session,paste0(p,"_n",i),choices=ch,selected=if(isTRUE(old%in%ch)) old else "none")
+        }
+        fsel<-vapply(1:4,function(i) pin("f",i),character(1))
+        nests<-vapply(1:4,function(i){ n<-pin("n",i); if(fsel[i]%in%sel&&n%in%sel) n else NA_character_ },character(1))
+        tl<-if(length(sel)&&!anyDuplicated(sel)) vapply(cs_pm_terms(sel,nests[fsel%in%sel]),function(t) t$label,"") else character(0)
+        tl<-tl[grepl("x",tl,fixed=TRUE)|grepl("(",tl,fixed=TRUE)]
+        old<-isolate(input[[paste0(p,"_excl")]])
+        updatePickerInput(session,paste0(p,"_excl"),choices=tl,selected=old[old%in%tl])
+        for(id in lists_none){
+          old<-isolate(input[[id]])
+          updatePickerInput(session,id,choices=c("None"="none",sel),selected=if(isTRUE(old%in%sel)) old else "none")
+        }
+        for(id in lists_first){
+          old<-isolate(input[[id]])
+          updatePickerInput(session,id,choices=sel,selected=if(isTRUE(old%in%sel)) old else sel[1])
+        }
+      })
+      # the design as a data.frame (name, type, nest); NULL with a message when empty
+      factors<-function(){
+        rows<-list()
+        for(i in 1:4){
+          f<-pin("f",i)
+          if(identical(f,"none")||!f%in%fac_cols()) next
+          n<-pin("n",i)
+          rows[[length(rows)+1]]<-data.frame(name=f,type=if(identical(pin("t",i),"random")) "random" else "fixed",nest=if(identical(n,"none")) NA else n,stringsAsFactors=FALSE)
+        }
+        if(!length(rows)){
+          showNotification("Choose at least one factor in the Design.",type="warning")
+          return(NULL)
+        }
+        fa<-do.call(rbind,rows)
+        if(anyDuplicated(fa$name)){
+          showNotification("The same factor was chosen twice in the Design.",type="warning")
+          return(NULL)
+        }
+        fa$nest[!fa$nest%in%fa$name]<-NA
+        nested_fixed<-!is.na(fa$nest)&fa$type=="fixed"
+        if(any(nested_fixed)){
+          showNotification(paste0("A nested factor is random: ",paste(fa$name[nested_fixed],collapse=", ")," treated as random."),type="message",duration=8)
+          fa$type[nested_fixed]<-"random"
+        }
+        fa
+      }
+      design_data<-function(fa) as.data.frame(lapply(stats::setNames(fa$name,fa$name),function(f) fac(f)),check.names=FALSE)
+      list(factors=factors,data=design_data,selected=selected)
+    }
+
+    # ---- 3. ANOVA
+    an_design<-design_ctrl("an",lists_none="an_ph_within",lists_first="an_ph_factor")
+    observe({
+      anova<-identical(input$an_method%||%"anova","anova")
+      for(i in 2:4) shinyjs::toggle(paste0("an_row",i),condition=anova)
+      shinyjs::toggle("an_anova_box",condition=anova)
+      shinyjs::toggle("an_adjust_box",condition=!anova)
+    })
+    observeEvent(input$an_run,ignoreInit=TRUE,{
+      v<-input$an_vars[input$an_vars%in%num_vars()]
+      req(need_vars(v))
+      fa<-an_design$factors()
+      req(fa)
+      m<-input$an_method%||%"anova"
+      if(!identical(m,"anova")) fa<-fa[1,,drop=FALSE]
+      ph<-input$an_posthoc%||%"tukey"
+      run("an",cs_anova(data(),v,an_design$data(fa),fa,m,input$an_ss%||%"I",exclude=input$an_excl,
+                        posthoc=ph,ph_factor=if(identical(ph,"none")) "" else input$an_ph_factor,
+                        ph_within=if(identical(input$an_ph_within%||%"none","none")) NULL else input$an_ph_within,
+                        adjust=input$an_adjust%||%"holm",alpha=alpha(),sum_zero=isTRUE(input$an_sumzero)))
+    })
+
+    # ---- Correlation (Pearson) and rank correlation (Spearman, Kendall)
+    observeEvent(input$pc_run,ignoreInit=TRUE,{
+      v<-input$pc_vars[input$pc_vars%in%num_vars()]
+      req(need_vars(v,2))
+      run("pc",cs_correlation(data(),v,"pearson",input$pc_adjust%||%"holm",0.95,alpha()))
+    })
+    observeEvent(input$nc_run,ignoreInit=TRUE,{
+      v<-input$nc_vars[input$nc_vars%in%num_vars()]
+      req(need_vars(v,2))
+      run("nc",cs_correlation(data(),v,input$nc_method%||%"spearman",input$nc_adjust%||%"holm",0.95,alpha()))
+    })
+
+    # ---- Contingency tables
+    observeEvent(input$ct_run,ignoreInit=TRUE,{
+      if(!isTRUE(input$ct_f1%in%fac_cols())||!isTRUE(input$ct_f2%in%fac_cols())||identical(input$ct_f1,input$ct_f2)){
+        showNotification("Choose two different Factor-Attribute columns.",type="warning")
+        return()
+      }
+      run("ct",cs_contingency(fac(input$ct_f1),fac(input$ct_f2),input$ct_f1,input$ct_f2,input$ct_test%||%"chisq",isTRUE(input$ct_sim),2000,alpha(),seed=1))
+    })
+
+    # ---- Several groups (non-parametric): Kruskal-Wallis or Friedman
+    observe({
+      shinyjs::toggle("nk_block_box",condition=identical(input$nk_method,"friedman"))
+    })
+    observeEvent(input$nk_run,ignoreInit=TRUE,{
+      v<-input$nk_vars[input$nk_vars%in%num_vars()]
+      req(need_vars(v))
+      if(!isTRUE(input$nk_group%in%fac_cols())){
+        showNotification("The Datalist has no Factor-Attribute to define the groups.",type="warning")
+        return()
+      }
+      if(identical(input$nk_method,"friedman")){
+        if(!isTRUE(input$nk_block%in%fac_cols())||identical(input$nk_block,input$nk_group)){
+          showNotification("Choose a Factor-Attribute for the blocks, different from the groups.",type="warning")
+          return()
+        }
+        run("nk",cs_friedman(data(),v,fac(input$nk_group),fac(input$nk_block),input$nk_group,input$nk_block,input$nk_adjust%||%"holm",alpha()))
+      } else{
+        fa<-data.frame(name=input$nk_group,type="fixed",nest=NA,stringsAsFactors=FALSE)
+        dsg<-stats::setNames(data.frame(fac(input$nk_group)),input$nk_group)
+        run("nk",cs_anova(data(),v,dsg,fa,"kruskal",adjust=input$nk_adjust%||%"holm",alpha=alpha()))
+      }
+    })
+
+    # ---- GLM
+    observeEvent(input$gl_family,{
+      lk<-cs_glm_links[[input$gl_family]]
+      req(lk)
+      updatePickerInput(session,"gl_link",choices=lk,selected=lk[1])
+    })
+    observeEvent(input$gl_run,ignoreInit=TRUE,{
+      req(isTRUE(input$gl_y%in%num_vars()))
+      x<-setdiff(input$gl_x[input$gl_x%in%num_vars()],input$gl_y)
+      f<-input$gl_f[input$gl_f%in%fac_cols()]
+      if(!length(x)&&!length(f)){
+        showNotification("Choose at least one predictor (numeric or factor).",type="warning")
+        return()
+      }
+      off<-if(identical(input$gl_offset%||%"none","none")||!input$gl_offset%in%num_vars()) NULL else input$gl_offset
+      run("gl",cs_glm(data(),input$gl_y,x,f,input$gl_family%||%"poisson",input$gl_link,off,isTRUE(input$gl_std),alpha()))
+    })
+
+    # ---- 5. Regression
+    observeEvent(input$rg_run,ignoreInit=TRUE,{
+      req(isTRUE(input$rg_y%in%num_vars()))
+      x<-setdiff(input$rg_x[input$rg_x%in%num_vars()],input$rg_y)
+      f<-input$rg_f[input$rg_f%in%fac_cols()]
+      if(!length(x)&&!length(f)){
+        showNotification("Choose at least one predictor (numeric or factor).",type="warning")
+        return()
+      }
+      run("rg",cs_regression(data(),input$rg_y,x,f,isTRUE(input$rg_std),alpha()))
+    })
+
+    # ---- 6. PERMANOVA
+    observeEvent(num_vars(),{
+      ch<-num_vars()
+      updatePickerInput(session,"pm_vars",choices=ch,selected=keep_or(isolate(input$pm_vars),ch,ch))
+    })
+    observeEvent(vals$saved_data,{
+      ch<-names(vals$saved_data)
+      updatePickerInput(session,"pm_cov_data",choices=c("None"="none",ch),selected=first_or(isolate(input$pm_cov_data),c("none",ch)))
+    })
+    observeEvent(input$pm_cov_data,{
+      d<-vals$saved_data[[input$pm_cov_data]]
+      ch<-if(is.null(d)) character(0) else colnames(d)[vapply(d,is.numeric,logical(1))]
+      updatePickerInput(session,"pm_cov_vars",choices=ch,selected=keep_or(isolate(input$pm_cov_vars),ch,character(0)))
+      shinyjs::toggle("pm_cov_box",condition=length(ch)>0)
+    })
+    pm_design<-design_ctrl("pm",lists_none=c("pm_pair","pm_within","pm_disp"))
+    observeEvent(input$pm_run,ignoreInit=TRUE,{
+      v<-input$pm_vars[input$pm_vars%in%num_vars()]
+      req(need_vars(v))
+      factors<-pm_design$factors()
+      req(factors)
+      d<-data()
+      dsg<-pm_design$data(factors)
+      cov<-NULL
+      if(!identical(input$pm_cov_data%||%"none","none")&&length(input$pm_cov_vars)){
+        cd<-vals$saved_data[[input$pm_cov_data]]
+        cv<-input$pm_cov_vars[input$pm_cov_vars%in%colnames(cd)]
+        if(length(cv)){
+          cov<-as.data.frame(cd[match(rownames(d),rownames(cd)),cv,drop=FALSE])
+          if(all(is.na(cov))){
+            showNotification("The covariates Datalist has no observations in common with the Datalist.",type="warning")
+            return()
+          }
+        }
+      }
+      pair<-if(identical(input$pm_pair%||%"none","none")) NULL else input$pm_pair
+      within<-if(identical(input$pm_within%||%"none","none")) NULL else input$pm_within
+      disp<-if(identical(input$pm_disp%||%"none","none")) NULL else input$pm_disp
+      withProgress(message="Running PERMANOVA...",value=0.5,{
+        run("pm",cs_permanova(d[,v,drop=FALSE],dsg,factors,cov,input$pm_dist%||%"bray",input$pm_transf%||%"none",input$pm_ss%||%"III",
+                              input$pm_method%||%"reduced",max(99,round(input$pm_perm%||%999)),input$pm_seed,isTRUE(input$pm_mc),
+                              isTRUE(input$pm_sumzero),pair,within,disp,input$pm_disp_type%||%"centroid",isTRUE(input$pm_f2),alpha(),
+                              exclude=input$pm_excl))
+      })
+    })
+
+    # ---- ANOSIM
+    observeEvent(input$ao_run,ignoreInit=TRUE,{
+      v<-input$ao_vars[input$ao_vars%in%num_vars()]
+      req(need_vars(v))
+      if(!isTRUE(input$ao_group%in%fac_cols())){
+        showNotification("The Datalist has no Factor-Attribute to define the groups.",type="warning")
+        return()
+      }
+      run("ao",cs_anosim(data()[,v,drop=FALSE],fac(input$ao_group),input$ao_dist%||%"bray",input$ao_transf%||%"none",
+                         max(99,round(input$ao_perm%||%999)),input$ao_seed,input$ao_adjust%||%"holm",alpha()))
+    })
+
+    # ---- Mantel
+    observe({
+      shinyjs::toggle("mt_y_box",condition=identical(input$mt_y_src,"data"))
+      shinyjs::toggle("mt_z_box",condition=identical(input$mt_z_src,"data"))
+    })
+    # distance matrix of a Datalist (all its numeric variables, or 'vars'), or the geographic distance
+    mt_matrix<-function(src,name,vars,transf,method){
+      if(identical(src,"geo")){
+        co<-attr(data(),"coords")
+        if(is.null(co)||ncol(co)<2) stop("the Datalist has no Coords-Attribute")
+        co<-co[stats::complete.cases(co[,1:2]),,drop=FALSE]
+        return(list(ids=rownames(co),fun=function(ids) cs_geo_dist(co[ids,,drop=FALSE]),label="geographic distance"))
+      }
+      d<-vals$saved_data[[name]]
+      if(is.null(d)) stop("Datalist not found")
+      v<-if(length(vars)) vars else colnames(d)[vapply(d,is.numeric,logical(1))]
+      x<-d[,v,drop=FALSE]
+      x<-x[stats::complete.cases(x),,drop=FALSE]
+      list(ids=rownames(x),fun=function(ids) cs_dist(x[ids,,drop=FALSE],method,transf),label=name)
+    }
+    observeEvent(input$mt_run,ignoreInit=TRUE,{
+      v<-input$mt_vars[input$mt_vars%in%num_vars()]
+      req(need_vars(v))
+      perm<-max(99,round(input$mt_perm%||%999))
+      run("mt",{
+        mx<-mt_matrix("data",input$data_x,v,input$mt_transf%||%"none",input$mt_dist%||%"bray")
+        my<-mt_matrix(input$mt_y_src%||%"geo",input$mt_y_data,NULL,input$mt_y_transf%||%"standardize",input$mt_y_dist%||%"euclidean")
+        mz<-if(identical(input$mt_z_src%||%"none","none")) NULL else mt_matrix(input$mt_z_src,input$mt_z_data,NULL,input$mt_z_transf%||%"standardize",input$mt_z_dist%||%"euclidean")
+        ids<-intersect(mx$ids,my$ids)
+        if(!is.null(mz)) ids<-intersect(ids,mz$ids)
+        if(length(ids)<5) stop("fewer than 5 observations in common between the matrices")
+        r<-cs_mantel(mx$fun(ids),my$fun(ids),if(is.null(mz)) NULL else mz$fun(ids),
+                     labels=c(paste0(input$data_x," (",input$mt_dist,")"),my$label,if(is.null(mz)) "" else mz$label),
+                     method=input$mt_method%||%"pearson",perm=perm,seed=input$mt_seed,alpha=alpha())
+        r$notes<-c(r$notes,paste0(length(ids)," observations in common between the matrices."))
+        r
+      })
+    })
+
+    # ---- Results boxes (the same for every tab)
+    for(p in names(results)) local({
+      p<-p
+      result<-results[[p]]
+      id<-function(x) paste0(p,"_",x)
+      box_caret_server(id("par")); box_caret_server(id("res"))
+      observeEvent(result(),{
+        r<-result()
+        updatePickerInput(session,id("table"),choices=names(r$tables),selected=first_or(isolate(input[[id("table")]]),names(r$tables)))
+        updatePickerInput(session,id("plot"),choices=r$plots,selected=first_or(isolate(input[[id("plot")]]),r$plots))
+        pv<-r$plot_vars
+        if(length(pv)) updatePickerInput(session,id("plot_var"),label=r$plot_var_label%||%"Variables:",choices=pv,selected=keep_or(isolate(input[[id("plot_var")]]),pv,r$plot_vars_selected%||%pv[seq_len(min(6,length(pv)))]))
+      })
+      observe({
+        plot<-identical(input[[id("view")]],"plot")
+        shinyjs::toggle(id("table_box"),condition=!plot)
+        shinyjs::toggle(id("plot_box"),condition=plot)
+        shinyjs::toggle(id("down_table"),condition=!plot)
+        shinyjs::toggle(id("down_plot"),condition=plot)
+        shinyjs::toggle(id("plot_var_box"),condition=plot&&length(result()$plot_vars)>0)
+      })
+      output[[id("status")]]<-renderUI({
+        r<-result()
+        if(is.null(r)) return(div(style="font-size: 12px; color: #555555; padding: 4px",em("Choose the parameters and click Run.")))
+        div(style="background: #f5faf3; border-left: 4px solid #81b37a; padding: 6px 8px; margin-bottom: 8px; font-size: 12px",
+            lapply(r$messages,function(m) div(m)),
+            if(length(r$notes)) div(style="color: #8a6d3b; font-size: 11px; margin-top: 4px",icon("circle-info")," ",paste(r$notes,collapse="; ")))
+      })
+      cur_table<-reactive({
+        r<-result()
+        validate(need(!is.null(r),"Choose the parameters and click Run."))
+        tb<-r$tables[[first_or(input[[id("table")]],names(r$tables))]]
+        validate(need(!is.null(tb)&&nrow(tb)>0,"Nothing to show."))
+        tb
+      })
+      output[[id("tbl")]]<-renderTable({
+        cs_display(cur_table())
+      },striped=TRUE,bordered=TRUE,spacing="xs",na="")
+      cur_plot<-reactive({
+        r<-result()
+        validate(need(!is.null(r),"Choose the parameters and click Run."))
+        r$plot_fun(first_or(input[[id("plot")]],r$plots),input[[id("plot_var")]],input[[id("base_size")]]%||%12)
+      })
+      output[[id("plt")]]<-renderPlot({
+        suppressWarnings(suppressMessages(print(cur_plot())))
+      })
+      output[[id("out")]]<-renderUI({
+        r<-result()
+        if(identical(input[[id("view")]],"plot")){
+          h<-if(is.null(r)) 400 else r$plot_height(first_or(input[[id("plot")]],r$plots),input[[id("plot_var")]])
+          return(plotOutput(ns(id("plt")),height=paste0(h,"px")))
+        }
+        div(style="overflow-x: auto; max-height: 520px; overflow-y: auto",tableOutput(ns(id("tbl"))))
+      })
+      observeEvent(input[[id("down_plot")]],ignoreInit=TRUE,{
+        req(result())
+        vals$hand_plot<-"generic_gg"
+        module_ui_figs("downfigs")
+        callModule(module_server_figs,"downfigs",vals=vals,generic=cur_plot(),message="Classic Statistics plot",
+                   name_c=paste0("stats_",p,"_",input[[id("plot")]]%||%"plot"),datalist_name=input$data_x)
+      })
+      observeEvent(input[[id("down_table")]],ignoreInit=TRUE,{
+        req(result())
+        vals$hand_down<-"generic"
+        module_ui_downcenter("downcenter")
+        callModule(module_server_downcenter,"downcenter",vals=vals,message="Download Classic Statistics table",
+                   data=cur_table(),name=paste0("stats_",p,"_",gsub("[^A-Za-z0-9]+","_",input[[id("table")]]%||%"table"),"_",input$data_x))
+      })
+    })
+  })
+}
+
+# Datalist manager (Options, tool 16)
+tool2_tab16 <- list()
+tool2_tab16$ui <- function(id) {
   ns <- NS(id)
 
   div(
@@ -10680,7 +11415,7 @@ tool2_tab14$ui <- function(id) {
     )
   )
 }
-tool2_tab14$server <- function(id, vals) {
+tool2_tab16$server <- function(id, vals) {
 
   moduleServer(id, function(input, output, session) {
 
@@ -11044,8 +11779,8 @@ tool2_tab14$server <- function(id, vals) {
 }
 
 # Delete Datalists
-tool2_tab15<-list()
-tool2_tab15$ui<-function(id){
+tool2_tab17<-list()
+tool2_tab17$ui<-function(id){
   ns<-NS(id)
   div(class="p10",
       div(strong("Delete Datalists")),
@@ -11056,7 +11791,7 @@ tool2_tab15$ui<-function(id){
       )
   )
 }
-tool2_tab15$server<-function(id,vals){
+tool2_tab17$server<-function(id,vals){
   moduleServer(id,function(input,output,session){
 
     observeEvent(vals$saved_data,{
@@ -15148,6 +15883,10 @@ pre_process$server<-function(id, vals){
       shinyjs::hide(selector=".fade_pp")
     })
     observeEvent(vals$exit_tool_outliers,{
+      updateNavbarPage(session,"toolbar-radio_cogs", selected="tool_close")
+      shinyjs::hide(selector=".fade_pp")
+    })
+    observeEvent(vals$exit_tool_classic,{
       updateNavbarPage(session,"toolbar-radio_cogs", selected="tool_close")
       shinyjs::hide(selector=".fade_pp")
     })

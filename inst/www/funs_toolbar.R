@@ -107,7 +107,7 @@ option_names<-{
     "Edit Temporal-Attribute",
     "Temporal Features",
     "Run Script",
-    "Datalist mananger",
+    "Datalist manager",
     "Delete Datalist"
   )
 }

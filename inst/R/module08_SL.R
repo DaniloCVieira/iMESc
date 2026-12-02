@@ -3917,6 +3917,15 @@ temporal_validation$server<-function(id,vals){
         return(NULL)
       }
       n_splits<-floor((k_time - initial_train_blocks - gap_blocks() - horizon_blocks) / step_blocks) + 1L
+      n_skipped<-0L
+      if(n_splits>=1 && identical(input$temporal_window,"rolling")){
+        # origins with fewer past blocks than the rolling window are skipped (as in make_time_block_prequential)
+        rolling_train_blocks<-scalar_int_or(input$rolling_train_blocks,NA_integer_)
+        if(is.null(rolling_train_blocks) || is.na(rolling_train_blocks) || rolling_train_blocks<1) rolling_train_blocks<-initial_train_blocks
+        origins<-seq(from=initial_train_blocks,to=k_time-horizon_blocks-gap_blocks(),by=step_blocks)
+        n_skipped<-sum(origins<rolling_train_blocks)
+        n_splits<-n_splits-n_skipped
+      }
       if(n_splits<1){
         div(style="padding: 6px; background: #ffdede; font-size: 11px",
             em("These settings do not generate any prequential split. Increase temporal resolution or reduce initial train/horizon.")
@@ -3925,6 +3934,7 @@ temporal_validation$server<-function(id,vals){
         div(style="padding: 6px; background: #f0f7ffff; font-size: 11px",
             div(strong("Estimated generated splits: "),n_splits),
             div(em("Formula: floor((temporal blocks - initial train - gap - horizon) / step) + 1.")),
+            if(n_skipped>0) div(em(paste0(n_skipped," origin(s) with fewer past blocks than the rolling train blocks are skipped."))),
             if(length(horizons())>1) div(em(paste0("Horizons ",paste(horizons(),collapse=", ")," share these splits (largest horizon = ",horizon_blocks,").")))
         )
       }
@@ -3970,7 +3980,7 @@ temporal_validation$server<-function(id,vals){
         row<-rep("unused",k_time)
         if(identical(input$temporal_window,"rolling")){
           train_start<-train_end-rolling_train_blocks+1L
-          if(train_start<1L) train_start<-1L
+          if(train_start<1L) return(NULL)
           train_blocks<-train_start:train_end
         } else{
           train_blocks<-seq_len(train_end)
@@ -3980,6 +3990,15 @@ temporal_validation$server<-function(id,vals){
         row[test_blocks]<-"test"
         row
       })
+      rows<-Filter(Negate(is.null),rows)
+      if(!length(rows)){
+        return(list(
+          title="Prequential temporal CV: rolling",
+          subtitle="Current settings do not generate any split: the rolling train blocks exceed the available past blocks.",
+          rows=list(rep("unused",k_time)),
+          n_blocks=k_time
+        ))
+      }
       list(
         title=if(identical(input$temporal_window,"rolling")) "Prequential temporal CV: rolling" else "Prequential temporal CV: expanding",
         subtitle=paste0(
@@ -5437,7 +5456,7 @@ sl_validation$server<-function(id,vals){
       ))
     })
     observe({
-      shinyjs::toggle("cv",condition=input$method%in%c('cv','repeatedcv','boot','adaptive_cv'))
+      shinyjs::toggle("cv",condition=input$method%in%c('cv','repeatedcv','boot','adaptive_cv','LGOCV'))
       shinyjs::toggle('repeats', condition=input$method%in%c('repeatedcv','adaptive_cv'))
       shinyjs::toggle("pleaves",condition=input$method=='LGOCV')
 
@@ -6454,6 +6473,9 @@ sl_validation$server<-function(id,vals){
       if(input$method=='boot'){
         label=span("Number",tipright("the number of resampling iterations"))
         value=99
+      } else if(input$method=='LGOCV'){
+        label=span("Number of splits",tipright("number of random training/test splits; each split trains with the Percentage of the observations"))
+        value=5
       } else{
         label=span("CV folds",tipright("number of folds"))
         value=5

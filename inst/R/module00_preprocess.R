@@ -14931,7 +14931,7 @@ tool10$ui<-function(id){
                 div(style="display: flex",
                     actionButton(ns("create_savepoint"), style = "font-size: 12px", label="Download"),
                     downloadButton(ns("download_savepoint"), style = "font-size: 12px;visibility: hidden;", label=NULL),
-                    div(class="p20",emgray("Download the Savepoint as rds file. You can latter upload the created savepoint (panel bellow).")))
+                    div(class="p20",emgray("Download the Savepoint as rds file. You can later upload the created savepoint (panel below).")))
             )),
         div(style="background: #f7f7f7ff;
 -webkit-box-shadow: inset 0px 0px 5px #797979ff;margin-top: 2px",

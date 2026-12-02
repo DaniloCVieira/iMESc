@@ -10,12 +10,18 @@ smote_pairwise_dist <- function(A, B, p = 2) {
   D^(1 / p)
 }
 
-smote_knn_idx <- function(A, B, k, p = 2, self_exclude = FALSE) {
+smote_knn_idx <- function(A, B, k, p = 2, self_exclude = FALSE, exclude = NULL) {
   D <- smote_pairwise_dist(A, B, p)
   if (self_exclude && nrow(A) == nrow(B)) {
     diag(D) <- Inf
   }
-  t(apply(D, 1, function(r) order(r)[seq_len(min(k, length(r)))]))
+  # exclude[i]: the row of B that is row i of A itself (when A is a subset of B)
+  if (!is.null(exclude)) {
+    D[cbind(seq_len(nrow(A)), exclude)] <- Inf
+  }
+  nn <- apply(D, 1, function(r) order(r)[seq_len(min(k, length(r)))])
+  # one row per row of A (apply returns a vector, not a matrix, when k == 1)
+  matrix(as.vector(nn), nrow = nrow(A), byrow = TRUE)
 }
 
 smote_synth_attr_rows <- function(attr_data, synth_info, row_names, enabled = FALSE) {
@@ -142,7 +148,9 @@ smote_extended <- function(X, y,
 
     if (mode != "none") {
       kf <- min(k_full, max(1, n - 1))
-      nn_full <- smote_knn_idx(Xs[idx, , drop = FALSE], Xs, k = kf, p = p, self_exclude = FALSE)
+      # Borderline-SMOTE (Han et al. 2005): the m nearest neighbours of each minority
+      # observation in the whole training set, excluding the observation itself
+      nn_full <- smote_knn_idx(Xs[idx, , drop = FALSE], Xs, k = kf, p = p, exclude = idx)
       neigh_lab <- matrix(y[as.vector(nn_full)], nrow = nrow(nn_full))
       mprime <- rowSums(neigh_lab != cl)
       is_noise <- mprime == kf
@@ -492,7 +500,7 @@ smoter_regression <- function(X, y,
   }
 
   if (is.null(X_syn_all)) {
-    return(list(X = as.data.frame(X), y = y, added = 0L, before = tab, after = tab, meta = meta, synth_info = data.frame()))
+    return(list(X = as.data.frame(X), y = y, added = 0L, before = tab, after = tab, meta = meta, synth_info = data.frame(), region = region))
   }
 
   X_new <- rbind(X, X_syn_all)
@@ -507,6 +515,7 @@ smoter_regression <- function(X, y,
     after = table(region_new),
     meta = meta,
     synth_info = synth_info_all,
+    region = region,
     rare = rare,
     q = q,
     low_cut = low_cut,
@@ -787,7 +796,9 @@ imesc_smoter <- function(data, response_column, vars = NULL,
   }
 
   factors_in$SMOTE_source <- factor("original", levels = c("original", "synthetic"))
-  factors_in$SMOTER_region <- factor("Regular", levels = c("Regular", "Rare low", "Rare high"))
+  # original rows are labelled by the region of their response value (as the synthetic rows)
+  region_in <- if (length(result$region) == nrow(factors_in)) result$region else "Regular"
+  factors_in$SMOTER_region <- factor(region_in, levels = c("Regular", "Rare low", "Rare high"))
   factors_out <- rbind(factors_in, synth_factors)
   attr(out, "factors") <- factors_out
 

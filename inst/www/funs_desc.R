@@ -157,7 +157,8 @@ cordata_filter<-function(data,cor_method="pearson",cor_cutoff=0.75,cor_use='na.o
     return(cordata)
   }
 
-  cordata<-cor(data)
+  # filter on the chosen correlation method (and NA handling), not always Pearson
+  cordata<-cor(data, use=cor_use,method =met)
   pic<-caret::findCorrelation(cordata,
                        cutoff = cor_cutoff, # the absolute value of a correlation we'd deem as high
                        verbose = T,

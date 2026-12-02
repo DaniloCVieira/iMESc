@@ -181,7 +181,7 @@ module_server_downcenter<-function (input, output, session,vals, name=NULL,messa
   })
   output$out_down_sep<-renderUI({
     req(input$down_type==".csv")
-    choices=c("comma"=',','semicomma'=";")
+    choices=c("comma"=',','semicolon'=";")
     selected=get_selected_from_choices(vals$down_sep,choices)
     radioGroupButtons(
       ns("down_sep"),

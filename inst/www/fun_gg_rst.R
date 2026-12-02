@@ -697,7 +697,8 @@ stack_plotly<-function(maps,pals,surface=F,sep_factor=1,xlab="x",ylab="y",zlab="
   init_m<-c(init_i+sep_factor)
   r_ranges<-list()
   r_ranges[[1]]<-c(init_i,init_m)
-  for(i in 2:length(maps)){
+  # seq_along()[-1]: no loop with a single map (2:1 counted down and failed)
+  for(i in seq_along(maps)[-1]){
     newmin<-(max(r_ranges[[i-1]])+sep_factor)
     newmax<-(newmin+surf_exp)
     r_ranges[[i]]<-c(newmin,newmax)}
@@ -1075,7 +1076,8 @@ stack_plot3D<-function(maps,z_names=NULL,pals,  sep_factor=2,surf_exp=3,shape_ar
   init_m<-c(init_i+sep_factor)
   r_ranges<-list()
   r_ranges[[1]]<-c(init_i,init_m)
-  for(i in 2:length(maps)){
+  # seq_along()[-1]: no loop with a single map (2:1 counted down and failed)
+  for(i in seq_along(maps)[-1]){
     newmin<-max(r_ranges[[i-1]])+sep_factor
     newmax<-newmin+surf_exp
     r_ranges[[i]]<-c(newmin,newmax)}

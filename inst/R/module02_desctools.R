@@ -1114,7 +1114,7 @@ desctools_tab2$ui<-function(id){
                                checkboxInput(ns('box_grid'),span("Grid lines:", tiphelp6("Toggle the display of grid lines on the plot.")),value=T),
 
                                checkboxInput(ns("box_varwidth"),span("Varwidth:",tiphelp6("Drawn boxes with widths proportional to the square-roots of the number of observations in the groups","right")),F),
-                               checkboxInput(ns('box_violin'),span("Violin:", tiphelp6("Display a violin plot overlaid on the box plot.")),value=F),
+                               checkboxInput(ns('box_violin'),span("Violin:", tiphelp6("Display violin plots instead of box plots.")),value=F),
 
                                numericInput(ns('box_width'),span("Plot width:", tiphelp6("Set the width of the plot in pixels.")),550, step=50),
                                numericInput(ns('box_heigth'),span("Plot height:", tiphelp6("Set the height of the plot in pixels.")),400, step=50),
@@ -1488,8 +1488,8 @@ desctools_tab3$ui<-function(id){
                        textInput(ns('rid_tittle'),"Title",""),
                        numericInput(ns('rid_base_size'),"Base size",11),
                        numericInput(ns('rid_ncol'),"N columns",3),
-                       numericInput(ns('rid_width'),"Plot widht",700),
-                       numericInput(ns('rid_heigth'),"Plot heigth",300),
+                       numericInput(ns('rid_width'),"Plot width",700),
+                       numericInput(ns('rid_heigth'),"Plot height",300),
 
 
 
@@ -1917,6 +1917,8 @@ desctools_tab4$server<-function(id,vals){
                    ylab=input$ggpair.ylab,
 
                    title_corr=input$ggpair.title_corr,
+                   # star thresholds used by GGally::ggally_cor (signif_stars)
+                   subtitle="*** p< 0.001, ** p< 0.01, * p< 0.05 and . p< 0.1",
                    include.y=include.y,
                    pch=as.numeric(input$ggpair.pch),
                    upper=input$ggpair.upper,
@@ -2141,6 +2143,14 @@ desctools_tab5$server<-function(id,vals){
       args<-plot_corrplot_args()
       # print(head(args$corr))
       shinyjs::removeClass('run_corrplot_btn',"save_changes")
+      # p-values for the significance options (sig.level, insig, pch): corrplot ignores them without p.mat
+      if(!identical(args$insig,"n")){
+        pdata<-getdata_descX()[,colnames(args$corr),drop=FALSE]
+        if(input$cor_use%in%c("complete.obs","na.or.complete")){
+          pdata<-na.omit(pdata)
+        }
+        args$p.mat<-suppressWarnings(corrplot::cor.mtest(pdata,method=input$cor_method,exact=FALSE)$p)
+      }
       title<-args$title
       args$title<-NULL
       mixed<-args$mixed
@@ -3623,9 +3633,6 @@ desctools_tab8$server<-function(id,vals){
       updateTextInput(session,"rda_title",value=paste0("RDA(R²=",round(r2,3),")"))
     })
 
-    observe({
-      shinyjs::toggle('rda_constr', condition=isTRUE(input$show_axis_explain))
-    })
 
     rda_args<-reactive({
 
@@ -3976,14 +3983,14 @@ desctools_tab9$ui<-function(id){
                    ),
                    column(8, class="mp0",
                           box_caret(
-                            ns("box_9d"),title="Dissimilariry profile plot",
+                            ns("box_9d"),title="Dissimilarity profile plot",
                             button_title =   actionLink(
                               ns('downp_dp'),span("Download",icon("fas fa-download"))),
                             div(plotOutput(ns("plot_dp")))
                           ))
 
           ),
-          tabPanel("9.2.1. DP results", value="DP results",
+          tabPanel("9.2.2. DP results", value="DP results",
                    div(uiOutput(ns("dp_view_dp"))),
                    uiOutput(ns("dp_extract")))
         )
@@ -3993,12 +4000,12 @@ desctools_tab9$ui<-function(id){
       ),
 
       tabPanel(
-        "9.3. pWRDA",
+        "9.3. pwRDA",
 
         box_caret(
           ns("box_setup5"),inline=F,
           color="#374061ff",
-          title = "Piecewise Redundacy Analysis",
+          title = "Piecewise Redundancy Analysis",
           div(style="height: 65px",
               div(style="display: flex;",class="setup_box picker-flex",
 
@@ -4137,7 +4144,7 @@ desctools_tab9$ui<-function(id){
                      div(colourpicker::colourInput(ns('segrda_biplot_color') ,"Text Color",value="blue","background")),
                      div(colourpicker::colourInput(ns('segrda_biplot_arrow_color') ,"Arrow Color",value="blue","background")),
 
-                     numericInput(ns('segrda_biplot_size') ,"Text Color",value=4)
+                     numericInput(ns('segrda_biplot_size') ,"Text Size",value=4)
 
                    )
                  )
@@ -4407,9 +4414,6 @@ desctools_tab9$server<-function(id,vals){
 
     })
 
-    observe({
-      shinyjs::toggle('segrda_constr', condition=isTRUE(input$show_axis_explain))
-    })
     get_segrda_ggplot<-reactive({
       req(input$segrda_X)
       req(input$pwRDA_models)
@@ -4531,7 +4535,7 @@ desctools_tab9$server<-function(id,vals){
     output$ord_sure<-renderUI({
       req(isFALSE(input$segrda_ord))
       div(style='white-space: normal;',
-          strong("Wargning:", style="color: SeaGreen"),"Make sure both X and Y are previously ordered")
+          strong("Warning:", style="color: SeaGreen"),"Make sure both X and Y are previously ordered")
     })
     output$run_smw<-renderUI({
       div(style="margin-left: 20px",
@@ -4729,7 +4733,7 @@ desctools_tab9$server<-function(id,vals){
         dp_w<-if(input$dp_w=="average"){NULL} else{as.numeric(input$dp_w)}
         res<-suppressWarnings(
           suppressMessages(
-            segRDA::extract(smw,w=NULL,
+            segRDA::extract(smw,w=dp_w,
                             index=input$dp_index,
                             sig=input$dp_sig,
                             z=input$dp_z,
@@ -4881,7 +4885,7 @@ desctools_tab9$server<-function(id,vals){
       newname$df<-switch(
         vals$hand_save,
         "Create Datalist: Niche results"={name_niche()},
-        "Create factor using breakpoints from the dissimilarity profile"= {c(paste0("BP_"),nlevels(as.factor(vals$splitBP[,1])))},
+        "Create factor using breakpoints from the dissimilarity profile"= {paste0("BP_",nlevels(as.factor(vals$splitBP[,1])))},
         "Save pwRDA model in"={bag_pwrda()}
       )})
     bag_pwrda<-reactive({
@@ -5016,7 +5020,6 @@ desctools_tab9$server<-function(id,vals){
                       input$axis_ord_segrda,
                       input$custom_windows,
                       input$smw_dist,
-                      input$smw_rand_help,
                       input$smw_rand,
                       input$smw_nrand),ignoreInit = T, {
                         shinyjs::addCssClass(selector=".go_smw_btn",class="save_changes_nice")
@@ -5092,13 +5095,27 @@ desctools_tab9$server<-function(id,vals){
                  p(strong("rdp:"),span("data frame containing the randomized DP;")),
                  p(strong("md:"),span("mean dissimilarity of the randomized DP")),
                  p(strong("sd:"),span("standard deviation for each sample position")),
-                 p(strong("ospan:"),span("overall expected mean dissimilarity;")),
+                 p(strong("oem:"),span("overall expected mean dissimilarity;")),
                  p(strong("osd:"),span("average standard deviation for the dissimilarities;")),
                  p(strong("params:"),span("list with input arguments"))
           ),
           easyClose = T,
           size="m",
           title="index for extracting SMW results"
+        )
+      )
+
+    })
+    observeEvent(ignoreInit = T,input$smw_rand_help,{
+      showModal(
+        modalDialog(
+          column(12,
+                 p(strong("shift:"),span("restricted randomization: the data of each variable are randomly shifted along the data series (random shift)")),
+                 p(strong("plot:"),span("unrestricted randomization: each sample is randomly repositioned along the data series (random plot)"))
+          ),
+          easyClose = T,
+          size="m",
+          title="Randomization type for the SMW significance test"
         )
       )
 

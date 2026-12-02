@@ -123,7 +123,7 @@ get_attr_imesc<-function(datalist,attr, model_name=NA,vals,return_data=F,size=T,
     if(attr%in% imesc_models){
       result<-imesc_model_get(data,attr,model_name,unwrap=TRUE)
     } else{
-      result<-attr(data,attr)
+      result<-attr(data,attr,exact=TRUE)
     }
   }
 

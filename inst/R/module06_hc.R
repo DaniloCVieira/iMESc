@@ -130,6 +130,23 @@ imesc_fviz_nbclust<-function (x, FUNcluster = NULL, method = c("silhouette", "ws
     return(p)
   }
 }
+# FUNcluster used by the k diagnostics (Elbow, Silhouette and Gap): clusters with the HC
+# function, method and distance selected in the Model setup, as imesc_hclutering does.
+# With 'diss' those distances are used and x is ignored; otherwise the distance is computed
+# from x, which clusGap needs for its reference datasets.
+imesc_hc_diag_funcluster<-function(hc_fun="hclust",hc_method="ward.D2",hc_metric="euclidean",diss=NULL){
+  if(length(hc_fun)==0) hc_fun<-"hclust"
+  if(length(hc_method)==0) hc_method<-"ward.D2"
+  if(length(hc_metric)==0) hc_metric<-"euclidean"
+  if(!is.null(diss)&&!inherits(diss,"dist")) diss<-stats::as.dist(diss)
+  function(x,k,...){
+    d<-diss
+    if(is.null(d)){
+      d<-vegan::vegdist(x,method=hc_metric)
+    }
+    factoextra::hcut(d,k,hc_func=hc_fun,hc_method=hc_method,isdiss=TRUE)
+  }
+}
 textscreeplot<-function(...){
   div(tags$style(HTML("
    h2 {
@@ -177,7 +194,7 @@ textscreeplot<-function(...){
       tags$ul(
         tags$li(strong("Run Gap statistic:"), "calculates an additional k suggestion using a bootstrap reference distribution."),
         tags$li(strong("N bootstraps:"), "defines how many reference datasets are generated. Larger values are more stable but slower."),
-        tags$li(strong("Gap rule:"), "defines how the suggested k is selected from the Gap curve. ", code("firstSEmax"), "is the common default: it chooses the smallest k within one standard error of a local/global maximum according to the selected rule.")
+        tags$li(strong("Gap rule:"), "defines how the suggested k is selected from the Gap curve. ", code("Tibs2001SEmax"), "is the default: it chooses the smallest k whose Gap value is within one standard error of the Gap value at k + 1. See the Gap statistic help for the other rules.")
       )
   )
 }
@@ -199,6 +216,7 @@ textgapplot<-function(...){
       br(),
       p("The Gap statistic compares the within-cluster dispersion observed in the data with the dispersion expected under a reference distribution with no clear cluster structure. In practical terms, it asks whether increasing the number of clusters improves the partition more than would be expected by chance under that reference."),
       p("Larger Gap values indicate stronger evidence that the selected number of clusters captures structure beyond the reference distribution. The method is useful as an auxiliary suggestion, but it should still be interpreted together with the dendrogram, ecological meaning, cluster sizes, and other diagnostics."),
+      p("The observed and reference datasets are clustered with the HC function, Method and Distance selected in the Model setup (the SOM-codebook is represented by a multidimensional scaling of the SOM distances). The within-cluster dispersion computed by", code("cluster::clusGap"), "is always Euclidean. With Bray-Curtis or Jaccard, the reference datasets are drawn uniformly within the observed range of each variable (", code("spaceH0 = \"original\""), "), so they have no negative values."),
       h3("Options"),
       tags$ul(
         tags$li(strong("k:"), "maximum number of clusters tested by the Gap routine."),
@@ -207,13 +225,13 @@ textgapplot<-function(...){
       ),
       h3("Gap rule"),
       tags$ul(
-        tags$li(strong("firstSEmax:"), "default option. It chooses the first k whose Gap value is within one standard error of a later maximum. This tends to favor simpler solutions when several k values are similarly supported."),
-        tags$li(strong("Tibs2001SEmax:"), "rule proposed with the original Gap statistic. It selects the smallest k satisfying the one-standard-error criterion relative to the next k."),
+        tags$li(strong("firstSEmax:"), "It chooses the first k whose Gap value is within one standard error of a later maximum. This tends to favor simpler solutions when several k values are similarly supported."),
+        tags$li(strong("Tibs2001SEmax:"), "default option. Rule proposed with the original Gap statistic. It selects the smallest k satisfying the one-standard-error criterion relative to the next k."),
         tags$li(strong("globalSEmax:"), "uses the global maximum of the Gap curve as the reference, then applies the one-standard-error criterion. It can be more conservative than simply taking the largest Gap value."),
         tags$li(strong("firstmax:"), "chooses the first local maximum of the Gap curve. This ignores the standard-error band and can be more sensitive to small local peaks."),
         tags$li(strong("globalmax:"), "chooses the k with the largest Gap value. This is simple and direct, but it may favor larger k values when the curve keeps increasing slightly.")
       ),
-      p("For exploratory use, ", code("firstSEmax"), " is usually a good default because it balances fit and parsimony. If different rules suggest different k values, treat them as candidate solutions rather than as a single definitive answer.")
+      p("By default, iMESc uses ", code("Tibs2001SEmax"), ", the one-standard-error rule of the original Gap statistic, which balances fit and parsimony. If different rules suggest different k values, treat them as candidate solutions rather than as a single definitive answer.")
   )
 }
 
@@ -682,7 +700,9 @@ silhouette_module$server <- function(id, vals, getdata_hc, getmodel_hc, model_or
         disthc = disthc(),
         screeplot_hc_k = input$sil_hc_k,
         use_weights = FALSE,
-        whatmap = vals$som_whatmap
+        whatmap = vals$som_whatmap,
+        hc_fun = vals$hc_fun,
+        hc_method = vals$method.hc0
       )
 
       re <- do.call(hc_silhouetteplot_fun, args)
@@ -750,7 +770,7 @@ silhouette_module$server <- function(id, vals, getdata_hc, getmodel_hc, model_or
       vals$sil_results <- NULL
     }, ignoreInit = TRUE)
 
-    observeEvent(list(input$sil_hc_k, model_or_data(), som_model_name(), disthc(), vals$som_whatmap), ignoreInit = TRUE, {
+    observeEvent(list(input$sil_hc_k, model_or_data(), som_model_name(), disthc(), vals$som_whatmap, vals$hc_fun, vals$method.hc0), ignoreInit = TRUE, {
       req(input$run_sil_hc)
       shinyjs::addCssClass("run_sil_hc_btn", "save_changes")
       vals$sil_plot_hc <- NULL
@@ -955,7 +975,9 @@ hc_silhouetteplot <- function(data,
                               disthc,
                               screeplot_hc_k,
                               whatmap = NULL,
-                              use_weights = FALSE){
+                              use_weights = FALSE,
+                              hc_fun = "hclust",
+                              hc_method = "ward.D2"){
 
   cmd_log_type <- d_log_type <- p_log_type <- NULL
   cmd_log_message <- d_log_message <- p_log_message <- NULL
@@ -971,7 +993,7 @@ hc_silhouetteplot <- function(data,
 
     dist <- get_somdist_weighted(m, weights = weights, whatmap)
 
-    data_log <- capture_log1(cmdscale)(dist, k = dim(dist)[1] - 1)
+    data_log <- capture_log1(cmdscale)(dist, k = nrow(as.matrix(dist)) - 1)
     data <- data_log[[1]]
 
     cmd_log_message <- sapply(data_log$logs, function(x) x$message)
@@ -998,7 +1020,7 @@ hc_silhouetteplot <- function(data,
   if(!is.null(data) && !is.null(dist)){
     p_log <- capture_log1(imesc_fviz_nbclust)(
       data,
-      factoextra::hcut,
+      imesc_hc_diag_funcluster(hc_fun, hc_method, diss = dist),
       method = "silhouette",
       k.max = screeplot_hc_k,
       diss = dist
@@ -1454,7 +1476,8 @@ stability_module$server <- function(id, vals, getdata_hc, getmodel_hc,
         subsample_fraction = input$stab_hc_fraction,
         seed = seed_value,
         use_weights = FALSE,
-        whatmap = vals$som_whatmap
+        whatmap = vals$som_whatmap,
+        hc_method = if (length(vals$method.hc0) == 0) "ward.D2" else vals$method.hc0
       )
 
       re <- do.call(hc_stabilityplot_fun, args)
@@ -1538,7 +1561,7 @@ stability_module$server <- function(id, vals, getdata_hc, getmodel_hc,
 
     observeEvent(list(input$stab_hc_k, input$stab_hc_boot, input$stab_hc_fraction,
                       input$stab_hc_seed, model_or_data(), som_model_name(),
-                      disthc(), vals$som_whatmap), ignoreInit = TRUE, {
+                      disthc(), vals$som_whatmap, vals$method.hc0), ignoreInit = TRUE, {
                         req(input$run_stab_hc)
                         shinyjs::addCssClass("run_stab_hc_btn", "save_changes")
                         vals$stability_plot_hc <- NULL
@@ -2222,7 +2245,9 @@ elbow_smw_module$server<-function(id, vals, getdata_hc, getmodel_hc, model_or_da
         disthc=disthc(),
         screeplot_hc_k=input$screeplot_hc_k,
         use_weights=F,
-        whatmap=vals$som_whatmap
+        whatmap=vals$som_whatmap,
+        hc_fun=vals$hc_fun,
+        hc_method=vals$method.hc0
       )
 
       re<-do.call(hc_screeplot_fun,args)
@@ -2370,7 +2395,7 @@ elbow_smw_module$server<-function(id, vals, getdata_hc, getmodel_hc, model_or_da
       shinyjs::toggle("smw_hc_conf",condition=identical(input$smw_hc_threshold,"random_quantile"))
       shinyjs::toggle("smw_hc_tol",condition=identical(input$smw_hc_threshold,"tol_sd"))
     })
-    observeEvent(list(input$screeplot_hc_k,model_or_data(),som_model_name(),disthc(),vals$som_whatmap),ignoreInit = T,{
+    observeEvent(list(input$screeplot_hc_k,model_or_data(),som_model_name(),disthc(),vals$som_whatmap,vals$hc_fun,vals$method.hc0),ignoreInit = T,{
       req(input$run_screeplot_hc)
       shinyjs::addCssClass('run_screeplot_hc_btn',"save_changes")
       vals$screeplot_results<-NULL
@@ -2446,8 +2471,8 @@ gap_module$ui<-function(id){
                            tiphelp(
                              tags$span(
                                tags$div("Rule used by maxSE to choose k from the Gap statistic."),
-                               tags$li(tags$code("firstSEmax:"), "default option. It chooses the first k whose Gap value is within one standard error of a later maximum. This tends to favor simpler solutions when several k values are similarly supported."),
-                               tags$li(tags$code("Tibs2001SEmax:"), "rule proposed with the original Gap statistic. It selects the smallest k satisfying the one-standard-error criterion relative to the next k."),
+                               tags$li(tags$code("firstSEmax:"), "It chooses the first k whose Gap value is within one standard error of a later maximum. This tends to favor simpler solutions when several k values are similarly supported."),
+                               tags$li(tags$code("Tibs2001SEmax:"), "default option. Rule proposed with the original Gap statistic. It selects the smallest k satisfying the one-standard-error criterion relative to the next k."),
                                tags$li(tags$code("globalSEmax:"), "uses the global maximum of the Gap curve as the reference, then applies the one-standard-error criterion. It can be more conservative than simply taking the largest Gap value."),
                                tags$li(tags$code("firstmax:"), "chooses the first local maximum of the Gap curve. This ignores the standard-error band and can be more sensitive to small local peaks."),
                                tags$li(tags$code("globalmax:"), "chooses the k with the largest Gap value. This is simple and direct, but it may favor larger k values when the curve keeps increasing slightly.")
@@ -2492,7 +2517,9 @@ gap_module$server<-function(id, vals, getdata_hc, getmodel_hc, model_or_data, so
         nboot=input$gap_hc_boot,
         maxSE=maxSE,
         use_weights=F,
-        whatmap=vals$som_whatmap
+        whatmap=vals$som_whatmap,
+        hc_fun=vals$hc_fun,
+        hc_method=vals$method.hc0
       )
 
       re<-do.call(hc_gapplot_fun,args)
@@ -2543,7 +2570,7 @@ gap_module$server<-function(id, vals, getdata_hc, getmodel_hc, model_or_data, so
     observeEvent(model_or_data(),{
       vals$gap_plot_hc<-NULL
     },ignoreInit = TRUE)
-    observeEvent(list(input$gap_hc_k,input$gap_hc_boot,input$gap_hc_rule,model_or_data(),som_model_name(),disthc(),vals$som_whatmap),ignoreInit = T,{
+    observeEvent(list(input$gap_hc_k,input$gap_hc_boot,input$gap_hc_rule,model_or_data(),som_model_name(),disthc(),vals$som_whatmap,vals$hc_fun,vals$method.hc0),ignoreInit = T,{
       req(input$run_gap_hc)
       shinyjs::addCssClass('run_gap_hc_btn',"save_changes")
       vals$gap_plot_hc<-NULL
@@ -3330,9 +3357,9 @@ codebook_clusters_module$ui<-function(ns,
     list("Highest"='var', "Chull"="cor")
   }
   var_pie_choices<-if(isTRUE(enable_cluster_importance)){
-    list("Top importance by cluster"='top_hc',"Top importance"="rsquared" ,"Relative importance"="top","Top weight"="top_w","Manual"="manual")
+    list("Top importance by cluster"='top_hc',"Top importance"="rsquared" ,"Relative importance"="top","Absolute Value"="top_w","Manual"="manual")
   } else {
-    list("Top importance"="rsquared" ,"Relative importance"="top","Top weight"="top_w","Manual"="manual")
+    list("Top importance"="rsquared" ,"Relative importance"="top","Absolute Value"="top_w","Manual"="manual")
   }
   tabPanel('4. Codebook clusters',
            value="tab4",
@@ -3960,7 +3987,7 @@ codebook_clusters_module$server<-function(input, output, session, vals, getdata_
             tags$li(strong("Relative importance"),
                     p("The importance of each variable is determined based on the codebook weights for each neuron. The relative importance scores for each variable are calculated by normalizing the codebook weights by the sum of weights for each neuron. The top variables with the highest sum of relative importance scores across all neurons are identified and plotted using pies representing their weights in the codebook.")
             ),
-            tags$li(strong("Top weight"),
+            tags$li(strong("Absolute Value"),
                     p("The absolute importance of each variable is determined based on the sum of codebook weights for each variable across all neurons. The top variables with the highest absolute weights are identified and plotted using pies representing their weights in the codebook.")
             ),
             tags$li(strong("Manual"),
@@ -4688,7 +4715,9 @@ hc_module$ui<-function(id){
                  div(id=ns("disthc_id"),
                      pickerInput_fromtop(ns("disthc"), strong("Distance:"), choices = c('bray', "euclidean", 'jaccard'))
                  ),
-                 pickerInput_fromtop(ns("method.hc0"),strong( "Method:"), choices = c("ward.D2", "ward.D", "single", "complete", "average", "mcquitty", "median", "centroid")),
+                 div(id=ns("method_hc0_id"),
+                     pickerInput_fromtop(ns("method.hc0"),strong( "Method:"), choices = c("ward.D2", "ward.D", "single", "complete", "average", "mcquitty", "median", "centroid"))
+                 ),
                  div(
                    id=ns("hc_models_panel"),
                    style="display:none;",
@@ -4753,9 +4782,7 @@ hc_module$ui<-function(id){
                  div(
                    numericInput(ns("mapcode_loop_K"), "K", 20),
                    checkboxGroupInput(ns("show_mapcode_errors"), 'Show error: ',
-                                      choices = c("Within Sum of Squares", "Dendrogram Height"), selected=c("Within Sum of Squares", "Dendrogram Height")),
-                   textInput(ns('code_screeplot_title'), "Title", ""),
-                   pickerInput_fromtop(ns('code_screeplot_agg'), "Aggregate Errors", c("Mean", "Median", "Sum"))
+                                      choices = c("Within Sum of Squares", "Dendrogram Height"), selected=c("Within Sum of Squares", "Dendrogram Height"))
 
                  )
 
@@ -5126,7 +5153,7 @@ hc_module$server<-function(id, vals){
 
     })
 
-    hc_screeplot<-function(data,model_or_data="som codebook",model_name=1,disthc,screeplot_hc_k,whatmap=NULL,use_weights=F){
+    hc_screeplot<-function(data,model_or_data="som codebook",model_name=1,disthc,screeplot_hc_k,whatmap=NULL,use_weights=F,hc_fun="hclust",hc_method="ward.D2"){
       cmd_log_type<-d_log_type<-p_log_type<-NULL
       cmd_log_message<-d_log_message<-p_log_message<-NULL
 
@@ -5140,7 +5167,7 @@ hc_module$server<-function(id, vals){
         dist=get_somdist_weighted(m,weights=weights,whatmap)
 
 
-        data_log<-capture_log1(cmdscale)(dist, k=dim(dist)[1]-1)
+        data_log<-capture_log1(cmdscale)(dist, k=nrow(as.matrix(dist))-1)
         data<-data_log[[1]]
         cmd_log_message<-sapply(data_log$logs,function(x) x$message)
         if(length(cmd_log_message)==0){
@@ -5159,7 +5186,7 @@ hc_module$server<-function(id, vals){
         d_log_type<-sapply(dist_log$logs,function(x) x$type)
       }
       if(!is.null(dist)){
-        p_log<-capture_log1(imesc_fviz_nbclust)(data, factoextra::hcut, method = "wss", k.max = screeplot_hc_k, diss=dist)
+        p_log<-capture_log1(imesc_fviz_nbclust)(data, imesc_hc_diag_funcluster(hc_fun,hc_method,diss=dist), method = "wss", k.max = screeplot_hc_k, diss=dist)
 
 
 
@@ -5203,10 +5230,11 @@ hc_module$server<-function(id, vals){
 
       p
     }
-    hc_gapplot<-function(data,model_or_data="som codebook",model_name=1,disthc,screeplot_hc_k,nboot=50,maxSE=list(method="firstSEmax",SE.factor=1),whatmap=NULL,use_weights=F){
+    hc_gapplot<-function(data,model_or_data="som codebook",model_name=1,disthc,screeplot_hc_k,nboot=50,maxSE=list(method="firstSEmax",SE.factor=1),whatmap=NULL,use_weights=F,hc_fun="hclust",hc_method="ward.D2"){
       cmd_log_type<-d_log_type<-p_log_type<-NULL
       cmd_log_message<-d_log_message<-p_log_message<-NULL
-      extra_args<-list()
+      # the SOM codebook is clustered through its MDS coordinates (Euclidean)
+      gap_metric<-"euclidean"
 
       if(model_or_data=="som codebook"){
         m<- attr(data,"som")[[model_name]]
@@ -5216,7 +5244,7 @@ hc_module$server<-function(id, vals){
         }
         dist=get_somdist_weighted(m,weights=weights,whatmap)
 
-        data_log<-capture_log1(cmdscale)(dist, k=dim(dist)[1]-1)
+        data_log<-capture_log1(cmdscale)(dist, k=nrow(as.matrix(dist))-1)
         data<-data_log[[1]]
         cmd_log_message<-sapply(data_log$logs,function(x) x$message)
         if(length(cmd_log_message)==0){
@@ -5235,20 +5263,22 @@ hc_module$server<-function(id, vals){
         } else{
           d_log_type<-sapply(dist_log$logs,function(x) x$type)
         }
-        extra_args$hc_metric<-disthc
+        gap_metric<-disthc
       }
       if(!is.null(data)){
         gap_args<-list(
           x=data,
-          FUNcluster=factoextra::hcut,
+          FUNcluster=imesc_hc_diag_funcluster(hc_fun,hc_method,hc_metric=gap_metric),
           method="gap_stat",
           k.max=screeplot_hc_k,
           nboot=nboot,
           verbose=FALSE,
           maxSE=maxSE
         )
-        if(!is.null(extra_args$hc_metric)){
-          gap_args$hc_metric<-extra_args$hc_metric
+        if(gap_metric%in%c("bray","jaccard")){
+          # draw the reference datasets within the observed range of each variable: the default
+          # PCA-rotated reference has negative values, unsuitable for Bray-Curtis/Jaccard
+          gap_args$spaceH0<-"original"
         }
         p_log<-do.call(capture_log1(imesc_fviz_nbclust),gap_args)
       } else{
@@ -5430,6 +5460,20 @@ hc_module$server<-function(id, vals){
     observe({
       shinyjs::toggle('disthc_id',condition=input$model_or_data=="data")
 
+    })
+    observeEvent(input$hc_fun,{
+      # agnes has no mcquitty/median/centroid linkage (factoextra maps only ward.D/ward.D2,
+      # both to agnes "ward") and diana is divisive, with no linkage method
+      methods<-c("ward.D2", "ward.D", "single", "complete", "average", "mcquitty", "median", "centroid")
+      if(identical(input$hc_fun,"agnes")){
+        methods<-c("ward.D2", "ward.D", "single", "complete", "average")
+      }
+      selected<-input$method.hc0
+      if(!isTRUE(selected%in%methods)){
+        selected<-methods[1]
+      }
+      shinyWidgets::updatePickerInput(session,"method.hc0",choices=methods,selected=selected)
+      shinyjs::toggle('method_hc0_id',condition=!identical(input$hc_fun,"diana"))
     })
     observe({
       shinyjs::toggle('som_model_name',condition=input$model_or_data=="som codebook")

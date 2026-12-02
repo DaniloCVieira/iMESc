@@ -1154,7 +1154,7 @@ dbscan_module$ui<-function(id){
                            # trained (unsaved) model and the models saved in the Datalist
                            div(style="display: flex; gap: 6px; align-items: flex-end; margin-bottom: 6px",
                                div(style="flex: 1 1 auto; min-width: 0",
-                                   pickerInput_fromtop(ns("dbs_model"),tiphelp5("Model:","The model just trained (unsaved) or a model saved in the training Datalist. Saved models keep the setup, the parameters and the clusters; they can be renamed or deleted in Pre-processing tools > Rename models / Datalist manager."),choices=NULL,width="100%")),
+                                   pickerInput_fromtop(ns("dbs_model"),tiphelp5("Model:","The model just trained (unsaved) or a model saved in the training Datalist. Saved models keep the setup, the parameters and the clusters; they can be renamed or deleted in Pre-processing tools > Options > Edit model names / Datalist manager."),choices=NULL,width="100%")),
                                div(id=ns("save_model_btn"),class="save_changes",
                                    actionButton(ns("save_model"),icon("fas fa-save"),title="Save the model in the Datalist",style="height: 30px; padding: 3px 10px")),
                                div(id=ns("delete_model_btn"),

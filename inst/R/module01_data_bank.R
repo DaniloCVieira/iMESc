@@ -701,7 +701,8 @@ databank_module$server <- function(id, vals) {
       options = dt_opts_simple,
       rownames = TRUE,
       class = "cell-border compact stripe",
-      editable = TRUE
+      # read only: the Temporal-Attribute is edited in Pre-processing > Options > Edit Temporal-Attribute
+      editable = FALSE
     )
 
     removechange <- reactive({
@@ -842,9 +843,10 @@ databank_module$server <- function(id, vals) {
       vals$curview_databank <- input$view_datalist
     })
 
-    observeEvent(getdata_bank(), {
+    # the group picker is needed whenever the table is split (more columns than 'Max Nº of Columns')
+    observeEvent(list(getdata_bank(), input$col_interval), {
       data <- getdata_bank()
-      shinyjs::toggle("split_columns", condition = ncol(data) > 300)
+      shinyjs::toggle("split_columns", condition = ncol(data) > 200 || isTRUE(ncol(data) > input$col_interval))
     })
 
     observeEvent(ignoreInit = TRUE, input$DT_data_cell_edit, {
@@ -996,14 +998,14 @@ databank_module$server <- function(id, vals) {
       rownames(coords) <- coords[, 1]
       coords[, 1] <- NULL
       if (ncol(coords) != 2) {
-        coords_error("Invalid Entries. The first column must contain the name of the observations. The second and third columns must contain the logitude and latitude respectively")
+        coords_error("Invalid Entries. The first column must contain the name of the observations. The second and third columns must contain the longitude and latitude respectively")
         return()
       }
 
       if (ncol(coords) != 2) {
         output$error_coords <- renderUI({
           div(strong(
-            "Invalid Entries. The first column must contain the name of the observations. The second and third columns must contain the logitude and latitude respectively",
+            "Invalid Entries. The first column must contain the name of the observations. The second and third columns must contain the longitude and latitude respectively",
             style = "color: red"
           ))
         })
@@ -1012,7 +1014,7 @@ databank_module$server <- function(id, vals) {
       if (any(rownames(coords) %in% rownames(getdata_bank())) == FALSE) {
         output$error_coords <- renderUI({
           div(strong(
-            "None of the IDs of the banked coordinates are compatible with the ids of the selected datalist. Please bank coodinates with valid IDs",
+            "None of the IDs of the banked coordinates are compatible with the ids of the selected datalist. Please bank coordinates with valid IDs",
             style = "color: red"
           ))
         })
@@ -1025,6 +1027,23 @@ databank_module$server <- function(id, vals) {
     })
 
     observeEvent(ignoreInit = TRUE, input$delete_elayer_shape, {
+      req(input$pick_elayers)
+      showModal(
+        modalDialog(
+          title = "Are you sure?",
+          column(
+            12,
+            style = "margin-top: 20px; margin-bottom: 20px",
+            h5(strong("Remove the shape", style = "color: red"), em(input$pick_elayers, style = "color: gray"), span("from Datalist:"), em(input$data_bank, style = "color: gray")),
+            shinyBS::bsButton(ns("delete_elayer_shape_yes"), icon = icon(verify_fa = FALSE, name = NULL, class = "far fa-trash-alt"), "Confirm", style = "button_active", block = TRUE)
+          ),
+          easyClose = TRUE,
+          size = "s"
+        )
+      )
+    })
+
+    observeEvent(ignoreInit = TRUE, input$delete_elayer_shape_yes, {
       req(input$pick_elayers)
 
       if (identical(input$pick_elayers, "base_shape")) {
@@ -1110,7 +1129,24 @@ databank_module$server <- function(id, vals) {
     })
 
     observeEvent(ignoreInit = TRUE, input$comments_remove, {
+      showModal(
+        modalDialog(
+          title = "Are you sure?",
+          column(
+            12,
+            style = "margin-top: 20px; margin-bottom: 20px",
+            h5(strong("Delete the comment of", style = "color: red"), span("Datalist:"), em(input$data_bank, style = "color: gray")),
+            shinyBS::bsButton(ns("comments_remove_yes"), icon = icon(verify_fa = FALSE, name = NULL, class = "far fa-trash-alt"), "Confirm", style = "button_active", block = TRUE)
+          ),
+          easyClose = TRUE,
+          size = "s"
+        )
+      )
+    })
+
+    observeEvent(ignoreInit = TRUE, input$comments_remove_yes, {
       attr(vals$saved_data[[input$data_bank]], "notes") <- NULL
+      removeModal()
     })
 
     observeEvent(ignoreInit = TRUE, input$comments_edit, {
@@ -1173,7 +1209,7 @@ get_test_metrics<-function(m){
 sl_metrics_table<-function(data,type="Classification"){
   res<-lapply(available_models,function(tag){
 
-    models<-attr(data,tag)
+    models<-attr(data,tag,exact=TRUE)
 
     res0<-lapply(models,function(x){
 

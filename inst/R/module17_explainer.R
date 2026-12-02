@@ -423,7 +423,7 @@ rf_explainer$server<-function(id,vals){
     get_rfs<-function(){
       data_x<-vals$cur_data_sl
       req(data_x)
-      rfs<-attr(vals$saved_data[[data_x]],"rf")
+      rfs<-attr(vals$saved_data[[data_x]],"rf",exact=TRUE)
 
       rfs
     }
@@ -955,7 +955,7 @@ rf_explainer$server<-function(id,vals){
       m<-model()
 
       datalist<-attr(m,"Datalist")
-      models<-attr(vals$saved_data[[datalist]],"rf")
+      models<-attr(vals$saved_data[[datalist]],"rf",exact=TRUE)
       missing_md<-sapply(models,function(m) !length(attr(m$m,"mindepth"))>0)
 
       choices<-names(models)
@@ -1001,7 +1001,7 @@ rf_explainer$server<-function(id,vals){
       removeModal()
 
       datalist<-attr(m,"Datalist")
-      models<-attr(vals$saved_data[[datalist]],"rf")
+      models<-attr(vals$saved_data[[datalist]],"rf",exact=TRUE)
       models<-models[input$measure_model]
       models<-lapply(models,function(m) m$m)
       measures<-rf_inputsmeasure()

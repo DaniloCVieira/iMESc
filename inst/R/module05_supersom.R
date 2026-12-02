@@ -865,16 +865,11 @@ imesc_supersom$server<-function (id,vals ){
             icon("fas fa-exclamation-circle"),
             "Arguments fixed to their default values:",
             code("whatmap"),
-            ", " ,
-            code("user.weights"),
-            ", " ,
-            code("dist.fcts"),
-            ", " ,
+            " and " ,
             code("cores"),
-            ", " ,
+            ". The initial codebook vectors (",
             code("init"),
-            ", " ,
-            code("normalizeDataLayers")
+            ") are a random sample of observations drawn with the selected seed."
           ),
           getHelp('supersom')
         )
@@ -2167,7 +2162,7 @@ table_results_tab1$server<-function(id,vals){
                      )),
                    p(h4("Neuron Utilization error:"),
                      div(
-                       "Neuron Utilization represents the percentage of neurons that are not the Best Matching Unit (BMU) of any observation. It provides insight into the utilization of neurons in the SOM."
+                       "Neuron Utilization represents the proportion (0 to 1) of neurons that are not the Best Matching Unit (BMU) of any observation. It provides insight into the utilization of neurons in the SOM."
                      )),
                    hr(),
                    h4("Reference:"),
@@ -2370,7 +2365,7 @@ table_results_tab3$server<-function(id,vals){
               tags$li(strong("Relative importance"),
                       p("The importance of each variable is determined based on the codebook weights for each neuron. Relative importance scores are calculated by normalizing each variable's codebook weights by the sum of weights for each neuron. Variables are ranked based on the sum of their relative importance scores across all neurons.")
               ),
-              tags$li(strong("Absolute value"),
+              tags$li(strong("Absolute Value"),
                       p("The absolute importance of each variable is based on the sum of its codebook weights across all neurons, providing a direct measure of overall weight. Variables are ranked by the highest absolute weights.")
               ),
               tags$li(strong("Manual"),
@@ -3278,7 +3273,7 @@ table_predict_som$ui<-function(id){
 
              ),
              tabPanel(
-               strong("3.2. Performace"),style="background: white",
+               strong("3.2. Performance"),style="background: white",
                value = "predsom_tab01b",
                uiOutput(ns("pred_performace"))
              ),
@@ -3486,16 +3481,16 @@ table_predict_som$server<-function(id,vals){
 
           tabPanel(
             value="predsom_perf_overhall",
-            title = "Overall performace",
+            title = "Overall performance",
             uiOutput(ns("overhall_peform"))),
           tabPanel(
             value="predsom_perf_obs",
-            title = "Performace by observation",
+            title = "Performance by observation",
             uiOutput(ns("obs_peform"))
           ),
           tabPanel(
             value="predsom_perf_var",
-            title = "Performace by variable",
+            title = "Performance by variable",
             uiOutput(ns("var_peform"))
           )
         )
@@ -4195,9 +4190,9 @@ table_predict_som$server<-function(id,vals){
     message_download_perfomace<-reactive({
       switch(
         input$get_predsom_perf,
-        "predsom_perf_overhall"="Overall performace",
-        "predsom_perf_obs"="Performace by observation",
-        "predsom_perf_var"="Performace by variable"
+        "predsom_perf_overhall"="Overall performance",
+        "predsom_perf_obs"="Performance by observation",
+        "predsom_perf_var"="Performance by variable"
       )
     })
 

@@ -85,7 +85,7 @@ imesc_model_tip_ui<-function(type){
 # models of a type (named list); saved = TRUE leaves out the unsaved placeholder
 #' @export
 imesc_models_of<-function(data,type,saved=TRUE){
-  ms<-attr(data,type)
+  ms<-attr(data,type,exact=TRUE)
   if(is.null(ms)||!is.list(ms)) return(list())
   if(isTRUE(saved)){
     ph<-imesc_model_info(type)$unsaved
@@ -106,7 +106,7 @@ imesc_model_names<-function(data,type,saved=TRUE){
 # list(m = model, ...) or, in savepoints of older versions, an unnamed list(model)
 #' @export
 imesc_model_get<-function(data,type,name,unwrap=FALSE){
-  e<-attr(data,type)[[name]]
+  e<-attr(data,type,exact=TRUE)[[name]]
   if(isTRUE(unwrap)&&isTRUE(imesc_model_info(type)$wrapped)&&identical(class(e),"list")&&length(e)){
     e<-if(!is.null(e$m)) e$m else e[[1]]
   }
@@ -124,7 +124,7 @@ imesc_models_put<-function(data,type,models){
 # puts it at the top of the list
 #' @export
 imesc_model_set<-function(data,type,name,entry,first=FALSE){
-  ms<-attr(data,type)
+  ms<-attr(data,type,exact=TRUE)
   if(is.null(ms)) ms<-list()
   new<-stats::setNames(list(entry),name)
   if(isTRUE(first)){
@@ -141,14 +141,14 @@ imesc_model_set<-function(data,type,name,entry,first=FALSE){
 #' @export
 imesc_model_save_unsaved<-function(data,type,name,entry=NULL){
   ph<-imesc_model_info(type)$unsaved
-  if(is.null(entry)&&!is.na(ph)) entry<-attr(data,type)[[ph]]
+  if(is.null(entry)&&!is.na(ph)) entry<-attr(data,type,exact=TRUE)[[ph]]
   if(!is.na(ph)) data<-imesc_model_delete(data,type,ph)
   imesc_model_set(data,type,name,entry)
 }
 
 #' @export
 imesc_model_delete<-function(data,type,names){
-  ms<-attr(data,type)
+  ms<-attr(data,type,exact=TRUE)
   if(is.null(ms)) return(data)
   ms<-ms[!names(ms)%in%names]
   imesc_models_put(data,type,ms)
@@ -160,7 +160,7 @@ imesc_model_delete<-function(data,type,names){
 imesc_model_name_issue<-function(data,type,name,old=NULL){
   name<-trimws(if(is.null(name)) "" else name)
   if(!nzchar(name)) return("The model name is empty.")
-  others<-setdiff(names(attr(data,type)),old)
+  others<-setdiff(names(attr(data,type,exact=TRUE)),old)
   if(name%in%others) return(paste0("A ",imesc_model_info(type)$label," model named '",name,"' already exists."))
   NULL
 }
@@ -168,7 +168,7 @@ imesc_model_name_issue<-function(data,type,name,old=NULL){
 # name not used yet by the models of a type: base, base_1, base_2...
 #' @export
 imesc_model_unique_name<-function(data,type,base){
-  nm<-make.unique(c(names(attr(data,type)),base),sep="_")
+  nm<-make.unique(c(names(attr(data,type,exact=TRUE)),base),sep="_")
   nm[length(nm)]
 }
 
@@ -177,7 +177,7 @@ imesc_model_unique_name<-function(data,type,base){
 # of a SOM codebook) are updated.
 #' @export
 imesc_model_rename<-function(data,type,new){
-  ms<-attr(data,type)
+  ms<-attr(data,type,exact=TRUE)
   if(is.null(ms)) return(data)
   new<-trimws(as.character(new))
   if(length(new)!=length(ms)) stop("One name is needed for each model.")
@@ -235,7 +235,7 @@ imesc_models_follow_rename<-function(saved_data,old,new){
   }
   for(i in seq_along(saved_data)){
     for(tp in imesc_models){
-      ms<-attr(saved_data[[i]],tp)
+      ms<-attr(saved_data[[i]],tp,exact=TRUE)
       if(!is.list(ms)||!length(ms)) next
       for(j in seq_along(ms)){
         e<-ms[[j]]
@@ -291,7 +291,7 @@ model_store$server<-function(id,vals,type,datalist,entry=NULL,default_name=NULL,
     val<-function(x) if(is.function(x)) x() else x
     cur<-reactiveValues(type=NULL,datalist=NULL)
     custom<-is.function(get_models)&&is.function(put_models)
-    models_now<-function() if(custom) get_models() else attr(vals$saved_data[[cur$datalist]],cur$type)
+    models_now<-function() if(custom) get_models() else attr(vals$saved_data[[cur$datalist]],cur$type,exact=TRUE)
     saved_list<-function() if(is.function(saved_names)) saved_names() else imesc_model_names(vals$saved_data[[cur$datalist]],cur$type)
     where<-function() if(is.function(location)) location() else span("the Datalist ",strong(cur$datalist))
     callback<-function(f,...) if(is.function(f)) do.call(f,list(...)[seq_len(min(length(list(...)),length(formals(f))))])
@@ -442,7 +442,7 @@ model_store$server<-function(id,vals,type,datalist,entry=NULL,default_name=NULL,
           names(ms)[names(ms)==old]<-new
           put_models(ms)
         } else{
-          full<-names(attr(vals$saved_data[[cur$datalist]],cur$type))
+          full<-names(attr(vals$saved_data[[cur$datalist]],cur$type,exact=TRUE))
           full[full==old]<-new
           vals$saved_data[[cur$datalist]]<-imesc_model_rename(vals$saved_data[[cur$datalist]],cur$type,full)
         }

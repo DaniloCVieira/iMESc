@@ -662,8 +662,11 @@ ggbox_modelmetrics<-function(results,gg_base_size=12,
 
 
 
-    df1<-df[grepl(paste0(gg_metric,collapse="|"),colnames(df))]
-    colnames(df1)<-results$models
+    # resample values of each model (columns 'model~metric') for one metric: models are paired by resample
+    df<-results$values
+    metric1<-if(length(gg_metric)>0) gg_metric[1] else results$metrics[1]
+    df1<-df[endsWith(colnames(df),paste0("~",metric1))]
+    colnames(df1)<-sub(paste0("~",metric1,"$"),"",colnames(df1))
 
     p<-GGally::ggpairs(df1,
                upper = list(

@@ -62,7 +62,7 @@ pnb<-function (x, vars=NULL, n = 1000, legendplot = TRUE, lty=NULL, col=NULL, yl
 
 
 #' @export
-gg_pairplot2<-function(x,y,cols,xlab="",ylab="",title="",include.y=F,cor.size=1,varnames.size=1,points.size=1,axis.text.size=1,axis.title.size=1,plot.title.size=1,plot.subtitle.size=1,legend.text.size=1,legend.title.size=1,alpha.curve=.5, alpha.points=1, method = "pearson",round=3,title_corr=paste(method,"corr"),subtitle=paste("*** p< 0.001,","** p< 0.05 and","* p< 0.1"),
+gg_pairplot2<-function(x,y,cols,xlab="",ylab="",title="",include.y=F,cor.size=1,varnames.size=1,points.size=1,axis.text.size=1,axis.title.size=1,plot.title.size=1,plot.subtitle.size=1,legend.text.size=1,legend.title.size=1,alpha.curve=.5, alpha.points=1, method = "pearson",round=3,title_corr=paste(method,"corr"),subtitle="*** p< 0.001, ** p< 0.01, * p< 0.05 and . p< 0.1",
                       switch = NULL,
                       pch=16,
                       upper=c("corr","corr+group","blank"),

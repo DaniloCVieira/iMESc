@@ -65,7 +65,7 @@ niche_help_content<-function(){
                 tags$ul(
                   tags$li(strong("NP"),", niche position: the mean score weighted by the abundance of the species;"),
                   tags$li(strong("NB"),", niche breadth: twice the abundance-weighted standard deviation around NP;"),
-                  tags$li(strong("EB"),", environmental breadth: the range of the scores of the observations where the species occurs.")
+                  tags$li(strong("EB"),", environmental boundary: the range of the scores of the observations where the species occurs.")
                 ),
                 "Comparing NB with EB shows how concentrated the abundance of a species is within the range of conditions where it occurs. The plot shows NP (point), NB (solid bar) and EB (dashed bar) of the species chosen in 'Species shown'.")
       ),
@@ -203,7 +203,7 @@ diversity_tool$ui<-function(id){
                    div(div(class="radio_search radio_yellow",
                            radioGroupButtons(ns("show_niche"), "Show", choices = c("Plot","Table"))),
 
-                       pickerInput(ns("omi_result"),tiphelp5("Result","Niche params: the niche parameters of each species (inertia, OMI, Tol, Rtol and their percentages). Species coordinates: the position of each species (its niche centre) on the OMI axes. Variable coordinates: the environmental variables on the OMI axes. Site coordinates: the observations on the OMI axes. Axis upon niche axis: the PCA axes projected on the OMI axes. EBNB: the environmental breadth (EB), niche breadth (NB) and niche position (NP) of each species along one OMI axis."),choices=c('Niche params',"species coordinates","variable coordinates","Site coordinates","Axis upon niche axis","EBNB"),selected="EBNB"),
+                       pickerInput(ns("omi_result"),tiphelp5("Result","Niche params: the niche parameters of each species (inertia, OMI, Tol, Rtol and their percentages). Species coordinates: the position of each species (its niche centre) on the OMI axes. Variable coordinates: the environmental variables on the OMI axes. Site coordinates: the observations on the OMI axes. Axis upon niche axis: the PCA axes projected on the OMI axes. EBNB: the environmental boundary (EB), niche breadth (NB) and niche position (NP) of each species along one OMI axis."),choices=c('Niche params',"species coordinates","variable coordinates","Site coordinates","Axis upon niche axis","EBNB"),selected="EBNB"),
                        uiOutput(ns("ebnb_pc")),
                        pickerInput_fromtop_live(ns("palette"),
                                                 label = "Palette:",
@@ -351,10 +351,10 @@ diversity_tool$ui<-function(id){
                            choicesOpt = list(
 
                              subtext = list(
-                               "Classic IndVal method for single groups",
-                               "Generalized IndVal method for group combinations",
-                               "Correlation coefficient for single groups",
-                               "Generalized correlation coefficient for group combinations"
+                               "IndVal index",
+                               "IndVal index, group-equalized (corrects for unequal group sizes)",
+                               "Point-biserial correlation coefficient",
+                               "Point-biserial correlation, group-equalized (corrects for unequal group sizes)"
                              )
                            )
                          ),
@@ -453,7 +453,7 @@ diversity_tool$ui<-function(id){
                            ),
                            tabPanel("Results",
                                     div(style="display: flex",
-                                        pickerInput_fromtop(ns("isp_get_result"),"Show",c("Comb"="comb","Association strenght"="str","Sign"="sign")),
+                                        pickerInput_fromtop(ns("isp_get_result"),"Show",c("Comb"="comb","Association strength"="str","Sign"="sign")),
                                         span(id=ns("tip_isp_str"),
                                              tiphelp("The association strength for all combinations studied")
                                         ),
@@ -503,9 +503,9 @@ diversity_tool$server<-function (id,vals ){
     observeEvent(input$isp_func,{
 
       if(input$isp_func%in%c("IndVal.g","IndVal")){
-        choices<-c("Association strenght"="str","A"='A',"B"="B","Sign"="sign")
+        choices<-c("Association strength"="str","A"='A',"B"="B","Sign"="sign")
       } else{
-        choices<-c("Association strenght"="str","Sign"="sign")
+        choices<-c("Association strength"="str","Sign"="sign")
       }
       updatePickerInput(session,'isp_get_result',choices=choices, selected="sign")
     })
@@ -722,10 +722,10 @@ cursor: move;
     observeEvent(input$isp_method,ignoreInit = T,{
       choices=c("IndVal", "IndVal.g", "r", "r.g")
       subtext = list(
-        "Classic IndVal method for single groups",
-        "Generalized IndVal method for group combinations",
-        "Correlation coefficient for single groups",
-        "Generalized correlation coefficient for group combinations"
+        "IndVal index",
+        "IndVal index, group-equalized (corrects for unequal group sizes)",
+        "Point-biserial correlation coefficient",
+        "Point-biserial correlation, group-equalized (corrects for unequal group sizes)"
       )
 
       if(input$isp_method=="indicators"){
@@ -755,8 +755,8 @@ cursor: move;
               tags$li(tags$b("r.g:"),
                       "A generalized correlation measure that also adjusts for unequal sampling effort. It provides a robust alternative to the basic correlation method, especially for datasets with sampling imbalance.")
             ),
-            tags$p("The default method is typically ", tags$code("IndVal"),
-                   ", which is widely used for identifying indicator species. For datasets with uneven sampling, consider using ", tags$code("IndVal.g"), " or ", tags$code("r.g"), ".")
+            tags$p("Site group combinations are set by min.order and max.order (or excluded with duleg). The default of multipatt is ", tags$code("IndVal.g"),
+                   ". For datasets with uneven sampling, consider using ", tags$code("IndVal.g"), " or ", tags$code("r.g"), ".")
           )
         )
       )
@@ -777,8 +777,12 @@ cursor: move;
         data<-vals$saved_data[[input$isp_Y]]
         factors<-attr(data,"factors")
         req(input$isp_group%in%colnames(factors))
+        # community rows matched by ID to the observations of Y (Y may hold fewer rows or another order)
+        ids<-rownames(comm)[rownames(comm)%in%rownames(data)]
+        req(length(ids)>1)
+        comm<-comm[ids,,drop=FALSE]
         # groups without observations would make every statistic NA
-        y=droplevels(as.factor(factors[rownames(data),input$isp_group]))
+        y=droplevels(as.factor(factors[ids,input$isp_group]))
 
 
 
@@ -1102,11 +1106,17 @@ cursor: move;
     })
     simper_indicadoras<-function(data,ss,npic=20,hc){
       # groups without observations are dropped by aggregate()
+      # vegan::simper names each contrast paste(level1, level2, sep = "_"): rebuild the pairs
+      # (splitting the name on "_" breaks level names that contain "_")
+      ulev<-as.character(unique(hc))
+      comp<-if(length(ulev)>1) t(utils::combn(ulev,2)) else matrix(character(0),0,2)
+      comp_names<-paste(comp[,1],comp[,2],sep="_")
       hc<-droplevels(as.factor(hc))
       df<-do.call(rbind,lapply(seq_along(ss),function(i){
         x<-ss[[i]]
         contrast=names(ss)[i]
-        ccs<-do.call(c,strsplit(contrast,"_"))
+        k<-match(contrast,comp_names)
+        ccs<-if(!is.na(k)) comp[k,] else do.call(c,strsplit(contrast,"_"))
         # no p-values when the SIMPER was run without permutations
         p<-if(is.null(x$p)) rep(NA_real_,nrow(x)) else x$p
         df<-data.frame(contrast=names(ss)[i],var=rownames(x),average=x$average,c1=ccs[1],c2=ccs[2],p=p)
@@ -1150,12 +1160,13 @@ cursor: move;
       contrastrelist<-split(contrastdf,contrastdf$vote)
       inds<-lapply(seq_along(contrastrelist),function(i){
         x<-contrastrelist[[i]]
-        data.frame(var=unique(x$var[order(x$average,decreasing=T)]),i)
+        # i = level name of the group (not its index)
+        data.frame(var=unique(x$var[order(x$average,decreasing=T)]),i=names(contrastrelist)[i])
       })
       ruv<-list()
       uv<-do.call(rbind,lapply(inds,function(x) utils::head(x,ppic)))
       for(var in unique(uv$var)){
-        ruv[[var]]<-paste0(paste(uv[uv==var,'i'],collapse = ", "))
+        ruv[[var]]<-paste0(paste(uv[uv$var==var,'i'],collapse = ", "))
       }
 
       unlist(ruv)
@@ -1310,23 +1321,23 @@ cursor: move;
       req(input$Dhelp%%2)
       column(12,style="background: white",
              strong("Simpson diversity"),
-             p("the probability that two individuals drawn at random from an infinite community would belong to the same species",withMathJax(helpText("$$ D = \\sum p^2$$")))
+             p("Gini-Simpson index (vegan::diversity, index = 'simpson'): the probability that two individuals drawn at random from an infinite community belong to different species",withMathJax(helpText("$$ D = 1-\\sum p_i^2$$")))
       )
     })
     output$InvDhelp <- renderUI({
       req(input$InvDhelp %% 2)  # Adjust to your logic for toggling UI display
       column(12, style = "background: white",
              strong("Inverse Simpson Diversity"),
-             p("The Inverse Simpson Index is a diversity measure that accounts for the probability that two individuals drawn at random from an infinite community would belong to different species.",
-               withMathJax(helpText("$$ 1 / D = \\frac{1}{\\sum p_i^2} $$"))),
-             p("Here, $$ p_i $$ represents the proportional abundance of each species in the community.")
+             p("The Inverse Simpson Index is the reciprocal of the probability that two individuals drawn at random from an infinite community belong to the same species. It equals the number of equally abundant species that would give the same value (effective number of species).",
+               withMathJax(helpText("$$ InvSimpson = \\frac{1}{\\sum p_i^2} $$"))),
+             p("Here, \\( p_i \\) represents the proportional abundance of each species in the community.")
       )
     })
     output$Hhelp<-renderUI({
       req(input$Hhelp%%2)
       column(12,style="background: white",
              strong("Shannon diversity"),
-             p("This index  considers both species richness and evenness. The uncertainty is measured by the Shannon Function 'H'. This term is the measure corresponding to the entropy concept defined by:",withMathJax(helpText("$$ H = \\sum_{n=1}^n (p_i*\\ln p_i)$$")))
+             p("This index  considers both species richness and evenness. The uncertainty is measured by the Shannon Function 'H'. This term is the measure corresponding to the entropy concept defined by:",withMathJax(helpText("$$ H = -\\sum_{i=1}^S (p_i*\\ln p_i)$$")))
       )
     })
 
@@ -1335,7 +1346,7 @@ cursor: move;
       column(12,style="background: white",
              strong("Shannon diversity (log base 2)"),
              p("Shannon Function 'H' on base 2. This term is the measure corresponding to the entropy concept defined by:",withMathJax(helpText("$$
-  H_{log_2}=\\sum_{n = 1}^{n}{(p_i * log_2p_i)} $$")))
+  H_{log_2}=-\\sum_{i = 1}^{S}{(p_i * log_2p_i)} $$")))
       )
     })
     output$Hlog10help<-renderUI({
@@ -1343,7 +1354,7 @@ cursor: move;
       column(12,style="background: white",
              strong("Shannon diversity (log base 10)"),
              p("Shannon Function 'H' on base 10. This term is the measure corresponding to the entropy concept defined by:",withMathJax(helpText("$$
-     H_{log_{10}}=\\sum_{n = 1}^{n}{(p_i * log_{10}p_i)} $$")))
+     H_{log_{10}}=-\\sum_{i = 1}^{S}{(p_i * log_{10}p_i)} $$")))
       )
     })
     output$Jhelp<-renderUI({
@@ -1375,13 +1386,11 @@ cursor: move;
     output$Skhelp<-renderUI({
       req(input$Skhelp%%2)
       column(12,style="background: white",
-             strong("LogSkew'"),
-             p("Skew is the third moment of a probability distribution, measuring asymmetry. Right skew (positive numbers) indicates more probability on the right (abundant) side. Left skew (negative numbers) indicates more probability on the left side. All species abundance distributions are strongly right skewed on an arithmetic scale, so the more interesting measure is skew on the log scale:",
+             strong("Skewness"),
+             p("Skew is the third moment of a distribution, measuring asymmetry. Right skew (positive numbers) indicates a long tail of high abundances; left skew (negative numbers) a long tail of low abundances. It is computed with e1071::skewness (type 3) on the raw abundances (not log-transformed) of all the variables (species) of the observation, zeros included:",
                withMathJax(
-                 helpText("$$ LogSkew = \\frac{\\sum {\\frac{(log(n_i)-\\mu)^3}{S}}}{
-                       [\\sum {\\frac{(log(n_i)-\\mu)^2}{S}}]^\\frac{3}{2} \\frac{S}{(S-2)} \\sqrt{[\\frac{(S-1)}{S}]}
-               } $$")
-               )),p("where ",em(HTML(paste0(HTML("&mu;"),tags$sub("i"))),paste0("is the mean of log("),em(HTML(paste0("n",tags$sub("i")))),")"))
+                 helpText("$$ Skewness = \\frac{\\frac{1}{S}\\sum {(n_i-\\bar{n})^3}}{s^3} $$")
+               )),p("where \\( n_i \\) is the abundance of species i, \\( \\bar{n} \\) and \\( s \\) are the mean and the standard deviation of the abundances, and \\( S \\) is the number of variables.")
       )
     })
     output$Chao1help <- renderUI({

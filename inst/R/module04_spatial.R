@@ -426,6 +426,7 @@ sptools_panels$ui<-function(id){
                          tabPanel(
                            "Surface (3D)",value="surface",
                            div(
+                             uiOutput(ns('map_surface_validate')),
 
                              div(
                                id=ns("surface_page"),
@@ -436,6 +437,7 @@ sptools_panels$ui<-function(id){
                          tabPanel(
                            "Stack (3D)",value="stack",
                            div(
+                             uiOutput(ns('map_stack_validate')),
 
                              div(
                                id=ns("stack_page"),
@@ -819,7 +821,8 @@ sptools_tab$ui<-function(id, circles=F, pie=F, radius=F,raster=F,interp=F,  shap
                             sptools_circles$ui(ns('sptools_circles'))
                           },
                           if(isTRUE(radius)){
-                            sptools_radius$ui(ns('sptools_radius'))
+                            div(id=ns("radius_box"),
+                                sptools_radius$ui(ns('sptools_radius')))
                           },
                           if(isTRUE(pie)){
                             div(
@@ -1015,7 +1018,9 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
 
     box_caret_server('box_interp')
     box_caret_server("grid_titles",hide_content=F)
-    sptools_colors$server_update('sptools_colors',vals)
+    for(grid_box in c("grid_layout_box","grid_title_box","grid_sub_box","grid_breaks_box"))
+      box_caret_server(grid_box,hide_content=F)
+    sptools_colors$server_update('sptools_colors',vals,surface=surface)
     sptools_extra_shape$server("sptools_extra_shape", vals)
     sptools_gg_opts$server('sptools_gg_opts')
     sptools_gg_legend$server_update('sptools_gg_legend',vals)
@@ -1042,7 +1047,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
 
 
 
-    sptools_text$server_update("sptools_text",vals=vals)
+    sptools_text$server_update("sptools_text",vals=vals,surface=surface)
     if(isTRUE(interp)){
       ll_interp$server("interp1", vals)
     }
@@ -1156,6 +1161,10 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
     })
 
     if(pie&!circles){
+      # GGplot pies are not scaled by size (only Leaflet pies are)
+      observe({
+        shinyjs::toggle("radius_box",condition=!input$mode_plot%in%"ggplot")
+      })
       pie_reactive<-reactive({
         sptools_pie$server("sptools_pie")
       })
@@ -1589,14 +1598,14 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
                     )
                   ),
                   box_caret(
-                    ns("grid_titles"),
+                    ns("grid_layout_box"),
                     color="#c3cc74ff",
                     title="Layout",
                     hide_content=F,
                     div(numericInput(ns("ncol_grid"),span("Number of columns",tipright("Follows the number of panels until it is changed.")),ncol,min=1,step=1))
                   ),
                   box_caret(
-                    ns("grid_titles"),
+                    ns("grid_title_box"),
                     color="#c3cc74ff",
                     title="Title",
                     hide_content=F,
@@ -1608,7 +1617,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
                     )
                   ),
                   box_caret(
-                    ns("grid_titles"),
+                    ns("grid_sub_box"),
                     color="#c3cc74ff",
                     title="Subtitles",
                     hide_content=F,
@@ -1622,7 +1631,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
                     )
                   ),
                   box_caret(
-                    ns("grid_titles"),
+                    ns("grid_breaks_box"),
                     color="#c3cc74ff",
                     title="Breaks",
                     hide_content=F,
@@ -2429,12 +2438,8 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
       attr(myrst,"z_name")<-colnames(vals$data_map)
       base<-attr(vals$data_map,"base_shape")
       layer<-attr(vals$data_map,"layer_shape")
-      shape_args<-get_shapes()
-      if(isTRUE(shape_args$base_shape_args$shape)){
-        if(!is.null(base)){
-          mask( raster::crop(myrst, extent(base)), base)
-        }
-      }
+      # no mask here: rst() is already masked by the Base Shape when it is created (map_rst,
+      # get_idw_leaf, get_caret_leaf, gstat_predictions); the mask() call was unassigned
       attr(myrst,"base_shape")<-base
       attr(myrst,"layer_shape")<-layer
       myrst
@@ -2552,18 +2557,6 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
         shinyjs::toggle("surf_d",condition=input$mode_plot=="plot3D")
         shinyjs::toggle("leg_surface",condition=input$mode_plot=="plot3D")
         shinyjs::toggle("surf_tick",condition=input$mode_plot=="plot3D")
-
-      })
-      observeEvent(input$reset_zcontrol,{
-
-        inputs<-c("surf_exp",
-                  'surf_exp',
-                  'surf_theta',
-                  'surf_r',
-                  'surf_tick',
-                  'surf_d')
-        sapply(inputs, shinyjs::reset)
-
 
       })
 
@@ -2939,7 +2932,8 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
             z_names=z_names,
             pals=pals,
             sep_factor=input$sep_factor,
-            surf_exp=surface_args_3dcontrol()$surf_exp,
+            # plotly: the "surface-expansion" field of the Saved maps box (the 3D control box is hidden)
+            surf_exp=if(input$mode_plot%in%"plotly") input$surf_exp else surface_args_3dcontrol()$surf_exp,
             shape_args=shape_args,
             #  addpoints=get_surfpoints(),
             # addtext=get_surftext(),
@@ -3015,7 +3009,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
         })
         output$stack_layers<-renderUI({
 
-          div(numericInput(ns('stack_layers'),"Nº layers",2, max=length(vals$saved_maps)),
+          div(numericInput(ns('stack_layers'),"Nº layers",min(2,length(vals$saved_maps)),min=1, max=length(vals$saved_maps)),
               numericInput(ns('sep_factor'),"z-expansion",1),
               numericInput(ns('surf_exp'),"surface-expansion",1),
               div(class="switch_box",switchInput(ns("stack_surface"),"Surface",value=F,size="mini",labelWidth="60px")),
@@ -3125,6 +3119,9 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
             colors<- vals$newcolhabs[[palette]](min(100,length(my_rst@data@values)))
           }
           colors<-colorspace::lighten(colors,light)
+          if(isTRUE(color_args1()$reverse_palette)){
+            colors<-rev(colors)
+          }
 
           req(input$custom_breaks)
           my_rst2=p2
@@ -3862,7 +3859,7 @@ sptools_gg_opts$ui<-function(id){
           div(
             textInput(ns("subtitle"),label="Subtitle"),
             numericInput(ns("plot.subtitle_size"),label="Subtitle size",value=11),
-            selectInput(ns("subtitle.face"),"Title font",c("plain","italic","bold"))
+            selectInput(ns("subtitle.face"),"Subtitle font",c("plain","italic","bold"))
           )
 
         )),
@@ -3875,13 +3872,13 @@ sptools_gg_opts$ui<-function(id){
         div(
           id=ns('div_axis_style'),
           pickerInput(ns("axis_style"),"Style",c("B&W Blocks"="bw_blocks","Classic"="default"),selected="default"),
-          numericInput(ns("axis_width"),label="Width",value=0.1)
+          div(id=ns("div_axis_width"),numericInput(ns("axis_width"),label="Width",value=0.1))
         ),
 
         textInput(ns("xlab"),label="x-label", "Longitude"),
-        numericInput(ns("x.n.breaks"),label="x-nbreaks",value=5),
+        div(id=ns("div_x.n.breaks"),numericInput(ns("x.n.breaks"),label="x-nbreaks",value=5)),
         textInput(ns("ylab"),label="y-label","Latitude"),
-        numericInput(ns("y.n.breaks"),label="y-nbreaks",value=5),
+        div(id=ns("div_y.n.breaks"),numericInput(ns("y.n.breaks"),label="y-nbreaks",value=5)),
         textInput(ns("zlab"),label="z-label"),
         numericInput(ns("axis.title_size"),label="Label Size",value=11),
         numericInput(ns("axis.text_size"),label="Axis Size",value=11)
@@ -3914,7 +3911,12 @@ sptools_gg_opts$server_update<-function(id,vals,scatter3d=F,surface=F,stack=F){
     })
     observe({
       shinyjs::toggle('div_axis_style',condition=vals$cur_modeplot%in%'ggplot')
-      shinyjs::toggle('box_guides',condition=vals$cur_modeplot%in%'ggplot')
+      # nbreaks, Width and Guides are used only by the B&W Blocks style (gg_style_axes)
+      bw_blocks<-isTRUE(vals$cur_modeplot%in%'ggplot'&input$axis_style%in%"bw_blocks")
+      shinyjs::toggle('box_guides',condition=bw_blocks)
+      shinyjs::toggle('div_x.n.breaks',condition=bw_blocks)
+      shinyjs::toggle('div_y.n.breaks',condition=bw_blocks)
+      shinyjs::toggle('div_axis_width',condition=bw_blocks)
 
     })
 
@@ -4146,7 +4148,7 @@ sptools_gg_north$ui<-function(id){
                       "none"="none"),selected="tl"),
         pickerInput(ns("n_which_north"),label="Which North",c("grid","true")),
         numericInput(ns("n_width"),label="Width",value=40,step=5),
-        numericInput(ns("n_height"),label="Heigth",value=40,step=5),
+        numericInput(ns("n_height"),label="Height",value=40,step=5),
         numericInput(ns("n_pad_x"),label="pad_x",value=0.1),
         numericInput(ns("n_pad_y"),label="pad_y",value=0.15),
         numericInput(ns("n_cex.text"),label="Label Size",value=10,step=1)
@@ -4329,10 +4331,10 @@ ll_down_plot$server<-function(id, map){
 # Interpolation module
 ll_interp<-list()
 ll_interp$ui<-function(id){
-  lab_nmax<-span("nmax:", tiphelp("for local kriging, the number of nearest observations that should be used for a kriging prediction or simulation, where nearest is defined in terms of the space of the spatial locations. By default (empty), all observations are used"))
-  lab_nmin<-span( "nmin:",tiphelp("for local kriging, if the number of nearest observations within distance maxdist is less than nmin, a missing value will be generated- see maxdist"))
+  lab_nmax<-span("nmax:", tiphelp("the number of nearest observations that should be used for a prediction, where nearest is defined in terms of the space of the spatial locations. By default (empty), all observations are used"))
+  lab_nmin<-span( "nmin:",tiphelp("if the number of nearest observations within distance maxdist is less than nmin, a missing value will be generated- see maxdist"))
   lab_omax<-span("omax:",tiphelp("maximum number of observations to select per octant (3D) or quadrant (2D); only relevant if maxdist has been defined as well"))
-  lab_maxdist<-span("maxdist:",tiphelp("for local kriging, only observations within a distance of maxdist from the prediction location are used for prediction; if combined with nmax, both criteria apply"))
+  lab_maxdist<-span("maxdist:",tiphelp("only observations within a distance of maxdist from the prediction location are used for prediction; if combined with nmax, both criteria apply"))
   lab_idp<-span("idp:",tiphelp("numeric; specify the inverse distance weighting power"))
   lab_resolution<-span("resolution:",tiphelp("Interpolation resolution"))
   choices=list(
@@ -4520,7 +4522,7 @@ sptools_text$server_update<-function(id,vals,surface=F){
 
     output$z_label_value<-renderUI({
       req(input$datalist)
-      req(vals$cur_z_label_value)
+      # no req() on vals$cur_z_label_value: it is only set by this picker, which then never appeared
       data<-vals$saved_data[[input$datalist]]
 
       choices<-colnames(data)
@@ -4937,7 +4939,8 @@ sptools_colors$ui<-function(id){
           "unfiltered data"="unfiltered"
         ),inline=T,width="400px"),
 
-        numericInput(ns("fillOpacity"),'Fill opacity',min=0,max=1,0.8,step=0.1),
+        div(id=ns("div_fillOpacity"),
+            numericInput(ns("fillOpacity"),'Fill opacity',min=0,max=1,0.8,step=0.1)),
         numericInput(ns("light"),'Lighten',min=0,max=1,0,step=0.1),
 
 
@@ -4945,7 +4948,8 @@ sptools_colors$ui<-function(id){
       div(
         checkboxInput(ns("reverse_palette"),"Reverse palette",F)
       ),
-      colourpicker::colourInput(ns('bg_color'),"Background","white"),
+      div(id=ns("div_bg_color"),
+          colourpicker::colourInput(ns('bg_color'),"Background","white")),
     )
 
 
@@ -4964,7 +4968,7 @@ sptools_colors$server<-function(id){
     )
   })
 }
-sptools_colors$server_update<-function(id,vals){
+sptools_colors$server_update<-function(id,vals,surface=F){
   moduleServer(id,function(input, output, session){
 
     result<-reactive({
@@ -4974,7 +4978,9 @@ sptools_colors$server_update<-function(id,vals){
     })
 
     observe({
-      shinyjs::toggle('bg_color',condition = !vals$cur_modeplot%in%"leaflet")
+      # Fill opacity and Background are not used by the Surface (3D) plots
+      shinyjs::toggle('div_bg_color',condition = !vals$cur_modeplot%in%"leaflet"&!isTRUE(surface))
+      shinyjs::toggle('div_fillOpacity',condition = !isTRUE(surface))
     })
 
     observeEvent(result(),{
@@ -5245,9 +5251,9 @@ surface_3d_control$ui<-function(id){
 
           numericInput(ns("surf_exp"),span('+ exp:',tipright("a expansion factor applied to the z coordinates. Often used with 0 < expand < 1 to shrink the plotting box in the z direction")), 0.8,  step=.1),
           numericInput(ns("surf_theta"),span('+ theta:',tipright("azimuthal direction")),0,max=360,step=10),
-          numericInput(ns("surf_phi"),span('+ phi:',tipright("colatitude direction")),40,min=180,step=10),
+          numericInput(ns("surf_phi"),span('+ phi:',tipright("colatitude direction")),40,min=-180,max=180,step=10),
 
-          numericInput(ns("surf_r"),span('+ Eye point:',tipright("rhe distance of the eyepoint from the centre of the plotting box")), 1.73),
+          numericInput(ns("surf_r"),span('+ Eye point:',tipright("the distance of the eyepoint from the centre of the plotting box")), 1.73),
           pickerInput_fromtop(ns("surf_tick"),span('+ ticktype',tipright("simple - draws just an arrow parallel to the axis to indicate direction of increase; detailed - draws normal ticks as per 2D plots.")), c("simple","detailed")),
 
           numericInput(ns("surf_d"),span('+ persp strength:',tipright("a value which can be used to vary the strength of the perspective transformation. Values of d greater than 1 will lessen the perspective effect and values less and 1 will exaggerate it")), 1)
@@ -5287,6 +5293,15 @@ surface_3d_control$server_update<-function(id,vals){
   moduleServer(id,function(input,output,session){
 
     box_caret_server("box_surface",hide_content=T)
+    # the "reset" link belongs to this module (it was observed in the tab module, so it did nothing)
+    observeEvent(input$reset_zcontrol,ignoreInit = T,{
+      updateNumericInput(session,"surf_exp",value=0.8)
+      updateNumericInput(session,"surf_theta",value=0)
+      updateNumericInput(session,"surf_phi",value=40)
+      updateNumericInput(session,"surf_r",value=1.73)
+      updatePickerInput(session,"surf_tick",selected="simple")
+      updateNumericInput(session,"surf_d",value=1)
+    })
 
 
     result<-reactive(
@@ -5398,7 +5413,7 @@ plotly_download$server<-function(id,out_id,session_in){
 
     observeEvent(input$plotly_download,ignoreInit = T,{
 
-      withProgress(min=NA,max=NA,message="Taking snapshop - this may take a few seconds... ",{
+      withProgress(min=NA,max=NA,message="Taking snapshot - this may take a few seconds... ",{
         shinyjs::runjs(paste0(
           "
       var plot = document.getElementById('",paste0(session_in,out_id),"');

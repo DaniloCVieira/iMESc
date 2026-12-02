@@ -237,7 +237,7 @@ is_binary_df <- function(df) {
 
 #' @export
 pp_singles<-function(data){
-  validate(need(is_binary_df(data),'The Singletons option requires a counting data'))
+  validate(need(all(as.matrix(data)>=0, na.rm=TRUE),'The Singletons option requires count data (non-negative values)'))
   data0<-vegan::decostand(data,"pa", na.rm=T)
   remove<-colSums(data0, na.rm=T)==1
   if(length(remove)>0){
@@ -247,8 +247,8 @@ pp_singles<-function(data){
   }
 }
 #' @export
-pp_pctAbund<-function(data, pct=1){
-  pct=pct/100
+pp_pctAbund<-function(data, pct=0.01){
+  # pct is a proportion (0.01 = 1%), as in pp_pctFreq
   remove<-colSums(data, na.rm=T)<(sum(data, na.rm=T)*pct)
 
   if(length(remove)>0){

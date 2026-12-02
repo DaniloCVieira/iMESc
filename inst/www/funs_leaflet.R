@@ -321,7 +321,7 @@ gcv_summary<-function(out){
  df<-gcv_df(out)
   labels<-paste0(
     p("ME: mean error, ideally 0"),
-    p("ME: Mean square error, ideally small"),
+    p("MSE: mean squared error, ideally small"),
     #p("MSNE:: Mean square normalized error, ideally close to 1"),
     p("COP: correlation observed and predicted, ideally 1"),
     p("CPR:correlation predicted and residual, ideally 0"),

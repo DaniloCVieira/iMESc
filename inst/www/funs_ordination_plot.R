@@ -423,7 +423,8 @@ ggrda<-function(model, base_size=12, theme='theme_bw', title="Redundancy analysi
     # Os eixos unconstrained vêm depois dos eixos constrained
     choices_use <- (n_constr + 1):(n_constr + 2)
 
-    labs <- round(smry$cont$importance[2, 1:2] * 100, 2)
+    # cont$importance holds all axes (RDA1.. then PC1..): take the unconstrained ones
+    labs <- round(smry$cont$importance[2, choices_use] * 100, 2)
 
     if (is.null(xlab)) xlab <- "PC1"
     if (is.null(ylab)) ylab <- "PC2"

@@ -110,7 +110,7 @@ k_means_module$ui<-function(id){
                                           label =span(tiphelp('Symbol colors. Choose a gradient to color observations by a factor'),"Obs color"),
                                           choices=NULL),
                               numericInput(ns("psom_bgalpha"),span(tiphelp("Transparency"),"Alpha"),value =0.5,min=0,max=1,step=.1),
-                              numericInput(ns("psom_symbol_size"),span(tiphelp("symbol shape"),"symbol size"),value=1,min=0.1,max=3,step=.1),
+                              numericInput(ns("psom_symbol_size"),span(tiphelp("Size of the symbols"),"symbol size"),value=1,min=0.1,max=3,step=.1),
                               pickerInput(inputId=ns("psom_symbol"),label=span(tiphelp("symbol shape"),"Shape"),NULL),
                               div(id=ns('psom_legcontrol'),
                                   numericInput(ns("psom_insertx"),span(tiphelp("legend position relative to the x location"),"+ leg x:"),value=0,step=0.05),
@@ -182,7 +182,7 @@ k_means_module$ui<-function(id){
                              checkboxInput(ns("varfacmap_action"),span("Variable factor map"),value =F,width="150px")
                   ),
                   div(id=ns('varfac_out'),
-                      pickerInput(ns("vfm_type"),"Show correlation:",choices =list("Highest"='var', "Clockwise"="cor","Cluster"="cor_hc")),
+                      pickerInput(ns("vfm_type"),"Show correlation:",choices =list("Highest"='var', "Chull"="cor","Cluster"="cor_hc")),
 
                       numericInput(ns("npic"), span(tiphelp("Number of variables to display"),"Number"), value = 10, min = 2),
                       numericInput(ns("pclus.cex.var"), "Var size", value = 1, min = 2),
@@ -879,7 +879,7 @@ k_means_module$server<-function (id,vals){
     output$kmeans_down_model<-renderUI({
       div(id="kmeans_side",
           class="map_control_style",style="color: #05668D",
-          #uiOutput(ns("kmeans_result_side")),
+          uiOutput(ns("kmeans_result_side")),
           tipify_ui(
             downloadLink(ns("downModel_kmeans"),"+ Download model"),placement="bottom",
             "Download model as .rds"
@@ -1248,7 +1248,7 @@ k_means_module$server<-function (id,vals){
 
     output$kmeans_result_side<-renderUI({
       req(class(vals$k_means_results)=="ikmeans")
-      pickerInput(ns('kmeans_res'),"show result:",c('cluster','centers','totss','withinss','tot.withinss','betweenss','size','inter','ifault'), width="120px")
+      pickerInput(ns('kmeans_res'),"show result:",c('cluster','centers','totss','withinss','tot.withinss','betweenss','size','iter','ifault'), width="120px")
     })
 
 

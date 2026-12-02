@@ -450,6 +450,20 @@ cv_spatial2<-function (x, column = NULL, r = NULL, k = 5L, hexagon = TRUE,
 
 
 
+.fit_variogram <- function(i, rr = NULL, xx = NULL, column, num_sample = 5000L, progress = FALSE, pb = NULL) {
+  # Fits a variogram to one variable of 'xx' (blockCV's internal helper, written here with
+  # automap::autofitVariogram, which iMESc already uses for kriging). iMESc passes points only.
+  if (is.null(xx)) {
+    stop("A sf object with the observations ('x') is required.")
+  }
+  points <- xx[column[i]]
+  if (isTRUE(progress)) {
+    utils::setTxtProgressBar(pb, i)
+  }
+  fml <- stats::as.formula(paste0("`", column[i], "` ~ 1"))
+  automap::autofitVariogram(fml, points)
+}
+
 cv_spatial_autocor2<-function (r, x, column = NULL, num_sample = 5000L, deg_to_metre = 111325,
                                plot = TRUE, progress = TRUE, ...) {
 
@@ -504,12 +518,6 @@ cv_spatial_autocor2<-function (r, x, column = NULL, num_sample = 5000L, deg_to_m
     the_range <- the_range * 1000
     size <- the_range/deg_to_metre
   }
-  vis_block <- sf::st_make_grid(x_obj, cellsize = round(size),
-                                what = "polygons")
-  vis_block <- sf::st_sf(vis_block[x_obj])
-  vis_block$folds <- 1:nrow(vis_block)
-  plot_data <- list(blocks = vis_block)
-  class(plot_data) <- "cv_spatial"
   num_sample <- ifelse(missing(x), num_sample, nrow(x))
 
 

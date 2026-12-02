@@ -426,7 +426,8 @@ sl_model_setup$server<-function(id,vals=NULL){
     get_model<-reactive({
       req(vals$cmodel)
       req(input$model_name)
-      attr(data_x(),vals$cmodel)[[input$model_name]][[1]]
+      # exact: attr() matches partial names, so "rf" would return the "rfGA" models
+      attr(data_x(),vals$cmodel,exact=TRUE)[[input$model_name]][[1]]
     })
     datalist_y<-reactive({
       req(input$data_y%in%names(vals$saved_data))
@@ -586,7 +587,7 @@ sl_model_setup$server<-function(id,vals=NULL){
       req(input$data_x!="")
 
       req(vals$cmodel)
-      attr(vals$saved_data[[input$data_x]],vals$cmodel)
+      attr(vals$saved_data[[input$data_x]],vals$cmodel,exact=TRUE)
     })
 
 
@@ -604,7 +605,7 @@ sl_model_setup$server<-function(id,vals=NULL){
     store<-model_store$server("model_store",vals,type=function() vals$cmodel,datalist=function() input$data_x,
                               entry=function(name){
                                 # the unsaved entry keeps the results computed for it (e.g. permutation importance)
-                                m<-vals$cur_caret_model
+                                m<-if(identical(vals$cmodel,"rfGA")) get_model() else vals$cur_caret_model
                                 req(!is.null(m))
                                 attr(m,"model_name")<-name
                                 e<-imesc_model_get(vals$saved_data[[input$data_x]],vals$cmodel,"new model")
@@ -667,6 +668,9 @@ sl_model_setup$server<-function(id,vals=NULL){
 
     observeEvent(get_model(),{
       m<-get_model()
+      # only caret models go to the result modules: an rfGA model (gafs) has its own panel and
+      # breaks their observers (e.g. Partial Dependence), which ends the session
+      req(inherits(m,"train"))
       # a model saved before its Datalist was renamed (older savepoints): the Datalist that keeps
       # the model is its X Datalist
       if(!is.null(m)&&!isTRUE(attr(m,"Datalist")%in%names(vals$saved_data))&&isTRUE(input$data_x%in%names(vals$saved_data))){
@@ -777,7 +781,7 @@ sl_model_setup$server<-function(id,vals=NULL){
       dfmodels<-sapply(names(vals$saved_data),function(data_x){
         dx<-vals$saved_data[[data_x]]
         as.character(lapply(c(models,"rfGA"),function(attr) {
-          n<-length(names(attr(dx,attr)))
+          n<-length(names(attr(dx,attr,exact=TRUE)))
           if(n>0)
             paste0(attr," (",n," trained models)")
         }))
@@ -984,7 +988,7 @@ caret_model$server<-function(id,vals){
 
       lapply(mn,function(x){
         attr<-x[1]
-        n=length(attr(vals$saved_data[[data_x]],attr))
+        n=length(attr(vals$saved_data[[data_x]],attr,exact=TRUE))
         saved_models<-NULL
         if(n>0){
           saved_models<-HTML(paste0(span(span(class="model_ico",icon("hand-point-left")),n, " trained models",class="model_subtext")))}
@@ -1046,7 +1050,7 @@ module_save_changes$ui<-function(id,vals=NULL){
                   radioButtons(ns("create_replace"),NULL,c("Create","Replace"))
               ),
               div(style="padding-top: 10px",
-                  textInput(ns("newdatalit"),NULL,attr(vals$newdatalist,"bag")),
+                  textInput(ns("newdatalit"),NULL,if(is.null(attr(vals$newdatalist,"bag"))) "" else tail(make.unique(c(names(vals$saved_data),attr(vals$newdatalist,"bag"))),1)),
                   hidden(selectInput(ns("overdatalist"),NULL,names(vals$saved_data)))
               )
           ),
@@ -1113,7 +1117,10 @@ module_save_changes$server<-function(id,vals,update_tab1=NULL,tab1=NULL,update_t
 
     observeEvent(input$data_confirm,ignoreInit = T,{
 
-
+      if(input$create_replace=="Create"&&datalist()%in%names(vals$saved_data)){
+        showNotification(paste0("A Datalist named '",datalist(),"' already exists. Type another name or choose Replace."),type="error",duration=6)
+        return()
+      }
       vals$saved_data[[datalist()]]<-newdata()
       if(!is.null(update_tab1)){
         vals[[update_tab1]]<-tab1
@@ -1134,6 +1141,10 @@ reshape_args<-function(x,y,sl_formals,sl_ctl_formals,model){
   req(model)
   args<-c(sl_formals[[model]],sl_ctl_formals[[model]])
   args<-args[unique(names(args))]
+  # caret's mlpML fit drops 'size' (the layer sizes come from the tuning parameters)
+  if(model=="mlpML"){
+    args$size<-NULL
+  }
   args$x<-x
   args$y<-y
   argslist<-lapply(args,function(x) try(eval(x,envir=args),silent = T))
@@ -5834,6 +5845,7 @@ sl_validation$server<-function(id,vals){
       )
       if(inherits(res,"error")){
         cvsp_scheme(NULL)
+        vals$cvsp<-NULL
         cvsp_scheme_cache(list(key=NULL,result=NULL))
         cvsp_plot_cache(new.env(parent=emptyenv()))
         output$cvsp_size_warning<-renderUI({
@@ -5863,6 +5875,18 @@ sl_validation$server<-function(id,vals){
       cvsp_plot_cache(new.env(parent=emptyenv()))
       cvsp_scheme(res)
 
+    })
+    # a scheme created with Create is discarded when its parameters change (the cache keeps it:
+    # going back to the same parameters and clicking Create restores it without recomputing)
+    observeEvent(cvsp_run_key(),ignoreInit = T,{
+      cached<-cvsp_scheme_cache()
+      req(!is.null(cvsp_scheme()))
+      req(!is.null(cached$key))
+      req(identical(cvsp_scheme(),cached$result))
+      if(!identical(cvsp_run_key(),cached$key)){
+        cvsp_scheme(NULL)
+        vals$cvsp<-NULL
+      }
     })
 
     output$cv_spatial_result<-renderUI({
@@ -6282,7 +6306,7 @@ sl_validation$server<-function(id,vals){
       if(is.null(attr(vals$saved_data[[vals$trainSL_args$data_x]],"coords"))){
         return(
           div(style="padding: 10px; background: #fdecea; font-size: 12px;",
-              "Error: Spatial Scheme not avaliable. Coords-Attribute not found in the Training Datalist"
+              "Error: Spatial Scheme not available. Coords-Attribute not found in the Training Datalist"
           )
 
         )
@@ -6791,7 +6815,7 @@ permutation_importance$ui<-function(id){
   div(
     strong("Permutation importance", tiphelp_icon(actionLink(ns("feaimp_help"),icon("fas fa-question-circle")),"Click for more details", "right")),
     div(style="display: flex",class="inline_pickers well3 color_box",
-        div(style="width: 20px;heigth: 20px;background:#c3cc74ff;display:inline-block;margin-top: -5px;margin-left: -5px"),
+        div(style="width: 20px;height: 20px;background:#c3cc74ff;display:inline-block;margin-top: -5px;margin-left: -5px"),
         numericInput(ns("feat_rep"),span("+ Iterations:",tipright("Number of iterations for randomizing each variable")), value=99, step=1,width='200px'
         ),
         numericInput(ns("feat_seed"),span("+ Seed:",tipright("seed for genereating reproducible results")), value=1, step=1,width='180px'),
@@ -7154,11 +7178,20 @@ permutation_importance$server<-function(id,vals){
 
     output$feature_importance_plot_wrap<-renderUI({
       req(input$feat_wrap!="All")
+      req(input$pal_feature)
       col<-vals$newcolhabs[[input$pal_feature]](2)
-
-
-      df<-df[[input$feat_wrap]]
-      req(length(df)>0)
+      # metrics of the observations of the selected class; significance tested within the class
+      pmc<-get_permimp_metrics()
+      req(is.data.frame(pmc))
+      pmc<-pmc[pmc$obs==input$feat_wrap,,drop=F]
+      req(nrow(pmc)>0)
+      perm_summary<-perm_add_sig(sig_feature(pmc,m()),sig_value=input$sig_feature)
+      sig_names<-perm_summary$var[perm_summary$sig=="*"]
+      df<-get_feature_data_plot(pmc,m(),npic=input$feat_npic)
+      req(nrow(df)>1)
+      df$sig<-"non_sig"
+      df$sig[df$var%in%sig_names]<-"sig"
+      df$var[which(df$var%in%sig_names)]<-paste0("*",df$var[which(df$var%in%sig_names)])
       renderPlot({
         df<-df
 
@@ -7219,7 +7252,7 @@ permutation_importance$server<-function(id,vals){
 
               # Step 6
               tags$h4("Step 6: Calculation of P-value"),
-              tags$p("The proportion of permuted metrics that are as extreme or more extreme than the observed metric is calculated. This proportion represents the p-value, which indicates the statistical significance of the feature's importance"),
+              tags$p("The permuted metrics are summarised by their mean and standard deviation, and the p-value is the probability of a value as high as the observed metric under a normal distribution with that mean and standard deviation (one-sided, upper tail). A small p-value means that shuffling the feature lowers the performance more than expected by chance."),
 
               # Step 7
               tags$h4("Step 7: User Decision"),
@@ -7616,7 +7649,7 @@ pd$server<-function(id,model,vals){
     m<-model
 
     observe({
-      value<- if(m$modelType=="Regression"){"Value"} else{"Prob"}
+      value<- if(identical(m$modelType,"Regression")){"Value"} else{"Prob"}
       updateTextInput(session,"legend_pd",value=value)
     })
 
@@ -7628,7 +7661,7 @@ pd$server<-function(id,model,vals){
     model_name<-attr(model,"model_name")
     interframe<-reactive({
       validate(need(inherits(model,"train"),"No trained  models found"))
-      attr(attr(vals$saved_data[[data_x]],"rf")[[model_name]][[1]],"interframe")})
+      attr(attr(vals$saved_data[[data_x]],"rf",exact=TRUE)[[model_name]][[1]],"interframe")})
 
 
     observeEvent(vals$newcolhabs,{
@@ -7893,7 +7926,7 @@ msp_nb$ui<-function(id,model){
   div(
     column(4,class='mp0',
            box_caret(ns("msp_nb_a"),
-                     title="Anaysis options",
+                     title="Analysis options",
                      color="#c3cc74ff",
                      div(
                        div(id=ns('run_btn'),class="save_changes",
@@ -10188,7 +10221,7 @@ model_results$server<-function(id,vals){
         ),
         div(style="display: flex; gap: 3px; font-size: 11px",
 
-            div(strong_forest(paste0("Resampling performace - "))),
+            div(strong_forest(paste0("Resampling performance - "))),
             div(style="display: flex; gap: 6px",
 
                 emgray(paste0(metric$metric[1],':')),
@@ -10514,7 +10547,9 @@ model_results$server<-function(id,vals){
 
       } else{
         fill=feat_palette
-        imp<-imp[order(imp[,1], decreasing=T),,drop=F][1:max,1, drop=F]
+        # column chosen in '+ X' (e.g. one class or MeanDecreaseAccuracy); the first one otherwise
+        imp_col<-if(length(xvar)==1&&isTRUE(xvar%in%colnames(imp))) xvar else colnames(imp)[1]
+        imp<-imp[order(imp[,imp_col], decreasing=T),imp_col,drop=F][1:max,1, drop=F]
         colnames(imp)<-"value"
         imp<-data.frame(var=rownames(imp),imp)
         top_vars<-unique(imp$var)
@@ -10657,7 +10692,7 @@ model_results$server<-function(id,vals){
       vals$hand_down<-"generic"
       module_ui_downcenter("downcenter")
       name<-paste(attr(model(),"model_tag"),"_","obs_perform")
-      mod_downcenter <- callModule(module_server_downcenter, "downcenter",  vals=vals, message="Download Observation Performace",data=vals$caret_down_errors_train, name=name)
+      mod_downcenter <- callModule(module_server_downcenter, "downcenter",  vals=vals, message="Download Observation Performance",data=vals$caret_down_errors_train, name=name)
     })
 
 
@@ -11299,7 +11334,7 @@ model_predic$server<-function(id,vals){
       module_ui_downcenter("downcenter")
       name<-paste(attr(model(),"model_tag"),"_","obs_perform")
       data<-vals$svm_cm_test
-      mod_downcenter <- callModule(module_server_downcenter, "downcenter",  vals=vals, message="Download Observation Performace",data=data, name=name)
+      mod_downcenter <- callModule(module_server_downcenter, "downcenter",  vals=vals, message="Download Observation Performance",data=data, name=name)
     })
     observeEvent(ignoreInit = T,input$downp_cmsl_pred,{
       vals$hand_plot<-"generic_gg"
@@ -11662,7 +11697,7 @@ model_predic$server<-function(id,vals){
 
       datalist<-attr(m,"Datalist")
       model_tag<-attr(m,"model_tag")
-      models<-attr(vals$saved_data[[datalist]],model_tag)
+      models<-attr(vals$saved_data[[datalist]],model_tag,exact=TRUE)
       choices<-names(models)
       selected=choices
       div(style="display: flex",
@@ -11711,7 +11746,7 @@ model_predic$server<-function(id,vals){
 
           model_tag<-attr(m,"model_tag")
           models<-lapply(model_names,function(name){
-            attr(data,model_tag)[[name]][[1]]
+            attr(data,model_tag,exact=TRUE)[[name]][[1]]
           })
 
           preds_list<-list()
@@ -11796,7 +11831,7 @@ model_predic$server<-function(id,vals){
         data_x<-vals$cur_data_sl
         tag<-"test"
       }
-      model_names<-names(attr(vals$saved_data[[vals$cur_data_sl]],model_tag))
+      model_names<-names(attr(vals$saved_data[[vals$cur_data_sl]],model_tag,exact=TRUE))
       model_num<-which(model_names==model_name)
       bag<-paste0(model_name,"-",tag,"-predictions")
 
@@ -11940,7 +11975,7 @@ fs$ui <- function(id) {
             class="topic",
             "adaptive_cv:"
           ),
-          'Adaptative cross validation'
+          'Adaptive cross-validation'
         ))),
         tags$li(HTML(paste(
           tags$strong(
@@ -12008,7 +12043,7 @@ fs$ui <- function(id) {
              div(class='mp0',column(6,class="mp0",
                                     box_caret(ns("a"),
                                               button_title = actionLink(ns("download_plot1"),"Download",icon("download")),
-                                              title="Performace plot",
+                                              title="Performance plot",
                                               uiOutput(ns('plot1')))),
                  column(6,class="mp0",
                         box_caret(ns("b"),
@@ -12082,6 +12117,7 @@ fs$server<-function(id,vals){
         popSize = input$popSize,
         pcrossover = input$pcrossover,
         pmutation = input$pmutation,
+        elite = if (isTRUE(input$elite >= 0)) input$elite else 0,
         verbose = TRUE,
         ntree = input$ntree
       )
@@ -12093,6 +12129,9 @@ fs$server<-function(id,vals){
 
     observeEvent(input$run,ignoreInit = T,{
 
+      if (isTRUE(is.finite(input$seed))) {
+        set.seed(input$seed)
+      }
       rf_ga <-vals$model_error<-try(withProgress(do.call(caret::gafs.default,vals$args_GA),min=NA,max=NA,message="Running"), silent=T)
       req(!inherits(rf_ga,"try-error"))
 
@@ -12129,7 +12168,8 @@ fs$server<-function(id,vals){
                       input$elite,
                       input$method,
                       input$cv,
-                      input$repeats
+                      input$repeats,
+                      input$seed
     ),ignoreInit = T,{
       req(vals$cmodel)
       vals$model_error<-NULL
@@ -12170,7 +12210,7 @@ fs$server<-function(id,vals){
       vals$hand_plot<-"generic_gg"
       module_ui_figs("downfigs")
       generic=imesc_plot_or_null(plot(run_ga()) + theme_bw())
-      datalist_name<-attr(vals$cur_caret_model,"model_name")
+      datalist_name<-vals$cur_model_name
       mod_downcenter<-callModule(module_server_figs,"downfigs", vals=vals,generic=generic,message="Fit plot - rfGA",datalist_name=datalist_name,name_c="fitplot_rfGA")
     })
     observeEvent(ignoreInit = T,input$download_plot2,{
@@ -12179,7 +12219,7 @@ fs$server<-function(id,vals){
       module_ui_figs("downfigs")
       generic=imesc_plot_or_null(plot2())
 
-      datalist_name<-attr(vals$cur_caret_model,"model_name")
+      datalist_name<-vals$cur_model_name
       mod_downcenter<-callModule(module_server_figs,"downfigs", vals=vals,generic=generic,message="perfplot-rfGA",datalist_name=datalist_name,name_c="rfGA_plot1")
     })
     observeEvent(input$create_dl,ignoreInit = T,{
@@ -12238,7 +12278,7 @@ sl_module$server<-function(id,vals){
 
     migrate_rf_attrs<-function(datalist_name){
       req(datalist_name%in%names(vals$saved_data))
-      rf_models<-attr(vals$saved_data[[datalist_name]],"rf")
+      rf_models<-attr(vals$saved_data[[datalist_name]],"rf",exact=TRUE)
       model_names<-names(rf_models)
       if(length(model_names)==0){
         return(NULL)
@@ -12321,8 +12361,27 @@ sl_module$server<-function(id,vals){
       req(input$wei_datalist)
       data<-vals$saved_data[[input$wei_datalist]]
       req(input$wei_var%in%colnames(data))
-      data[,input$wei_var]
+      w<-data[,input$wei_var]
+      names(w)<-rownames(data)
+      w
     })
+    # weights of the training observations, matched by observation ID (row names of x):
+    # with a partition or filtered IDs, x has only part of the rows of the weights Datalist
+    wei_for<-function(x){
+      w<-get_wei()
+      ids<-rownames(x)
+      miss<-setdiff(ids,names(w))
+      if(length(miss)>0){
+        showNotification(paste0("Weights: ",length(miss)," training observation(s) are not in the Datalist '",input$wei_datalist,"' (e.g. ",paste(utils::head(miss,3),collapse=", "),")."),type="error",duration=8)
+        req(FALSE)
+      }
+      w<-w[ids]
+      if(!is.numeric(w)||anyNA(w)||any(w<0)){
+        showNotification("Weights must be numeric, non-negative and without missing values for the training observations.",type="error",duration=8)
+        req(FALSE)
+      }
+      as.numeric(w)
+    }
     accept_wei<-reactive({
       req(vals$cmodel)
       tags<-model_tags[[vals$cmodel]]
@@ -12413,17 +12472,21 @@ sl_module$server<-function(id,vals){
 
     output$print_interactions<-renderUI({
       req(isTRUE(tuning_grid_ready()))
-      param<-get_grid()
+      # random search: caret draws tuneLength combinations when training
+      n_comb<-if(identical(vals$cur_caret_search,"random")) vals$box_caret1_args$tuneLength else nrow(get_grid())
 
       div(div(
         class="inline_pickers ",
         tipright('Final number of interactions excluding resampling:'),strong("Nº Interactions:"),
-        strong(nrow(param))
+        strong(n_comb)
 
       ))
     })
     output$print_grid<-renderUI({
       req(isTRUE(tuning_grid_ready()))
+      if(identical(vals$cur_caret_search,"random")){
+        return(em("Random search: the combinations of tuning values are drawn at random when the model is trained. They are shown in the training results.",style="font-size: 12px"))
+      }
 
       param<-get_grid()
 
@@ -12450,7 +12513,7 @@ sl_module$server<-function(id,vals){
         if(vals$cmodel!='glm')
           p(style="display: flex",class="mp0",
             tiphelp(paste0("Parameters included in the tuning grid search:</p> argument name (e.g. mtry), the type of data in the parameter grid (e.g. numeric, character) and textual labels for the parameter.")),
-            strong("Tunning:"),
+            strong("Tuning:"),
             renderTable(model_parameters[[vals$cmodel]],colnames =F)
           ),
         p(tiphelp("If variable importance metrics is available for the model"),strong("Variable Importance:"),
@@ -12520,7 +12583,7 @@ sl_module$server<-function(id,vals){
             if(nlevels(vals$cur_var_y[,1])>2){
               vals$two_class<-F
               column(12,class = "alert_warning",
-                     "This model is not avaliable for modelling variables with more than two levels"
+                     "This model is not available for modelling variables with more than two levels"
               )
             }
 
@@ -12673,7 +12736,7 @@ sl_module$server<-function(id,vals){
     })
     observeEvent(input$install_pkg,{
       missing_pkgs<-to_install()
-      withProgress(min=0,max=length(missing_pkgs),message="Intalling packages",{
+      withProgress(min=0,max=length(missing_pkgs),message="Installing packages",{
         lapply(missing_pkgs, function(x){
           install_packages(x)
           incProgress(1)
@@ -12713,7 +12776,7 @@ sl_module$server<-function(id,vals){
         args_r<-vals$box_caret4_args
         x<-args$x_train
         y<-args$y_train[,1]
-        if(is.null(attr(vals$saved_data[[args$data_x]],vals$cmodel))){
+        if(is.null(attr(vals$saved_data[[args$data_x]],vals$cmodel,exact=TRUE))){
           attr(vals$saved_data[[args$data_x]],vals$cmodel)<-list()
         }
         validate(need(!anyNA(x),"NAs not allowed in X"))
@@ -12806,7 +12869,7 @@ sl_module$server<-function(id,vals){
         if(accept_wei()){
           if(length(input$wei_use)>0)
             if(input$wei_use){
-              args_train$weights<-get_wei()
+              args_train$weights<-wei_for(x)
             }
         }
         req(vals$cur_caret_search)
@@ -12822,6 +12885,11 @@ sl_module$server<-function(id,vals){
         if(vals$cmodel=='cforest'){
           box_caret3<-list(controls=do.call(
             cforest_control ,box_caret3))
+        }
+        if(vals$cmodel=='evtree'){
+          # caret's evtree fit only reads 'control'; loose arguments are ignored by evtree()
+          box_caret3<-list(control=do.call(
+            evtree::evtree.control ,box_caret3))
         }
         args_train<-c(args_train,box_caret3)
         if(vals$cmodel=="rf"){
@@ -12948,7 +13016,7 @@ sl_module$server<-function(id,vals){
               args_r<-vals$box_caret4_args
 
 
-              if(is.null(attr(vals$saved_data[[args$data_x]],vals$cmodel))){
+              if(is.null(attr(vals$saved_data[[args$data_x]],vals$cmodel,exact=TRUE))){
                 attr(vals$saved_data[[args$data_x]],vals$cmodel)<-list()
               }
               validate(need(!anyNA(x),"NAs not allowed in X"))
@@ -13038,7 +13106,7 @@ sl_module$server<-function(id,vals){
               if(accept_wei()){
                 if(length(input$wei_use)>0)
                   if(input$wei_use){
-                    args_train$weights<-get_wei()
+                    args_train$weights<-wei_for(x)
                   }
               }
               req(vals$cur_caret_search)
@@ -13054,6 +13122,11 @@ sl_module$server<-function(id,vals){
               if(vals$cmodel=='cforest'){
                 box_caret3<-list(controls=do.call(
                   cforest_control ,box_caret3))
+              }
+              if(vals$cmodel=='evtree'){
+                # caret's evtree fit only reads 'control'; loose arguments are ignored by evtree()
+                box_caret3<-list(control=do.call(
+                  evtree::evtree.control ,box_caret3))
               }
               args_train<-c(args_train,box_caret3)
               if(vals$cmodel=="rf"){

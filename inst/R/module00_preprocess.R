@@ -442,7 +442,8 @@ generate_partiton<-function(data,split_t,split_y,split_p,split_seed,part_type="B
     ntest<-round(nobs*split_p/100)
     if(is.na(split_seed)){split_seed=NULL}
     set.seed(split_seed)
-    part_vec<-sample(c(rep("Test",ntest),rep("Training",nobs-ntest)))
+    # same level names as the Balanced partition
+    part_vec<-sample(c(rep("test",ntest),rep("training",nobs-ntest)))
     df<-data.frame(Partition=part_vec)
     df$Partition<-as.factor(df$Partition)
     rownames(df)<-rownames(data)
@@ -611,7 +612,7 @@ tool1$ui <- function(id) {
     span(
       strong("Numeric-Attribute:", style = "color:  SeaGreen"),
       tiphelp(
-        "csv or xlsx file where rows are the observations, columns are the variables  The first column must contain the observation labels. Columns containing characters are initially omitted and can later be included as binary columns by factor level.", "right")    ),
+        "csv or xlsx file where rows are the observations, columns are the variables. The first column must contain the observation labels. Columns with text values (that cannot be read as numbers) are moved to the Factor-Attribute, and columns with dates/times to the Temporal-Attribute.", "right")    ),
 
     span(
       style = "color:  #05668D",
@@ -3260,7 +3261,8 @@ tool2_tab3$server <- function(id, vals) {
 
     observe({
       req(input$import_from_attr)
-      data <- selected_saved_data(input$import_from_data)
+      # Coords/Temporal destinations depend on the destination Datalist
+      data <- selected_saved_data(input$import_to_data)
 
 
 
@@ -3620,7 +3622,8 @@ tool2_tab3$server <- function(id, vals) {
     observeEvent(convert(), {
       shinyjs::toggle("hand_facs", condition = is_convert("factor", "numeric"))
 
-      can_cut <- is_convert("numeric", "numeric") || is_convert("numeric", "factor")
+      # cutting into intervals gives factor columns: only Numeric -> Factor
+      can_cut <- is_convert("numeric", "factor")
 
       if (can_cut) {
         shinyjs::show("cutfacs")
@@ -3765,7 +3768,8 @@ tool2_tab3$server <- function(id, vals) {
       }
 
       make_header <- function(var) {
-        if (isTRUE(input$cutfacs) && identical(convert()[["to"]], "numeric")) {
+        # number of intervals of each column (the cut is only offered for Numeric -> Factor)
+        if (isTRUE(input$cutfacs) && is_convert("numeric", "factor")) {
           div(bin_function(var))
         } else {
           div(level_title)
@@ -5179,6 +5183,10 @@ tool2_tab4$server <- function(id, vals) {
                 uiOutput(session$ns("time_conversion_page"))
               },
 
+              if (!is.null(war_coords())) {
+                div(class = "alert_warning", style = "padding: 8px; margin-bottom: 8px;", war_coords())
+              },
+
               uiOutput(session$ns("success_replace"))
             )
           }
@@ -5526,7 +5534,7 @@ tool2_tab5$ui<-function(id){
                                         div(style="padding-left: 15px",
                                             uiOutput(ns('col_suff'))
                                         ),
-                                        span("Add Prefix/Suffix", tiphelp("Enable this option to add custom prefixes or suffixes to the concatenated values.")),
+                                        checkboxInput(ns("add_prefsuf"),span("Add Prefix/Suffix", tiphelp("Enable this option to add custom prefixes or suffixes to the concatenated values.")),F),
                                         div(style="padding-left: 15px",
                                             textInput(ns("prefix"),"Prefix:",""),
                                             textInput(ns("suffix"),"Suffix:","")
@@ -6144,8 +6152,13 @@ tool2_tab7$server<-function(id,vals){
 
       attr(data,"factors")<-tfactors
       attr(data,"coords")<-NULL
-      if(!is.null(attr(data0,"coords"))){
-        message(emwarning("Coordinates cannot be transposed and will therefore be removed."))
+      # the Temporal-Attribute describes the original rows: it no longer matches the transposed rows
+      attr(data,"time")<-NULL
+      removed<-c(if(!is.null(attr(data0,"coords"))) "Coordinates",if(!is.null(attr(data0,"time"))) "Temporal-Attribute")
+      if(length(removed)){
+        message(emwarning(paste(paste(removed,collapse=" and "),"cannot be transposed and will therefore be removed.")))
+      } else {
+        message(NULL)
       }
       attr(data,"bag")<-"Transpose"
       req(data)
@@ -6224,6 +6237,10 @@ tool2_tab7$server<-function(id,vals){
     observeEvent(input$data_confirm,ignoreInit = T,{
 
       req(datalistnew())
+      if(datalistnew()%in%names(vals$saved_data)){
+        showNotification(paste0("A Datalist named '",datalistnew(),"' already exists. Type another name."),type="error",duration=6)
+        return()
+      }
       vals$saved_data[[datalistnew()]]<-getnewdata()
       removeModal()
       done_modal()
@@ -6528,7 +6545,7 @@ tool2_tab8$server<-function(id,vals){
 
     output$download_shape<-downloadHandler(
       filename = function() {
-        paste0(paste0(input$shp_attr_view_down,"_",input$shp_data_view_down),"_", Sys.Date())
+        paste0(paste0(input$shp_attr_view_down,"_",input$shp_data_view_down),"_", Sys.Date(),".rds")
       }, content = function(file) {
         shl<-shape_list_down()
         shape<-shl[[input$shp_attr_view_down]]
@@ -6702,7 +6719,7 @@ tool2_tab8$server<-function(id,vals){
         modalDialog(
           title="Confirm Shape exclusion",
           div(embrown("Are you sure?")),
-          footer=div(actionButton(ns("trash_confirm"),"Confirm"),modalButton("Dimiss"))
+          footer=div(actionButton(ns("trash_confirm"),"Confirm"),modalButton("Dismiss"))
         )
       )
     })
@@ -6911,7 +6928,7 @@ tool2_tab8$server<-function(id,vals){
     })
     output$save_feature<-downloadHandler(
       filename = function() {
-        paste0("feature_shape","_", Sys.Date())
+        paste0("feature_shape","_", Sys.Date(),".rds")
       }, content = function(file) {
         req(shape4_final())
         saveRDS(shape4_final(),file)
@@ -9152,7 +9169,7 @@ tool2_tab11$ui<-function(id){
                          well=FALSE,
                          selected="nearest",
                          tabPanel(
-                           nav_tip("Nearest","Creates nearest-neighbor context, such as nearest value and distance. Neighbor values can leak information if those values would not be available at prediction time."),
+                           nav_tip("Nearest","Creates nearest-neighbor context, such as nearest value and distance. Neighbors are other locations: observations at the same coordinates (the same site at other times) are not used. Neighbor values can leak information if those values would not be available at prediction time."),
                            value="nearest",
                            div(class="st-nav",
                                leak_warning("Leakage risk: nearest-neighbor values should only be used when neighboring values are available at prediction time. Distance-only features are safe.", tiphelp_icon(icon("plus"),"neighbor values can make model validation overly optimistic if they use values from observations that would not be known at prediction time, especially from the test set or future samples. Use them only when neighbor values are truly available. Distance-only features are safe because they use geometry only","right")),
@@ -9163,7 +9180,7 @@ tool2_tab11$ui<-function(id){
                            )
                          ),
                          tabPanel(
-                           nav_tip("Spatial context","Summarizes nearby observations in space using k nearest neighbors or a distance radius. This is a spatial/contextual summary, not a temporal lag. Same-time summaries can leak information in forecasting settings."),
+                           nav_tip("Spatial context","Summarizes nearby observations in space using k nearest neighbors or a distance radius. Neighbors are other locations: observations at the same coordinates (the same site at other times) are not used. This is a spatial/contextual summary, not a temporal lag. Same-time summaries can leak information in forecasting settings."),
                            value="spatial_lag",
                            div(class="st-nav",
                                leak_warning(
@@ -9187,7 +9204,7 @@ tool2_tab11$ui<-function(id){
                            )
                          ),
                          tabPanel(
-                           nav_tip("Local anomaly","Compares each observation with its spatial neighborhood. Use carefully because it depends on the current observation and neighborhood values."),
+                           nav_tip("Local anomaly","Compares each observation with its spatial neighborhood (other locations; observations at the same coordinates are not used). Use carefully because it depends on the current observation and neighborhood values."),
                            value="spatial_anomaly",
                            div(class="st-nav",
                                leak_warning(
@@ -9231,7 +9248,7 @@ tool2_tab11$ui<-function(id){
                            )
                          ),
                          tabPanel(
-                           nav_tip("Distance","Creates geometry-only distance predictors from the coordinate attribute."),
+                           nav_tip("Distance","Creates geometry-only distance predictors from the coordinate attribute. The nearest-neighbor distance is the distance to the nearest other location."),
                            value="distance",
                            div(class="st-nav",
                                checkboxGroupInput(ns("distance_types"),tiphelp5("Types","Distance-based predictors that do not use response values."),choices=c("Nearest-neighbor distance"="nearest","Distance to centroid"="centroid"),selected=c("nearest","centroid")),
@@ -9423,13 +9440,17 @@ tool2_tab11$server<-function(id,vals){
       as.matrix(stats::dist(coords,upper=TRUE,diag=TRUE))
     }
 
-    neighbor_index<-function(i,dmat,mode="knn",k=5,radius=1,candidates=NULL){
+    # other_sites: spatial neighbours are other locations; observations at the same coordinates
+    # (the same site at other times, or replicates) are not neighbours. The space-time lag keeps
+    # them (other_sites=FALSE): the past of the site itself is part of its past neighbourhood.
+    neighbor_index<-function(i,dmat,mode="knn",k=5,radius=1,candidates=NULL,other_sites=TRUE){
       idx<-seq_len(nrow(dmat))
       if(!is.null(candidates)) idx<-intersect(idx,candidates)
       idx<-setdiff(idx,i)
       if(!length(idx)) return(integer(0))
       dd<-dmat[i,idx]
       ok<-!is.na(dd)
+      if(isTRUE(other_sites)) ok<-ok&dd>0
       idx<-idx[ok]
       dd<-dd[ok]
       if(!length(idx)) return(integer(0))
@@ -9536,7 +9557,7 @@ tool2_tab11$server<-function(id,vals){
             if(is.na(pos)||pos-lag_i<1) next
             candidates<-which(tt==time_levels[pos-lag_i])
           }
-          idx<-neighbor_index(i,dmat,mode,k,radius,candidates)
+          idx<-neighbor_index(i,dmat,mode,k,radius,candidates,other_sites=FALSE)
           for(stat in stats){
             nm<-paste0(if(interval_mode) "interval" else "lag",lag_label(lag_i),"_",stat)
             out[[nm]][i]<-summarize_neighbors(x,idx,stat)
@@ -9989,9 +10010,10 @@ tool2_tab13$server <- function(id, vals) {
     observeEvent(input$strategy_help, {
       smote_help_modal(
         "Oversampling strategy",
-        p(strong("Balance to largest group"), " increases each selected class or rare region until it has the same size as the largest group."),
-        p(strong("Percent per group"), " adds a percentage of synthetic observations relative to the current size of each selected group. With 100%, a group with 20 observations receives 20 synthetic observations."),
-        p(strong("Ratio of largest group"), " targets a fraction of the largest group size. A ratio of 0.5 targets half of the largest group; 1 targets equality with the largest group.")
+        p("All classes (classification) or all selected rare regions (regression) are oversampled; there is no selection of classes."),
+        p(strong("Balance to largest group"), " increases every class or rare region until it has the same size as the largest group."),
+        p(strong("Percent per group"), " adds a percentage of synthetic observations relative to the current size of each group, including the largest class in classification. With 100%, a group with 20 observations receives 20 synthetic observations."),
+        p(strong("Ratio of largest group"), " targets a fraction of the largest group size; groups already at or above the target are not changed. A ratio of 0.5 targets half of the largest group; 1 targets equality with the largest group.")
       )
     })
 
@@ -12853,7 +12875,7 @@ tool4$ui<-function(id){
         tabPanel(span("Value-based removal", tips[1]),
                  div(class="check_input",
                      div(
-                       span(tipify_ui( icon(verify_fa=FALSE,name=NULL,class="fas fa-question-circle"),"Remove columns where the values are less than x-percent of their cumulative total","bottom"),
+                       span(tipify_ui( icon(verify_fa=FALSE,name=NULL,class="fas fa-question-circle"),"Removes variables whose total is less than x percent of the total of all variables","bottom"),
                             inline(checkboxInput(ns("rareabund"),'Abund<',F, width="80px")),
                             inline(hidden(div(id=ns("pc1"),inline(numericInput(ns('pct_abund'), NULL, value =0.1, width="100px")),'%'))))
                      ),
@@ -12866,7 +12888,7 @@ tool4$ui<-function(id){
                        uiOutput(ns('print_rarefreq'))
                      ),
                      div(
-                       tipify_ui( icon(verify_fa=FALSE,name=NULL,class="fas fa-question-circle"),"Requires a counting data. Remove variables occurring only once"),
+                       tipify_ui( icon(verify_fa=FALSE,name=NULL,class="fas fa-question-circle"),"Requires count data (non-negative values). Removes variables present in only one observation"),
                        inline(checkboxInput(ns("raresing"),"Singletons",F, width='100px'))
                      ),
                      uiOutput(ns('print_raresing'))
@@ -12874,7 +12896,7 @@ tool4$ui<-function(id){
         ),
         tabPanel(span("Correlation based", tips[3]),
                  div(class="half-drop",style="padding-top: 10px",
-                     div(span("Correlation-based remotion",tiphelp("Removes variables using the function findCorrelation from caret package. The absolute values of pair-wise correlations are considered. If two variables have a high correlation, the function looks at the mean absolute correlation of each variable and removes the variable with the largest mean absolute correlation. Argument exact is fixed TRUE, which means that the function re-evaluates the average correlations at each step.")),
+                     div(span("Correlation-based removal",tiphelp("Removes variables using the function findCorrelation from caret package. The absolute values of pair-wise correlations are considered. If two variables have a high correlation, the function looks at the mean absolute correlation of each variable and removes the variable with the largest mean absolute correlation. Argument exact is fixed TRUE, which means that the function re-evaluates the average correlations at each step.")),
                          div(style="display: flex",
                              selectInput(ns("cor_method"),
                                          span("Method",tiphelp("correlation coefficient to be computed")),choices= c("pearson", "kendall", "spearman"),width ="30%"),
@@ -12905,7 +12927,7 @@ tool4$ui<-function(id){
                      ),
                      div(style="display: flex",
                          numericInput(ns("freqCut"),span("+ freqCut",tiphelp("the cutoff for the ratio of the most common value to the second most common value","right")),value =95/5,min=0.1,max=1,step=.1),
-                         numericInput(ns("uniqueCut"),span("+ uniqueCut",tiphelp("the cutoff for the ratio of the most common value to the second most common value","right")),value =10,min=0.1,max=1,step=.1),
+                         numericInput(ns("uniqueCut"),span("+ uniqueCut",tiphelp("the cutoff for the percentage of distinct values out of the number of total samples","right")),value =10,min=0.1,max=1,step=.1),
                          div(id=ns('cut_nvz_btn'),class="save_changes",style="padding-top: 30px; padding-left: 5px",
                              actionButton(ns("cut_nvz"),"Cut >>")
                          )),
@@ -13023,7 +13045,7 @@ tool4$server<-function(id,vals=NULL){
     })
     output$print_raresing<-renderUI({
       req(input$raresing)
-      validate(need(is_binary_df(data()),"The Singletons option requires a counting data"))
+      validate(need(all(as.matrix(data())>=0, na.rm=TRUE),"The Singletons option requires count data (non-negative values)"))
       renderPrint(removed_cols(rm_raresing()))
     })
 
@@ -13262,7 +13284,7 @@ tool4$server<-function(id,vals=NULL){
           if(isTRUE(input$rarefreq)) {paste0("(-",paste0("Freq<",input$pct_freq,"%"),")")}
         },
         if(length(input$raresing)>0) {
-          if(isTRUE(input$raresing)) {paste0("(-",input$raresing,")")}
+          if(isTRUE(input$raresing)) {"(-Singletons)"}
         }
 
       )
@@ -13488,7 +13510,17 @@ tool5$server<-function(id,vals){
     })
 
     output$message_end<-renderUI({
-      em(transf_message())
+      div(
+        em(transf_message()),
+        # decostand 'range' divides by max - min: constant columns become NaN
+        if(isTRUE(input$transf=="range")){
+          d<-data()[intersect(input$cols,colnames(data()))]
+          const<-colnames(d)[vapply(d,function(x) isTRUE(suppressWarnings(diff(range(x,na.rm=TRUE)))==0),logical(1))]
+          if(length(const)){
+            div(embrown(paste0("Warning: ",length(const)," constant column(s) (e.g. ",paste(head(const,3),collapse=", "),") have max = min and will result in NaN with Range.")))
+          }
+        }
+      )
     })
     transf_message<-reactive({
       req(isTRUE(input$scale)|input$transf!="None")
@@ -14247,6 +14279,8 @@ tool7$server<-function(id,vals=NULL){
         showNotification("The test size (%) must be between 0 and 100.",type="error")
         return()
       }
+      # Random does not use Y (its picker is hidden): one partition column
+      if(identical(args$part_type,"Random")) args$split_y<-args$split_y[1]
       # e.g. an empty number of groups, or a constant response
       result<-tryCatch(lapply(args$split_y, function(x){
         args0$split_y<-x
@@ -14261,12 +14295,11 @@ tool7$server<-function(id,vals=NULL){
       part<-data.frame(result)
 
       fac0<-attr(data(),"factors")
-      if(input$part_type=="Balanced"){
-        partnames<-paste0("Partition_",args$split_y)
-        newfacnames<-make.unique(c(colnames(fac0),partnames))
-        newfacnames<-newfacnames[(ncol(fac0)+1):length(newfacnames)]
-        colnames(part)<-newfacnames
-      }
+      # new column names must not repeat the names of the Factor-Attribute
+      partnames<-if(input$part_type=="Balanced") paste0("Partition_",args$split_y) else rep("Partition",ncol(part))
+      newfacnames<-make.unique(c(colnames(fac0),partnames))
+      newfacnames<-newfacnames[(ncol(fac0)+1):length(newfacnames)]
+      colnames(part)<-newfacnames
 
 
 
@@ -14884,9 +14917,29 @@ tool9$server<-function (id,vals){
         return()
       }
       palette_name<-paste("palette",length(vals$newcolhabs))
+      # after a palette is deleted, the count can repeat an existing name
+      i<-length(vals$newcolhabs)
+      while(palette_name%in%names(vals$newcolhabs)){
+        i<-i+1
+        palette_name<-paste("palette",i)
+      }
       vals$once_cols<-NULL
       vals$newcolhabs[[palette_name]]<-colorRampPalette(vals$newpalette_colors,alpha=T)
 
+    })
+    observeEvent(input$restart_palette,ignoreInit = T,{
+      vals$newpalette_colors<-NULL
+    })
+    observeEvent(input$delete_palette,ignoreInit = T,{
+      pal<-input$available_palette
+      req(pal)
+      # only palettes created with this tool (named 'palette N') can be deleted
+      if(!grepl("^palette [0-9]+$",pal)||!pal%in%names(vals$newcolhabs)){
+        showNotification("Only palettes created with this tool can be deleted.",type="warning")
+        return()
+      }
+      vals$once_cols<-NULL
+      vals$newcolhabs[[pal]]<-NULL
     })
     observeEvent(vals$colors_img,{
       selected<-vals$colors_img$val[length(vals$colors_img$val)]
@@ -15340,7 +15393,7 @@ toolbar$ui<-function(id){
   ns<-NS(id)
   choiceNames_preprocess<-{list(
     div(id="tools_drop0",class="tool",
-        div(cogs_title="Create Datalit",icon("plus")
+        div(cogs_title="Create Datalist",icon("plus")
         )),
     div(
       div(class="tool",
@@ -15618,7 +15671,7 @@ Shiny.onInputChange('",ns('last_btn'),"', this.id);
             div(class="toolbar",
                 id=ns("tool_pages"),
                 div(class="dl_btn",
-                    cogs_title="Create Datalit",
+                    cogs_title="Create Datalist",
                     popify(bsButton(ns("create_datalist"), strong(icon("fas fa-plus")), style=""),"Data Input", paste(
                       "Create Datalists and upload your data and their attributes. All analyses available at ",strong('iMESc',style="font-family: 'Alata', sans-serif;")," will require a Datalist created by the user, either uploaded or using example data."
 
@@ -15677,7 +15730,7 @@ pre_process$server<-function(id, vals){
         }
 
       } else if(r_action()=="numeric-column"){
-        "Create/Replace Nmeric-Attribute Column"
+        "Create/Replace Numeric-Attribute Column"
       }
     })
     output$newdata<-renderUI(basic_summary2(get_tosave()))
@@ -15817,6 +15870,10 @@ pre_process$server<-function(id, vals){
     observeEvent(input$data_confirm,ignoreInit = T,{
       tosave<-get_tosave()
       req(input$data_confirm%%2)
+      if(input$create_replace=="Create"&&r_action()=="datalist"&&datalistnew()%in%names(vals$saved_data)){
+        showNotification(paste0("A Datalist named '",datalistnew(),"' already exists. Type another name or choose Replace."),type="error",duration=6)
+        return()
+      }
       if(r_action()=="datalist"){
         vals$saved_data[[datalistnew()]]<-tosave
       } else if(r_action()=="factor-column"){
@@ -15829,6 +15886,10 @@ pre_process$server<-function(id, vals){
         factors<-attr(tosave,"factors")
         if(input$create_replace=="Create"){
           if(ncol(vals$vtools$tool7_partition)==1){
+            if(datalistnew()%in%colnames(attr(vals$saved_data[[datalist_root]],"factors"))){
+              showNotification(paste0("The Factor-Attribute already has a column named '",datalistnew(),"'. Type another name or choose Replace."),type="error",duration=6)
+              return()
+            }
             colnames(factors)[ncol(factors)]<-datalistnew()}
         } else {
           if(ncol(vals$vtools$tool7_partition)==1){

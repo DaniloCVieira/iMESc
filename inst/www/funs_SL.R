@@ -159,7 +159,7 @@ getcolorbox<-function(id=1,ns){
 }
 getboxtitle<-function(id=""){
   res<-switch(id,
-              "1"="Tunning",
+              "1"="Tuning",
               "2"="Custom-grid parameters",
               "3"='Model Parameters',
               "4"= "Resampling parameters",
@@ -196,7 +196,7 @@ get_drop_help<-function(ns,content, id,click=T){
 
 #' @export
 
-gg_pairplot<-function(x,y,cols,xlab="",ylab="",title="",include.y=F,cor.size=1,varnames.size=1,points.size=1,axis.text.size=1,axis.title.size=1,plot.title.size=1,plot.subtitle.size=1,legend.text.size=1,legend.title.size=1,alpha.curve=.5, alpha.points=1, method = "pearson",round=3,title_corr=paste(method,"corr"),subtitle=paste("*** p< 0.001,","** p< 0.05 and","* p< 0.1"),switch = NULL,upper="cor", pch=16){
+gg_pairplot<-function(x,y,cols,xlab="",ylab="",title="",include.y=F,cor.size=1,varnames.size=1,points.size=1,axis.text.size=1,axis.title.size=1,plot.title.size=1,plot.subtitle.size=1,legend.text.size=1,legend.title.size=1,alpha.curve=.5, alpha.points=1, method = "pearson",round=3,title_corr=paste(method,"corr"),subtitle="*** p< 0.001, ** p< 0.01, * p< 0.05 and . p< 0.1",switch = NULL,upper="cor", pch=16){
 isfac<-is.factor(y[,1])
   if(!is.null(y)){
     df=data.frame(x,y=y[,1])
@@ -865,7 +865,7 @@ table_training_datalist<-function(saved_data,data_x){
   res0<-lapply(seq_along(available_models),function(i){
 
     cmodel<-as.character(available_models)[i]
-    models_in<-attr(data,cmodel)
+    models_in<-attr(data,cmodel,exact=TRUE)
 
     lapply(seq_along(models_in),function(j){
 
@@ -920,7 +920,7 @@ table_test_datalist<-function(saved_data,data_x){
 
   res0<-lapply(seq_along(available_models),function(i){
     cmodel<-as.character(available_models)[[i]]
-    models_in<-attr(data,cmodel)
+    models_in<-attr(data,cmodel,exact=TRUE)
     results<-list()
     for(j in seq_along(models_in)){
       model_name<-names(models_in)[[j]]

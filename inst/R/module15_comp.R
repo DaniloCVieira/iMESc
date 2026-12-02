@@ -225,9 +225,9 @@ compare_models$server<-function(id,vals){
       multiple = T
       results<-resample_models()
       if(type=="ggpairs"){
-        multipe=F
+        multiple=F
       }
-      pickerInput_fromtop(ns("gg_metric"),"Metrics:",choices=results$metrics,multiple = multiple,selected =results$metrics )
+      pickerInput_fromtop(ns("gg_metric"),"Metrics:",choices=results$metrics,multiple = multiple,selected =if(multiple) results$metrics else results$metrics[1] )
 
     })
 
@@ -761,9 +761,9 @@ mod_comp_plot_options$server<-function(id,vals,type="density"){
       results<-vals$resample_results
       req(results)
       if(type=="ggpairs"){
-        multipe=F
+        multiple=F
       }
-      virtualPicker_unique(id=ns("gg_metric"),label="Metrics:",choices=results$metrics,multiple = multiple,selected =results$metrics,search=F)
+      virtualPicker_unique(id=ns("gg_metric"),label="Metrics:",choices=results$metrics,multiple = multiple,selected =if(multiple) results$metrics else results$metrics[1],search=F)
 
     })
     observe({

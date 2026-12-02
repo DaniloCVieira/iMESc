@@ -1995,7 +1995,7 @@ desctools_tab5$ui<-function(id){
                                      choices = c("none","row", "column")),
                  pickerInput_fromtop(ns("cor_Rowv"),
                                      tiphelp5("Rowv","If TRUE, the dendrogram is computed and reordered based on row means."),choices = c('TRUE','FALSE')),
-                 pickerInput_fromtop(ns("cor_Colv"),tiphelp5("Colv","<code>Rowv</code> means that columns should be treated identically to the rows. If <code>TRUEv</code>, the dendrogram is computed and reordered based on column means."),choices = c('Rowv',T,F)),
+                 pickerInput_fromtop(ns("cor_Colv"),tiphelp5("Colv","<code>Rowv</code>: the columns are treated like the rows. <code>TRUE</code>: a column dendrogram is computed and the columns are reordered by their means."),choices = c('Rowv',T,F)),
                  pickerInput_fromtop(ns("cor_revC"),tiphelp5("revC","Indicate if the column order should be reversed for plotting."),choices = c('TRUE','FALSE')),
                  pickerInput_fromtop(ns("cor_na.rm"),tiphelp5("na.rm","Indicate if NAs should be removed."),choices = c('TRUE','FALSE')),
                  pickerInput_fromtop(ns("cor_labRow"),tiphelp5("labRow","Choose whether to show observation labels."),choices = c('TRUE','FALSE')),
@@ -2555,7 +2555,7 @@ desctools_tab6$ui<-function(id){
                             color="#c3cc74ff",
                             div(style="display: flex",
                                 pickerInput_fromtop(ns("mds_distance"),# id: mds_distance
-                                                    span("Distance:", tiphelp6("Select the distance metric for calculating dissimilarities in the MDS analysis.")),choices = c('bray', "euclidean", 'jaccard')),
+                                                    span("Distance:", tiphelp6("Dissimilarity between observations: bray (Bray-Curtis, for abundances), euclidean (for standardised environmental variables) or jaccard (quantitative Jaccard; the classic Jaccard for presence/absence data).")),choices = c('bray', "euclidean", 'jaccard')),
                                 uiOutput(ns("mds_button"))
                             )),
 
@@ -2622,7 +2622,7 @@ desctools_tab6$ui<-function(id){
 
            column(8,class="mp0",
                   box_caret(
-                    ns("box_6e"),title="Results",
+                    ns("box_6e"),title=span("Results",actionLink(ns("mds_help"),icon("fas fa-question-circle"))),
 
                     button_title = div(
                       actionLink(
@@ -2659,6 +2659,27 @@ desctools_tab6$server<-function(id,vals){
     box_caret_server("box_6e")
     box_caret_server("box_6f")
     box_caret_server("box_6g")
+    desc_help<-function(title,...){
+      showModal(modalDialog(title=title,easyClose=TRUE,footer=modalButton("Close"),size="l",
+                            div(style="line-height: 1.45; font-size: 13px;",...)))
+    }
+    observeEvent(input$mds_help,{
+      desc_help(
+        "MDS (non-metric multidimensional scaling)",
+        p("MDS draws the observations as points on a plane so that the distances between the points follow, as closely as possible, the ",strong("rank order")," of the dissimilarities between the observations (vegan::metaMDS). Similar observations end up close together. Because any dissimilarity can be used, it suits species data, where Bray-Curtis is usually better than the Euclidean distance of a PCA."),
+        h4("Reading the plot"),
+        tags$ul(
+          tags$li("Only the relative positions matter: the axes have no units, no variance explained, and their orientation is arbitrary."),
+          tags$li(strong("Stress: "),"how badly the plot distances match the dissimilarities. Rules of thumb: < 0.05 excellent, < 0.1 good, < 0.2 usable, > 0.2 interpret with caution."),
+          tags$li(strong("Species scores: "),"weighted averages of the observations, so a species lies near the observations where it is abundant.")
+        ),
+        h4("Options"),
+        tags$ul(
+          tags$li(strong("Distance: "),"bray (abundances), jaccard (the quantitative Jaccard of vegan; the classic Jaccard when the data are presence/absence) or euclidean (standardised continuous variables)."),
+          tags$li("metaMDS tries several random starting configurations and keeps the best. With large abundance values it may also transform the data (square root and Wisconsin standardisation) before computing the dissimilarities.")
+        )
+      )
+    })
     ns<-session$ns
     observe({
       shinyjs::toggle('mds_downp',condition=input$mds_results=="plot")
@@ -2963,7 +2984,7 @@ desctools_tab7$ui<-function(id){
              class='mp0',
              box_caret(
                ns("box_7e"),
-               title="Results",
+               title=span("Results",actionLink(ns("pca_help"),icon("fas fa-question-circle"))),
                button_title =  div(
                  actionLink(ns('pca_downp'),span("Download Plot",icon("fas fa-download"))),
                  actionLink(ns('down_pca_results'),span("Download",icon("fas fa-table")))
@@ -3001,6 +3022,24 @@ desctools_tab7$ui<-function(id){
 desctools_tab7$server<-function(id,vals){
   moduleServer(id,function(input,output,session){
     ns<-session$ns
+    desc_help<-function(title,...){
+      showModal(modalDialog(title=title,easyClose=TRUE,footer=modalButton("Close"),size="l",
+                            div(style="line-height: 1.45; font-size: 13px;",...)))
+    }
+    observeEvent(input$pca_help,{
+      desc_help(
+        "PCA (principal component analysis)",
+        p("PCA replaces the variables by new, uncorrelated axes (principal components), ordered by how much of the variation of the data they capture. PC1 is the direction along which the observations differ most, PC2 the next one, and so on; the first two or three usually summarise the main gradients. PCA suits continuous variables (e.g. environmental) with roughly linear relationships; for species abundances, transform them first (e.g. Hellinger)."),
+        p(strong("Prepare the data: "),"this PCA uses the data as they are (prcomp with center = FALSE and scale = FALSE). Center the variables in Pre-processing > Transformations (Scale, with Center), and also scale them when they have different units; otherwise PC1 reflects the means or the variables with the largest values."),
+        h4("Reading the results"),
+        tags$ul(
+          tags$li(strong("Importance: "),"the proportion (and cumulative proportion) of the variance captured by each component."),
+          tags$li(strong("Rotation: "),"the loadings: the weight of each variable in each component. Large absolute values show which variables define an axis."),
+          tags$li(strong("Scores: "),"the coordinates of the observations on the components."),
+          tags$li(strong("Biplot: "),"observations as points and variables as arrows. Observations lie towards the arrows of the variables in which they have high values; arrows at small angles indicate positively correlated variables, opposite arrows negatively correlated ones.")
+        )
+      )
+    })
 
 
     observeEvent(input$pca_results,ignoreInit = T,{
@@ -3303,7 +3342,7 @@ desctools_tab8$ui<-function(id){
 
           box_caret(ns("box_setup3"),inline=F,
                     color="#374061ff",
-                    title="Model Setup",
+                    title=span("Model Setup",actionLink(ns("rda_help"),icon("fas fa-question-circle"))),
                     div(
                       div(style="display: flex; gap: 10px; margin-top: -10px",class="setup_box picker-flex",
 
@@ -3328,7 +3367,7 @@ desctools_tab8$ui<-function(id){
                       uiOutput(ns("rda_xy_check")),
                       div(
                         style="",
-                        checkboxInput(ns("rda_scale"),span("Scale variables",tiphelp("Scale variables to unit variance (like correlations)")), value=F))
+                        checkboxInput(ns("rda_scale"),span("Scale variables",tiphelp("Scale the response variables to unit variance (correlation-based RDA). Use it when they have different units; leave it unchecked for species abundances on the same scale.")), value=F))
 
                     )
           )
@@ -3527,6 +3566,26 @@ desctools_tab8$server<-function(id,vals){
     box_caret_server("box_8a")
     box_caret_server("box_8b")
     box_caret_server("box_8axes",hide_content = T)
+    desc_help<-function(title,...){
+      showModal(modalDialog(title=title,easyClose=TRUE,footer=modalButton("Close"),size="l",
+                            div(style="line-height: 1.45; font-size: 13px;",...)))
+    }
+    observeEvent(input$rda_help,{
+      desc_help(
+        "RDA (redundancy analysis)",
+        p("RDA is a PCA of the part of the ",strong("response variables")," (Y, left, e.g. species) that is explained by the ",strong("explanatory variables"),
+          " (X, right, e.g. environment), fitted by linear regression (vegan::rda). It answers: how much of the variation of Y is explained by X, and along which gradients?"),
+        p("Observations are matched by ID. For species abundances, use transformed data (e.g. Hellinger, in Pre-processing > Transformations): RDA assumes linear relationships and Euclidean distances."),
+        h4("Reading the results"),
+        tags$ul(
+          tags$li(strong("Importance (constrained): "),"the variance explained by X, split among the RDA axes; the remaining (unconstrained) variance is summarised by the PC axes."),
+          tags$li(strong("Biplot: "),"arrows of the explanatory variables; long arrows are strongly related to the axes. Observations and response variables lie towards the arrows of the conditions where they have high values."),
+          tags$li(strong("Observation scores and Linear constraints: "),"the position of each observation computed from its responses, and the position predicted from its explanatory variables."),
+          tags$li(strong("Variable scores: "),"the positions of the response variables.")
+        ),
+        p(strong("Scale variables: "),"scales the response variables to unit variance (correlation-based RDA); use it when they have different units.")
+      )
+    })
 
     box_caret_server("box_8c")
     box_caret_server("box_8d")
@@ -3834,7 +3893,7 @@ desctools_tab9$ui<-function(id){
     box_caret(
       ns("box_setup4"),inline=F,
       color="#374061ff",
-      title="Model Setup",
+      title=span("Model Setup",actionLink(ns("segrda_help"),icon("fas fa-question-circle"))),
       div(
         div(style="display: flex; gap: 10px; margin-top: -10px; margin-bottom: 10px",class="setup_box picker-flex",
 
@@ -3886,7 +3945,7 @@ desctools_tab9$ui<-function(id){
 
                   uiOutput(ns("ord_sure")),
 
-                  textInput(ns('custom_windows'), span(tipify_ui(icon("fas fa-question-circle",style="color: gray"),"Enter a vector of breakpoints (comma delimited, within the data range)"),"Windows"), NULL),
+                  textInput(ns('custom_windows'), span(tipify_ui(icon("fas fa-question-circle",style="color: gray"),"Window sizes (number of observations), comma-separated: even numbers from 2 to the number of observations. Several sizes are averaged in the dissimilarity profile."),"Windows"), NULL),
 
 
                   pickerInput_fromtop(ns("smw_dist"),span(tipify_ui(icon("fas fa-question-circle", style="color: gray"),"Dissimilarity index"),"Distance:"), choices=c("bray","euclidean","manhattan","jaccard")),
@@ -4012,7 +4071,7 @@ desctools_tab9$ui<-function(id){
 
 
                   div(style="display: flex;",
-                      div(tipify_ui(tags$div("BP",class="trailab"),"Split reference (Y Datalist)")),
+                      div(tipify_ui(tags$div("BP",class="trailab"),"Factor-Attribute column of the Y Datalist that defines the segments (e.g. the breakpoints saved in 9.2)")),
                       pickerInput_fromtop(ns('bp_column'), NULL,NULL)),
                   div(style="display: flex;;margin-right: 20px",
                       div(
@@ -4022,7 +4081,7 @@ desctools_tab9$ui<-function(id){
                           numericInput(ns("pw_nrand"), NULL, value=99))),
 
                   div(style="display: flex;;margin-left: 20px",
-                      div(tipify_ui(tags$div("Results",class="trailab"),"Predictors")),
+                      div(tipify_ui(tags$div("Results",class="trailab"),"Saved pwRDA results")),
                       div(style="display: flex",
                           pickerInput_fromtop(ns("pwRDA_models"),NULL, choices=NULL, options=shinyWidgets::pickerOptions(liveSearch =T)),
 
@@ -4238,6 +4297,22 @@ desctools_tab9$server<-function(id,vals){
   moduleServer(id,function(input,output,session){
     box_caret_server("box_setup4")
     box_caret_server("box_setup5")
+    desc_help<-function(title,...){
+      showModal(modalDialog(title=title,easyClose=TRUE,footer=modalButton("Close"),size="l",
+                            div(style="line-height: 1.45; font-size: 13px;",...)))
+    }
+    observeEvent(input$segrda_help,{
+      desc_help(
+        "segRDA (piecewise RDA)",
+        p("Along a gradient (a transect, a depth or time series, or an environmental gradient), communities often change in steps rather than smoothly. segRDA (Vieira et al. 2019, segRDA package) finds where these steps (",strong("breakpoints"),") are and fits a separate RDA to each segment, to show how the relationship between the responses (Y, left, e.g. species) and the explanatory variables (X, right) changes along the gradient."),
+        h4("Steps"),
+        tags$ol(
+          tags$li(strong("9.1 Split moving window (SMW). "),"The observations are ordered along the gradient (by an axis of the RDA, unless they are already ordered). A window of w consecutive observations slides along them; at each position the dissimilarity between the two halves of the window is computed. Peaks mark discontinuities. Several window sizes are used because the result depends on w."),
+          tags$li(strong("9.2 Dissimilarity profile (DP). "),"The dissimilarity at each position compared with randomisations of the data (z-scores). Significant peaks define the breakpoints, which can be saved as a factor."),
+          tags$li(strong("9.3 pwRDA. "),"An RDA fitted with the segments defined by the breakpoints, compared with a single RDA for the whole gradient and tested with randomisations.")
+        )
+      )
+    })
     box_caret_server("box_8a")
     box_caret_server("box_8b")
     box_caret_server("box_8c")
@@ -5091,17 +5166,17 @@ desctools_tab9$server<-function(id,vals){
       showModal(
         modalDialog(
           column(12,
-                 p(strong("dp:"),span("The dissimilarity profile (DP) table containing significant discontinuities and suggested breakpoints")),
-                 p(strong("rdp:"),span("data frame containing the randomized DP;")),
-                 p(strong("md:"),span("mean dissimilarity of the randomized DP")),
-                 p(strong("sd:"),span("standard deviation for each sample position")),
-                 p(strong("oem:"),span("overall expected mean dissimilarity;")),
-                 p(strong("osd:"),span("average standard deviation for the dissimilarities;")),
-                 p(strong("params:"),span("list with input arguments"))
+                 p(strong("dp:"),span("the dissimilarity profile: the dissimilarity (z-score) at each position, its significance and the suggested breakpoints.")),
+                 p(strong("rdp:"),span("the dissimilarity profiles obtained from the randomised data.")),
+                 p(strong("md:"),span("the mean dissimilarity of the randomised profiles at each position.")),
+                 p(strong("sd:"),span("the standard deviation of the randomised dissimilarities at each position.")),
+                 p(strong("oem:"),span("the overall expected mean dissimilarity (all positions).")),
+                 p(strong("osd:"),span("the average standard deviation of the randomised dissimilarities.")),
+                 p(strong("params:"),span("the arguments used in the analysis."))
           ),
           easyClose = T,
           size="m",
-          title="index for extracting SMW results"
+          title="SMW results to show"
         )
       )
 
@@ -5110,8 +5185,9 @@ desctools_tab9$server<-function(id,vals){
       showModal(
         modalDialog(
           column(12,
-                 p(strong("shift:"),span("restricted randomization: the data of each variable are randomly shifted along the data series (random shift)")),
-                 p(strong("plot:"),span("unrestricted randomization: each sample is randomly repositioned along the data series (random plot)"))
+                 p("The significance of each dissimilarity is judged against profiles computed from randomised data:"),
+                 p(strong("shift:"),span("restricted: the values of each variable are shifted along the series by a random amount, keeping their order (random shift).")),
+                 p(strong("plot:"),span("unrestricted: whole observations are placed at random positions along the series (random plot)."))
           ),
           easyClose = T,
           size="m",
@@ -5124,15 +5200,16 @@ desctools_tab9$server<-function(id,vals){
       showModal(
         modalDialog(
           column(12,
-                 p(strong("z:"),span("consider normalized dissimilarity (z-scores) discontinuities that exceed a z critical value")),
-                 p(strong("sd:"),span("consider dissimilarity discontinuities that exceed mean plus one standard deviation")),
-                 p(strong("sd2:"),span("consider dissimilarity discontinuities that exceed mean plus two standard deviation")),
-                 p(strong("tail1:"),span("Consider dissimilarity discontinuities that exceed 95 percent confidence limits"))
+                 p("A position is a significant discontinuity when its dissimilarity is larger than expected from the randomised profiles:"),
+                 p(strong("z:"),span("its z-score exceeds the critical value z.")),
+                 p(strong("sd:"),span("it exceeds the randomised mean plus one standard deviation.")),
+                 p(strong("sd2:"),span("it exceeds the randomised mean plus two standard deviations.")),
+                 p(strong("tail1:"),span("it exceeds the one-tailed 95% confidence limit of the randomised profiles."))
 
           ),
           easyClose = T,
           size="m",
-          title="Significance test fort the SMW results"
+          title="Significance of the dissimilarities"
         )
       )
 

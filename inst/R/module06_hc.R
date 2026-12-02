@@ -148,54 +148,25 @@ imesc_hc_diag_funcluster<-function(hc_fun="hclust",hc_method="ward.D2",hc_metric
   }
 }
 textscreeplot<-function(...){
-  div(tags$style(HTML("
-   h2 {
-      font-size: 20px;
-      font-weight: bold;
-   }
-   h3 {
-      font-size: 18px;
-      font-weight: normal;
-   }
-   code {
-      color: navy;
-   }
-")),
-      strong("How many clusters (k) should be defined?"),
-      br(),
-      p("The scree plot is a graphical heuristic used to support the choice of the number of clusters. It involves:"),
-      p(strong("a)"), "Mapping an internal clustering criterion against the number of clusters, and"),
-      p(strong("b)"), "Looking for changes in the curve that indicate diminishing returns."),
-      p("iMESc creates the Elbow plot via the", code("fviz_nbclust"), "function from the", code("factoextra"), "package."),
-      p("Ideally, the cluster count should be such that adding another cluster no longer produces a substantial reduction in WSS. This is usually inspected around the transition from a steep decrease to a flatter curve."),
-      p("Pinpointing the 'elbow' isn't always straightforward. To assist, users can apply", code("split moving window analysis"), "to the scree plot. This is an auxiliary suggestion, not an automatic decision rule."),
-      p("iMESc can also calculate the", code("Gap statistic"), ". Gap compares the within-cluster dispersion observed in the data with the dispersion expected under an empirical reference distribution with no clear cluster structure. Larger Gap values indicate stronger separation relative to that reference. This method is usually more formal than visual elbow inspection, but it is computationally heavier and still depends on the chosen reference distribution, clustering algorithm, and distance representation."),
-      p("In iMESc, SMW can be applied either to the WSS curve itself or to the marginal gain obtained when moving from k - 1 to k clusters. The marginal gain option is the default because it focuses on where additional clusters stop producing large improvements. The process is as follows:"),
-      tags$ul(
-        tags$li(strong("(a)"), "Position an even-sized window at the start of the dataset,"),
-        tags$li(strong("(b)"), "Divide the window equally in two,"),
-        tags$li(strong("(c)"), "Summarize the selected series within each half,"),
-        tags$li(strong("(d)"), "Measure the dissimilarity between both halves,"),
-        tags$li(strong("(e)"), "Slide the window one step along the series, and"),
-        tags$li(strong("(f)"), "Repeat till the series concludes.")
+  div(style="line-height: 1.45;",
+      p(strong("How many clusters (k)?")," The scree (Elbow) plot shows the total within-cluster sum of squares (WSS) for k = 1 to the chosen maximum. WSS always falls as k grows; the ",strong("elbow"),", where the steep fall turns into a flat curve, is the k after which an extra cluster gains little. The curve is computed with ",code("factoextra::fviz_nbclust"),", clustering with the HC function, Method and Distance of the Model setup."),
+      h4("Split moving window (SMW)"),
+      p("The elbow is often not sharp. SMW looks for the k where the curve changes most:"),
+      tags$ol(
+        tags$li("A window of even size slides along the series, one k at a time."),
+        tags$li("At each position the window is split in two halves, and the dissimilarity between the halves is measured: large values mark abrupt changes."),
+        tags$li("The dissimilarities are averaged over several window sizes, which reduces the effect of any single size."),
+        tags$li("The series is resampled at random (N randomizations) to give a reference: positions whose mean dissimilarity exceeds it are marked with red stars.")
       ),
-      p("The window size choice impacts the SMW analysis outcomes and is mitigated by averaging dissimilarities from multiple even window sizes. These values help identify potential breakpoints. To provide an empirical reference, iMESc repeatedly resamples the selected series with replacement for each window size and recalculates the SMW dissimilarities. This reference is used as a practical threshold for highlighting unusually large local changes in the curve, not as a formal statistical test for the true number of clusters."),
-      h3("SMW options"),
+      p("The dashed line is the suggested k: the starred position with the highest dissimilarity or, without stars, the highest peak. Positions closer to the ends of the series than half the largest window are shown but not used for the dashed line. Treat stars as candidate elbows, not as a test of the true number of clusters."),
+      h4("SMW options"),
       tags$ul(
-        tags$li(strong("SMW target:"), code("Marginal gain"), "applies SMW to the WSS reduction obtained when adding one more cluster and is recommended for detecting the elbow. ", code("WSS"), "applies SMW directly to the original WSS curve."),
-        tags$li(strong("Threshold:"), code("Random quantile"), "flags a candidate breakpoint when the observed mean dissimilarity is greater than the selected randomization quantile. ", code("tol * SD"), "keeps the legacy rule, flagging a candidate breakpoint when mean dissimilarity is greater than tol times the resampled standard deviation."),
-        tags$li(strong("confidence:"), "sets the randomization quantile used by", code("Random quantile"), ". For example, 0.95 uses the 95th percentile of the randomized dissimilarities."),
-        tags$li(strong("tol:"), "sets the multiplier used by", code("tol * SD"), ". Larger values are more conservative and produce fewer red stars."),
-        tags$li(strong("Window sizes:"), "defines the even-sized moving windows used by SMW. Results are averaged across the selected window sizes."),
-        tags$li(strong("N randomizations:"), "defines how many resampled WSS series are generated for the random reference distribution.")
+        tags$li(strong("SMW target:")," ",code("Marginal gain")," (default, recommended) uses the WSS reduction obtained by adding one more cluster; ",code("WSS")," uses the WSS curve itself."),
+        tags$li(strong("Threshold:")," ",code("Random quantile")," marks positions above the ",strong("confidence")," quantile of the randomized dissimilarities (e.g. 0.95); ",code("tol * SD")," (older rule) marks positions above ",strong("tol")," times their randomized standard deviation (larger tol, fewer stars)."),
+        tags$li(strong("Window sizes:")," even sizes, comma-separated, at most half the length of the series."),
+        tags$li(strong("N randomizations:")," number of resampled series used for the reference.")
       ),
-      p("By default, a position is flagged as a candidate breakpoint when the mean observed dissimilarity exceeds the selected randomization quantile. The legacy", code("tol * SD"), "rule is also available for compatibility. Red stars indicate positions exceeding the selected reference threshold. The dashed vertical line indicates the main suggested k: when red stars are present, iMESc chooses the flagged candidate with the highest dissimilarity; otherwise, it uses the highest dissimilarity peak within the stable window range. Edge positions are still displayed but are not used to place the dashed suggestion line. Highlighted points should be interpreted as candidate elbows, not as definitive statistical evidence for the true number of clusters."),
-      h3("Gap statistic options"),
-      tags$ul(
-        tags$li(strong("Run Gap statistic:"), "calculates an additional k suggestion using a bootstrap reference distribution."),
-        tags$li(strong("N bootstraps:"), "defines how many reference datasets are generated. Larger values are more stable but slower."),
-        tags$li(strong("Gap rule:"), "defines how the suggested k is selected from the Gap curve. ", code("Tibs2001SEmax"), "is the default: it chooses the smallest k whose Gap value is within one standard error of the Gap value at k + 1. See the Gap statistic help for the other rules.")
-      )
+      p("The Gap statistic, VAT, Silhouette, Stability and Consensus are in their own tabs, each with its help.")
   )
 }
 textgapplot<-function(...){
@@ -2180,7 +2151,7 @@ elbow_smw_module$ui<-function(id){
                   checkboxInput(ns("show_smw_hc"), value = F,
                                 strong(
                                   "split moving window",
-                                  tiphelp_icon(actionLink(ns('screeplothelp0'), icon(verify_fa = FALSE,name=NULL,class="fas fa-question-circle")),"Performs split moving window to detect significant discontinuities in the relationship between the number of clusters and WSS values. Click for more information.")
+                                  tiphelp_icon(actionLink(ns('screeplothelp0'), icon(verify_fa = FALSE,name=NULL,class="fas fa-question-circle")),"Split moving window: marks the k where the WSS curve changes most (candidate elbows). Click for more information.")
                                 )),
                   div(id=ns('run_smw_hc_btn'),class="save_changes",actionButton(ns("run_smw_hc"),"RUN smw")),
                   inline(uiOutput(ns("smw_validate")))
@@ -2199,7 +2170,7 @@ elbow_smw_module$ui<-function(id){
                   numericInput(ns("smw_hc_conf"),
                                span("confidence",tiphelp("Randomization quantile used as the breakpoint threshold.")),
                                0.95,min=0.5,max=0.999,step=0.01),
-                  numericInput(ns("smw_hc_tol"), span("tol", tiphelp("Adjusts sensitivity when identifying potential breakpoints. If the dissimilarity score (DS) exceeds -tol- times the standard deviation, a breakpoint is suggested.")), 1.5, step=0.1)
+                  numericInput(ns("smw_hc_tol"), span("tol", tiphelp("Used by the tol * SD threshold: a position is marked when its mean dissimilarity exceeds tol times its randomized standard deviation. Larger values give fewer marks.")), 1.5, step=0.1)
               )),
           div(actionLink(ns('down_results_screeplot'),"Download Results"))
         )
@@ -2292,7 +2263,7 @@ elbow_smw_module$server<-function(id, vals, getdata_hc, getmodel_hc, model_or_da
       tags$div(id="smw_hc_pool",
                textInput(
                  session$ns("smw_hc_w"),
-                 span("Window sizes",tiphelp("comma-delimeted")),
+                 span("Window sizes",tiphelp("Even window sizes, comma-separated, at most half the length of the series.")),
                  value = paste0(ws,collapse=", ")
                )
       )
@@ -3974,27 +3945,7 @@ codebook_clusters_module$server<-function(input, output, session, vals, getdata_
       modalDialog(
         title = "Variable Pies in SOM codebook",
         easyClose = TRUE,
-        div(
-          p("The variables to display in the pie plots can be ranked using four methods:"),
-          p("The pie plots represent variables from the trained codebook, where each value is calculated as the square root of the squared codebook weights. This allows for a straightforward comparison of variable contributions within each SOM unit."),
-          tags$ul(
-            tags$li(strong("Top importance by cluster"),
-                    p(paste0("The groups based on the ",cluster_label," results assigned to neurons are used to split the codebook. For each group, the sum of the codebook weights for each variable is calculated, providing a measure of the absolute importance of each variable within each group. These importance scores are normalized by the total importance of each variable across all groups, resulting in a relative importance score for each variable within each group. The variables are ranked using relative importance scores for each group."))
-            ),
-            tags$li(strong("Top importance"),
-                    p("Variables are ranked based on their ability to explain the clustering of the SOM. Importance is calculated by evaluating the coefficient of determination (R²) for each variable, representing the proportion of variance explained relative to the data associated with each classification unit in the SOM. Variables with the highest R² values are selected, highlighting those that contribute most to the SOM’s data structure.")
-            ),
-            tags$li(strong("Relative importance"),
-                    p("The importance of each variable is determined based on the codebook weights for each neuron. The relative importance scores for each variable are calculated by normalizing the codebook weights by the sum of weights for each neuron. The top variables with the highest sum of relative importance scores across all neurons are identified and plotted using pies representing their weights in the codebook.")
-            ),
-            tags$li(strong("Absolute Value"),
-                    p("The absolute importance of each variable is determined based on the sum of codebook weights for each variable across all neurons. The top variables with the highest absolute weights are identified and plotted using pies representing their weights in the codebook.")
-            ),
-            tags$li(strong("Manual"),
-                    p("Select manually the variables to display.")
-            )
-          )
-        )
+        imesc_text_varpie(cluster_label=if(isTRUE(enable_cluster_importance)) cluster_label,rank_label="Show")
       )
     )
   })
@@ -4188,34 +4139,7 @@ codebook_clusters_module$server<-function(input, output, session, vals, getdata_
     ))
   })
   output$textvarfacmap<-renderUI({
-
-    div(
-
-      tags$style(HTML("
-       h2 {
-      font-size: 20px;
-      font-weight: bold;
-      }
-      h3 {
-      font-size: 20px;
-      font-weight: lighter;
-      }
-      code {
-      color: blue;
-      }
-
-    ")),
-
-      div(
-        column(12,
-               h4("Variable factor map"),
-               p("The chart is very similar to the variable factor map obtained from the principal component analysis (PCA). It calculates the weighted correlation for each variable using the coordinates (x, y) of the neurons and their weights (number of instances). The codebooks vectors of the cells correspond to an estimation of the conditional averages, calculating their variance for each variable is equivalent to estimating the between-node variance of the variable, and hence their relevance."),
-               p("The ",code("most important correlations")," option returns",code("npic")," variables with the highest variance, whereas ",code("Chull correlations")," returns",code("npic")," variables with the highest correlation considering the convex hull, while also ensuring that the points are ordered by their proximity to codebook center")
-        )
-
-      )
-    )
-
+    imesc_text_vfm(cluster=TRUE)
   })
   observe({
     shinyjs::toggle("hc_tab4_out",condition=isTRUE(is_codebook()))
@@ -4553,12 +4477,26 @@ model_cluster_save_module$server<-function(input, output, session, vals, getdata
     vals$show_mapcode_errors<-c("Within Sum of Squares","Dendrogram Height")
   })
   observeEvent(ignoreInit = T,input$help_hc_fun, {
-    modal_help("hclust", intro=div(
-      "iMESC implements ", tags$code("Hierarchical Clustering"), "analysis using the ", tags$code("hcut"), " function, which is part of the  ", tags$code("factoextra"), "package. The parameters that can be customized in iMESc are ",tags$code("hc_func"),"(clustering function),",  tags$code("k"), " (number of groups), ", tags$code("hc_method"), ", and ", tags$code("hc_metric"), " (distance measure for clustering numeric attributes). When clustering som codebook, iMESc uses the same distance metric used to train the SOM. The remaining parameters of the ", tags$code("hclust()"), " function are set to their default values. For more information regarding ",tags$code("hc_func"),"argument, refer to their documentation: ",
-      actionLink("hclust_help", "hclust"),
-      ",",  actionLink("hclust_diana", "Divisive Analysis Clustering(diana)"),
-      ", and", actionLink("hclust_agnes", "Agglomerative Nesting (agnes)"),
-      "."))
+    addResourcePath("imesc_www","inst/www")
+    showModal(modalDialog(
+      title="Hierarchical clustering",easyClose=TRUE,footer=modalButton("Close"),size="l",
+      div(style="line-height: 1.45;",
+          p("Hierarchical clustering builds a tree (",strong("dendrogram"),") of nested groups from the distances between observations. The number of groups is not needed in advance: the tree is built once and then cut into k groups (3. Cut Dendrogram). Use it to see how the observations, or the neurons of a SOM, group at several levels, and to save the groups as a factor."),
+          div(style="text-align: center; margin: 6px 0 14px 0;",
+              tags$img(src="imesc_www/hc-dendrogram-linkage.png",style="max-width: 100%; height: auto;"),
+              p(em("(a) The closest groups are merged step by step; cutting the tree gives k groups. (b) The Method defines the distance between two groups."),style="font-size: 12px; color: #5f6b75; margin-top: 4px;")),
+          h4("Model setup"),
+          tags$ul(
+            tags$li(strong("Clustering target:")," Numeric-Attribute clusters the observations with the chosen Distance. SOM-codebook clusters the neurons of a trained SOM, with the distances of the SOM model; each observation then takes the cluster of its best-matching neuron. With many observations, clustering the codebook is faster and less noisy."),
+            tags$li(strong("HC function:")," ",code("hclust")," and ",code("agnes")," are agglomerative: they start from single observations and merge, as in (a). ",code("diana")," is divisive: it starts from one group and splits it; it has no Method."),
+            tags$li(strong("Distance:")," bray for abundances, euclidean for continuous variables (standardise them first when the units differ), jaccard for presence/absence coded 0/1 (with abundances, vegan computes its quantitative form)."),
+            tags$li(strong("Method:")," the linkage (b). ",code("ward.D2")," (default) gives compact groups of similar size. ",code("ward.D")," applies Ward's criterion to unsquared distances (use it only to reproduce older analyses). ",code("median")," and ",code("centroid")," can produce inversions (a merge lower than the previous one). agnes offers only the first five methods.")
+          ),
+          p(strong("How many groups?")," Long vertical branches in the dendrogram suggest well separated groups. The tab 2. Scree Plot gives several diagnostics (Elbow/SMW, Gap, VAT, Silhouette, Stability, Consensus); read them together, with the meaning of the groups."),
+          p(style="font-size: 12px; color: #5f6b75;","iMESc uses ",code("factoextra::hcut")," with the function, method and distance above; the other arguments keep their defaults. Function help pages: ",
+            actionLink(ns("hclust_help"),"hclust"),", ",actionLink(ns("agnes_help"),"agnes"),", ",actionLink(ns("diana_help"),"diana"),".")
+      )
+    ))
   })
   observeEvent(ignoreInit = T,input$diana_help,{
     modal_help("diana")

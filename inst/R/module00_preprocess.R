@@ -106,6 +106,7 @@ tool2_tab12$server<-function(id,vals){
       ))
     })
     observeEvent(input$method_help,{
+      addResourcePath("imesc_www","inst/www")
       method_box<-function(title,color,...){
         div(style=paste0("border-left: 5px solid ",color,"; background: #fafafa; padding: 8px 12px; margin-bottom: 10px;"),
             h4(title,style=paste0("margin-top: 0; color: ",color,";")),...)
@@ -115,6 +116,9 @@ tool2_tab12$server<-function(id,vals){
         withMathJax(div(
           class="formulas",style="line-height: 1.45; font-size: 13px;",
           p("Each method computes limits (or a distance) for every selected variable and, with ",strong("Group by"),", separately within each level of the factor. With ",strong("Detect on")," = log10, log(1+x) or square root, the detection uses the transformed values and the limits are converted back to the original units. ",strong("Flag values")," restricts the univariate methods to the low or the high side."),
+          div(style="text-align: center; margin: 6px 0 14px 0;",
+              tags$img(src="imesc_www/outlier-concepts.png",style="max-width: 100%; height: auto;"),
+              p(em("Default settings, computed with the functions of this tool on synthetic data. (a) A gross error inflates the SD, so the z-score misses two moderate outliers (masking); (b) the Hampel filter flags a value that is unusual for its period; (c) Mahalanobis flags an unusual combination of ordinary values; (d) the effect of each Action on the same flags."),style="font-size: 12px; color: #5f6b75; margin-top: 4px;")),
           method_box("IQR (Tukey fences)","#05668D",
                      p("$$Q_1 - k\\,\\mathrm{IQR} \\le x_i \\le Q_3 + k\\,\\mathrm{IQR}, \\qquad \\mathrm{IQR}=Q_3-Q_1$$"),
                      p("Values outside the fences are flagged. ",strong("k = 1.5")," marks mild outliers and ",strong("k = 3")," extreme outliers (Tukey 1977). The quartiles can be changed (e.g. 0.10 and 0.90 for wider fences). Makes no assumption of normality and is little affected by the outliers themselves, but on skewed variables it flags many values of the long tail: use Detect on = log10 for such variables. Score: distance beyond the fence, in IQR units.")),
@@ -133,10 +137,10 @@ tool2_tab12$server<-function(id,vals){
                      p("The number of outliers is the largest j with \\(R_j>\\lambda_j\\). A formal test for up to r (Max outliers) outliers in approximately normal data; it avoids the masking of the simple z-score.")),
           method_box("Hampel filter (time series)","#2f6f3e",
                      p("$$|x_t-\\mathrm{med}_t|>k\\cdot\\mathrm{MAD}_t$$"),
-                     p("\\(\\mathrm{med}_t\\) and \\(\\mathrm{MAD}_t\\) are computed in a moving window with the w neighbouring time steps on each side (Half window), ordered by the Time column. It finds spikes that are unusual for their period but not extreme for the whole series (e.g. a summer value in winter). With several sites, use Group by = site so that each series is filtered separately. Usual k = 3.")),
+                     p("\\(\\mathrm{med}_t\\) and \\(\\mathrm{MAD}_t\\) are computed in a moving window with the w neighbouring observations on each side (Half window), ordered by the Time column; with irregular sampling the window covers a variable time span, and at the ends of a series it is one-sided. It finds spikes that are unusual for their period but not extreme for the whole series (e.g. a summer value in winter). With several sites, use Group by = site so that each series is filtered separately. Usual k = 3.")),
           method_box("Mahalanobis distance (multivariate)","#8a4f9e",
                      p("$$D_i^2=(\\mathbf{x}_i-\\boldsymbol{\\mu})^{\\top}\\,\\boldsymbol{\\Sigma}^{-1}\\,(\\mathbf{x}_i-\\boldsymbol{\\mu}), \\qquad D_i^2>\\chi^2_{p,\\,1-\\alpha}$$"),
-                     p("Flags observations with an unusual combination of values, considering the correlations among the p variables, even when each value alone is ordinary. The cutoff is the chi-square quantile with p degrees of freedom. Uses complete observations and needs more observations than variables; constant or collinear variables make \\(\\boldsymbol{\\Sigma}\\) singular. The classical \\(\\boldsymbol{\\mu}\\) and \\(\\boldsymbol{\\Sigma}\\) are pulled by the outliers."),
+                     p("Flags observations with an unusual combination of values, considering the correlations among the p variables, even when each value alone is ordinary. The cutoff is the chi-square quantile with p degrees of freedom. Uses complete observations and needs at least p + 2 of them; constant or collinear variables make \\(\\boldsymbol{\\Sigma}\\) singular. The classical \\(\\boldsymbol{\\mu}\\) and \\(\\boldsymbol{\\Sigma}\\) are pulled by the outliers."),
                      p(strong("Robust version:")," \\(\\boldsymbol{\\mu}\\) and \\(\\boldsymbol{\\Sigma}\\) are re-estimated iteratively without the 25% most distant observations, and \\(\\boldsymbol{\\Sigma}\\) is rescaled so that \\(\\mathrm{median}(D^2)=\\chi^2_{p,\\,0.5}\\). The outliers then stand out instead of masking each other. The Q-Q plot compares the distances with the chi-square distribution."))
         ))
       ))
@@ -619,7 +623,7 @@ tool1$ui <- function(id) {
       strong("Factor-Attribute:"),
       tiphelp_icon(
         actionLink(ns("labhelp"), icon("fas fa-question-circle")),
-        "csv or xlsx file containg the factors for your data, which will be used for labeling, grouping and viewing the results. It can contain as many factors as you want.", "right"
+        "Optional csv or xlsx file with the factors of the observations (e.g. site, season, habitat), used for labeling, grouping and filtering. The first column must contain the observation labels; every other column is read as a factor. It can contain as many factors as you want.", "right"
       )
     ),
 
@@ -2479,7 +2483,7 @@ tool2_menu_tabs<-function(){
   }
   tabs<-append(tool2_tabs,list(tip("Spatio-temporal Features","Create spatial and spatio-temporal predictors from Numeric-, Coords-, and Temporal-Attributes.")),after=10)
   tabs<-append(tabs,list(tip("Outlier Handling","Detect, inspect and treat outliers (univariate, temporal and multivariate methods).")),after=11)
-  tabs<-append(tabs,list(tip("SMOTE","Balance classes by creating synthetic observations from Numeric-Attribute variables.")),after=12)
+  tabs<-append(tabs,list(tip("SMOTE","Create synthetic training rows of rare classes (classification) or of rare response values (regression, SMOTER).")),after=12)
   tabs<-append(tabs,list(tip("Classic Statistics","Classic statistical tests of the Datalist variables (e.g. t test, ANOVA, PERMANOVA).")),after=14)
   # numbered as in the menu
   lapply(seq_along(tabs),function(i) span(paste0(i,". "),tabs[[i]]))
@@ -2800,7 +2804,7 @@ tool2_tab2$ui <- function(id) {
           ns("fill"),
           span(
             "Fill missings",
-            tiphelp("Fills missing columns with NAs. If not checked, restrict data to common columns/rows from the selected Datalists")
+            tiphelp("Checked: keeps every column (when joining rows) or every observation (when joining columns), filling with NA where a Datalist has no value. Unchecked: keeps only the columns or observations common to all selected Datalists.")
           ),
           TRUE
         )
@@ -3141,7 +3145,7 @@ tool2_tab3$ui <- function(id) {
           ns("cutfacs"),
           span(
             "Cut into intervals",
-            tiphelp("Divides numeric values into intervals using base R's cut function.", "right")
+            tiphelp("Checked: each column is divided into equal-width intervals (base R cut) and each interval becomes a level. Unchecked: each distinct value becomes a level.", "right")
           ),
           FALSE
         ),
@@ -3552,6 +3556,7 @@ tool2_tab3$server <- function(id, vals) {
         modalDialog(
           title = "Methods for estimating the initial number of bins",
           easyClose = TRUE,
+          p("These rules only suggest the initial number of intervals of each column; you can change it above the levels of each column before converting. The intervals have equal width."),
           fluidRow(
             class = "mp0",
             tags$style(HTML(".formulas div.MathJax_Display{text-align:left !important;color:gray;white-space:normal;font-size:11px}")),
@@ -5528,13 +5533,13 @@ tool2_tab5$ui<-function(id){
                                  column(6,class="mp0",
                                         uiOutput(ns('datalist_conc')),
                                         uiOutput(ns('concac_factors')),
-                                        textInput(ns("collapse"),span("Collapse", tiphelp("Specify a character to use as a separator when concatenating the selected columns.")),"-"),
+                                        textInput(ns("collapse"),span("Collapse", tiphelp("Separator placed between the joined values, e.g. - gives Coastal-Summer. Also used between a column-name prefix and its value, and before a Prefix or after a Suffix.")),"-"),
 
-                                        checkboxInput(ns('col_as_pref'),span("Use column names as prefix:", tiphelp("Enable this option to use column names as prefixes for the concatenated values.")),F),
+                                        checkboxInput(ns('col_as_pref'),span("Use column names as prefix:", tiphelp("Puts the column name before the value of the chosen columns, e.g. Zone-Coastal.")),F),
                                         div(style="padding-left: 15px",
                                             uiOutput(ns('col_suff'))
                                         ),
-                                        checkboxInput(ns("add_prefsuf"),span("Add Prefix/Suffix", tiphelp("Enable this option to add custom prefixes or suffixes to the concatenated values.")),F),
+                                        checkboxInput(ns("add_prefsuf"),span("Add Prefix/Suffix", tiphelp("Adds a fixed text at the start (Prefix) or end (Suffix) of every new level.")),F),
                                         div(style="padding-left: 15px",
                                             textInput(ns("prefix"),"Prefix:",""),
                                             textInput(ns("suffix"),"Suffix:","")
@@ -6118,7 +6123,7 @@ tool2_tab7<-list()
 tool2_tab7$ui<-function(id){
   ns<-NS(id)
   div(class="p10",
-      div(strong("Transpose Datalist")),
+      div(strong("Transpose Datalist"),tiphelp("Swaps rows and columns: observations become variables and variables become observations. The Factor-Attribute is transposed too; the Coords- and Temporal-Attributes are removed, because they describe the original rows.")),
       div(class="half-drop p20",style="display: flex",
           uiOutput(ns('datalist')),
           actionButton(ns("run_transpose"),"Apply",icon=icon("sync"))
@@ -6346,7 +6351,7 @@ tool2_tab8$ui<-function(id){
                       4,class="mp0",
 
                       div(
-                        numericInput(ns("st_simplify"),span("Simplify:",tipright('Specify a tolerance (in meters) to simplify geometries for faster visualization')),value=NA,step=0.01),
+                        numericInput(ns("st_simplify"),span("Simplify:",tipright('Tolerance used to simplify the shapes in the plot, for faster drawing (in metres for longitude/latitude shapes). It affects only the plot: the saved shape is not simplified.')),value=NA,step=0.01),
                         uiOutput(ns('filter_features')),
                         pickerInput(
                           ns("crop_shapes"),
@@ -6885,7 +6890,16 @@ tool2_tab8$server<-function(id,vals){
         modalDialog(
           title="Shapefiles",
           easyClose = T,
-          shp_help()
+          div(
+            p("A shapefile stores the geometry (points, lines or polygons) and the attributes of geographic features in several files with the same name and different extensions, e.g. basin.shp, basin.shx, basin.dbf and basin.prj. Select all of them together in the upload box."),
+            tags$ul(
+              tags$li(strong(".shp"),": the geometry; required."),
+              tags$li(strong(".shx"),": the index of the geometry; required."),
+              tags$li(strong(".dbf"),": the attribute table; required."),
+              tags$li(strong(".prj"),": the coordinate system; strongly recommended. The shape is converted to longitude/latitude (WGS84). Without .prj, the shape is accepted only if its coordinates are within the longitude/latitude range, and they are then taken as WGS84.")
+            ),
+            p(em("Only one shapefile can be read at a time."))
+          )
         )
       )
     })
@@ -7433,12 +7447,13 @@ tool2_tab9$ui <- function(id){
                   iMESc keeps the result as a temporal variable, using a representative date for each resolution:
                 </p>
                 <ul style='padding-left: 18px; margin-bottom: 6px;'>
+                  <li><strong>Day:</strong> the date, without the time of day.</li>
                   <li><strong>Year:</strong> first day of the year.</li>
                   <li><strong>Month:</strong> first day of the month.</li>
                   <li><strong>Week:</strong> Monday of that week.</li>
                   <li><strong>Quarter:</strong> first day of the quarter.</li>
                   <li><strong>Semester:</strong> first day of the semester.</li>
-                  <li><strong>Season:</strong> first day of the corresponding Southern Hemisphere season.</li>
+                  <li><strong>Season:</strong> first day of the Southern Hemisphere season: 1 Dec (summer; January and February belong to the summer that started in the previous December), 1 Mar (autumn), 1 Jun (winter), 1 Sep (spring).</li>
                 </ul>
                 <p>
                   The original temporal column is preserved, and the new column is added to the Temporal-Attribute.
@@ -7986,7 +8001,8 @@ tool2_tab10$ui<-function(id){
         div(
           div(
 
-            h3(strong("Temporal Features")),
+            h3(strong("Temporal Features"),
+               tiphelp_icon(actionLink(ns("help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 18px;"),"Click for more details","right")),
             column(6,class="mp0",
                    box_caret(
                      ns('feature-time'),
@@ -8270,6 +8286,33 @@ tool2_tab10$server<-function(id,vals){
 
     observeEvent(input$exit_tool10,{
       vals$exit_tool10<-input$exit_tool10
+    })
+    observeEvent(input$help,{
+      addResourcePath("imesc_www","inst/www")
+      showModal(modalDialog(
+        title="Temporal Features",easyClose=TRUE,footer=modalButton("Close"),size="l",
+        div(style="line-height: 1.45; font-size: 13px;",
+            div(style="border-left: 5px solid #81b37a; background: #f5faf3; padding: 12px 14px; margin-bottom: 12px;",
+                h4("What it is for",style="margin-top: 0; color: #2f6f3e;"),
+                p("Creates predictors from the history of each Numeric-Attribute variable: past values (lags), a smoothed memory, rolling summaries, changes, anomalies, cumulative values and calendar cycles. Environmental responses often depend on what happened before the sampling (e.g. chlorophyll responding to river discharge with a delay), but most models only see the values of the same row: these features give the model that memory."),
+                p("Each variable is treated as a ",strong("series"),": its observations sorted by the ",strong("Temporal column"),", with one series per location when ",strong("Group by coordinates")," is checked, so that lags and windows never cross locations. The value of a feature at observation t summarises other observations of the same series.")),
+            div(style="text-align: center; margin: 6px 0 14px 0;",
+                tags$img(src="imesc_www/temporal-features-windows.png",style="max-width: 100%; height: auto;"),
+                p(em("Observations used by each step to compute its value at observation t. With Past values only, Trend, Change, Anomaly and Cumulative move one step back, as shown for Trend. Lagged Exponential Decay and Cumulative reach back to the first observation of the series."),style="font-size: 12px; color: #5f6b75; margin-top: 4px;")),
+            div(style="padding: 10px 12px; background: #fff8e6; border-left: 5px solid #c3a53b; margin-bottom: 12px;",
+                h4("Before using the features",style="margin-top: 0; color: #7a5a00;"),
+                tags$ul(
+                  tags$li(strong("Leakage."), " A feature of the response that uses its value at t (orange in the figure) or later (red) gives the model the answer it should predict, and the validation looks better than the real performance. Keep ",strong("Past values only")," checked for features of the response and for forecasting; uncheck it only for predictors that are measured at time t."),
+                  tags$li(strong("Lead"), " contains future values: use it only as the response of a forecasting model (e.g. chl_lead1 to predict next month's chlorophyll), never as a predictor."),
+                  tags$li(strong("Observations, not calendar time."), " Lags, leads and windows count observations of the series: with irregular sampling, lag1 is the previous sample, whatever its date. Make the series regular first (e.g. monthly means with Aggregate) when a lag must mean a fixed interval."),
+                  tags$li(strong("Missing values."), " The first observations of each series have no history and the last ones have no lead: they receive NA. Remove these rows (Filter observations > Remove NAs) before modelling."))),
+            h4("How to use",style="color: #05668D;"),
+            p("1. ",strong("Setup:")," choose the Datalist, the Variables and the Temporal column (a full date or date-time)."),
+            p("2. ",strong("Feature steps:")," open a step, set its options and click ",strong("Add"),". Each step keeps the Variables and the Prefix selected when it was added, so different steps can use different variables."),
+            p("3. ",strong("Output:")," check the Recipe, click ",strong("Preview"),", then ",strong("Create"),". ",strong("Append")," adds the new columns to the Datalist; ",strong("New datalist")," keeps only the new columns."),
+            p(em("The new variables are recorded in the Datalist, so that the temporal validation of Supervised Algorithms can flag predictors and horizons with leakage."))
+        )
+      ))
     })
 
     data_x<-reactive({
@@ -9130,7 +9173,8 @@ tool2_tab11$ui<-function(id){
           .tool2_tab11 .feature-subtitle { font-weight: 700; margin: 4px 0 6px 0; }
         ")),
         div(class="tool2_tab11",
-            h3(strong("Spatio-temporal Features")),
+            h3(strong("Spatio-temporal Features"),
+               tiphelp_icon(actionLink(ns("help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 18px;"),"Click for more details","right")),
             column(6,class="mp0",
                    box_caret(
                      ns('st-setup'),
@@ -9196,9 +9240,9 @@ tool2_tab11$ui<-function(id){
                                    numericInput(ns("spatial_k"),tiphelp5("k","Number of nearest neighbors."),value=5,min=1,step=1)
                                ),
                                div(id=ns("spatial_radius_box"),
-                                   numericInput(ns("spatial_radius"),tiphelp5("Radius","Distance radius in coordinate units."),value=1,min=0,step=.1)
+                                   numericInput(ns("spatial_radius"),tiphelp5("Radius","Distance radius, in the units of the coordinates (degrees for longitude/latitude)."),value=1,min=0,step=.1)
                                ),
-                               checkboxInput(ns("spatial_same_time"),tiphelp5("Same time","If a temporal column exists, summarize only neighbors observed at the same time. This may leak information in temporal prediction if same-time neighbor values are unknown."),value=FALSE),
+                               checkboxInput(ns("spatial_same_time"),tiphelp5("Same time","Checked: only neighbours with the same value of the Temporal column. Unchecked: neighbours from any date, earlier or later. Same-time values leak in forecasting when they are not known at prediction time."),value=FALSE),
                                checkboxGroupInput(ns("spatial_stats"),tiphelp5("Summaries","Summaries calculated from neighbor values."),choices=c("Mean"="mean","Median"="median","SD"="sd","Min"="min","Max"="max"),selected=c("mean")),
                                div(class="feature-actions save_changes",actionButton(ns("add_spatial_lag"),span("Add",icon("plus"))))
                            )
@@ -9220,7 +9264,7 @@ tool2_tab11$ui<-function(id){
                                    numericInput(ns("anom_k"),tiphelp5("k","Number of nearest neighbors."),value=5,min=1,step=1)
                                ),
                                div(id=ns("anom_radius_box"),
-                                   numericInput(ns("anom_radius"),tiphelp5("Radius","Distance radius in coordinate units."),value=1,min=0,step=.1)
+                                   numericInput(ns("anom_radius"),tiphelp5("Radius","Distance radius, in the units of the coordinates (degrees for longitude/latitude)."),value=1,min=0,step=.1)
                                ),
                                checkboxGroupInput(ns("anom_types"),tiphelp5("Types","Current value minus neighborhood mean or median."),choices=c("Current minus spatial mean"="mean","Current minus spatial median"="median"),selected="mean"),
                                div(class="feature-actions save_changes",actionButton(ns("add_spatial_anomaly"),span("Add",icon("plus"))))
@@ -9241,7 +9285,7 @@ tool2_tab11$ui<-function(id){
                                    numericInput(ns("st_k"),tiphelp5("k","Number of nearest neighbors at the lagged time."),value=5,min=1,step=1)
                                ),
                                div(id=ns("st_radius_box"),
-                                   numericInput(ns("st_radius"),tiphelp5("Radius","Distance radius in coordinate units."),value=1,min=0,step=.1)
+                                   numericInput(ns("st_radius"),tiphelp5("Radius","Distance radius, in the units of the coordinates (degrees for longitude/latitude)."),value=1,min=0,step=.1)
                                ),
                                checkboxGroupInput(ns("st_stats"),tiphelp5("Summaries","Summaries calculated from lagged neighbor values."),choices=c("Mean"="mean","Median"="median","SD"="sd"),selected="mean"),
                                div(class="feature-actions save_changes",actionButton(ns("add_st_lag"),span("Add",icon("plus"))))
@@ -9295,6 +9339,38 @@ tool2_tab11$server<-function(id,vals){
 
     observeEvent(input$exit_tool11,{
       vals$exit_tool11<-input$exit_tool11
+    })
+    observeEvent(input$help,{
+      addResourcePath("imesc_www","inst/www")
+      risk_row<-function(step,risk) tags$tr(tags$td(strong(step),style="padding: 3px 10px 3px 0; vertical-align: top; white-space: nowrap;"),tags$td(risk,style="padding: 3px 0;"))
+      showModal(modalDialog(
+        title="Spatio-temporal Features",easyClose=TRUE,footer=modalButton("Close"),size="l",
+        div(style="line-height: 1.45; font-size: 13px;",
+            div(style="border-left: 5px solid #81b37a; background: #f5faf3; padding: 12px 14px; margin-bottom: 12px;",
+                h4("What it is for",style="margin-top: 0; color: #2f6f3e;"),
+                p("Creates predictors that describe the surroundings of each observation: the value at the nearest neighbour, summaries of the neighbourhood, the deviation from it, the values of the neighbours at an earlier time, and distances. They help when a response depends on its surroundings (e.g. the salinity of neighbouring stations, or the chlorophyll of the area in the previous month)."),
+                p("Requires a Coords-Attribute. The first two coordinate columns are used and distances are Euclidean, ",strong("in the units of the coordinates"),": with longitude and latitude, distances and ",strong("Radius")," are in degrees. A Temporal column is needed only by ",strong("Same time")," and ",strong("Space-time lag"),".")),
+            div(style="text-align: center; margin: 6px 0 14px 0;",
+                tags$img(src="imesc_www/spatiotemporal-neighbours.png",style="max-width: 100%; height: auto;"),
+                p(em("Neighbours chosen by the tool (k = 4) for one observation, on synthetic sites sampled at two dates. (a) Without Same time, the neighbours can come from any date. (b) With Same time, only from the same date. (c) The Space-time lag uses the previous time level, including the site's own earlier record."),style="font-size: 12px; color: #5f6b75; margin-top: 4px;")),
+            h4("Who is a neighbour",style="color: #05668D;"),
+            tags$ul(
+              tags$li(strong("Nearest, Spatial context, Local anomaly, Distance:")," observations at ",strong("other locations")," (distance greater than 0). When a site was sampled several times, its own records at other dates are never its neighbours."),
+              tags$li(strong("k nearest")," uses the k closest observations; ",strong("radius")," uses all the observations within the distance."),
+              tags$li("In data with repeated sampling, Nearest, Spatial context (without Same time) and Local anomaly ignore the dates: the neighbours can be earlier or later observations (figure, a)."),
+              tags$li(strong("Space-time lag")," uses the observations at an earlier time: with ",strong("Observed time levels"),", lag 1 is the previous distinct value of the temporal column; with ",strong("Real time interval"),", the lag is subtracted from the time value (days for dates, seconds for date-times) and the observations at that time (± Match tolerance) are used. The site's own earlier record is included.")),
+            div(style="padding: 10px 12px; background: #fff8e6; border-left: 5px solid #c3a53b; margin: 12px 0;",
+                h4("Leakage",style="margin-top: 0; color: #7a5a00;"),
+                p("A neighbour value is a valid predictor only if it would be known when the model is used. Neighbours from the test set, from later dates or from the same date in a forecast make the validation optimistic. Never build these features from the response variable."),
+                tags$table(style="font-size: 12.5px;",
+                           risk_row("Distance","Safe: geometry only."),
+                           risk_row("Space-time lag","Past values only: the choice for forecasting, if the temporal column is in chronological order."),
+                           risk_row("Nearest (value), Spatial context","Valid only if the neighbour values are known at prediction time; same-time and mixed-date neighbours leak in forecasting."),
+                           risk_row("Local anomaly","Uses the current value: mainly diagnostic.")),
+                p(em("Unlike Temporal Features, this tool does not record the variables it creates, so the leakage check of Supervised Algorithms cannot evaluate them."),style="margin: 6px 0 0 0;")),
+            p(strong("How to use:")," choose the Datalist, the Variables and (optionally) the Temporal column; open a step, set it and click ",strong("Add"),"; then ",strong("Preview")," and ",strong("Create"),". ",strong("Append")," adds the new columns to the Datalist; ",strong("New datalist")," keeps only the new columns.")
+        )
+      ))
     })
 
     # the picker may be empty (toolbar reset, Datalist deleted)
@@ -9867,7 +9943,7 @@ tool2_tab13$ui <- function(id) {
                 uiOutput(ns("smote_settings_ui")),
                 checkboxInput(
                   ns("scale"),
-                  tiphelp5("Scale variables internally", "Recommended when numeric variables use different units or scales."),
+                  tiphelp5("Scale variables internally", "Standardizes the variables (mean 0, SD 1) for the neighbour search, so that variables in large units do not dominate the distances. The new rows are returned in the original units."),
                   value = TRUE
                 )
               ),
@@ -9919,13 +9995,13 @@ tool2_tab13$server <- function(id, vals) {
       )
     }
 
-    smote_help_modal <- function(title, ...) {
+    smote_help_modal <- function(title, ..., size = "m") {
       showModal(
         modalDialog(
           title = title,
           easyClose = TRUE,
           footer = modalButton("Close"),
-          size = "m",
+          size = size,
           div(style = "line-height: 1.45; font-size: 13px;", ...)
         )
       )
@@ -9936,14 +10012,25 @@ tool2_tab13$server <- function(id, vals) {
     })
 
     observeEvent(input$smote_title_help, {
+      addResourcePath("imesc_www", "inst/www")
       smote_help_modal(
-        div(strong("SMOTE"), span(" synthetic observations", style = "font-weight: 400; color: #666;")),
+        div(strong("SMOTE"), span(" synthetic observations of rare cases", style = "font-weight: 400; color: #666;")),
         div(
           style = "border-left: 5px solid #81b37a; background: #f5faf3; padding: 12px 14px; margin-bottom: 12px;",
-          h4("What this tool does", style = "margin-top: 0; color: #2f6f3e;"),
-          p("SMOTE creates new synthetic rows by interpolating between similar observations. It is useful when important cases are rare, so a model might otherwise learn mostly from the most common cases."),
-          p("The new rows are not copied observations. Each one is placed between an observed row and one of its nearest neighbors, using the selected numeric variables."),
-          p(strong("Datalist X"), " supplies the predictor variables and, when available, the coordinates and temporal information. ", strong("Datalist Y"), " supplies the response variable. Y must contain all observation IDs present in X; extra rows in Y are ignored.")
+          h4("What it is for", style = "margin-top: 0; color: #2f6f3e;"),
+          p("When a class (e.g. a rare habitat) or a range of the response (e.g. very high chlorophyll) has few observations, a model learns mostly from the common cases and predicts the rare ones poorly. SMOTE adds synthetic rows of the rare cases, so that the model sees them more often during training."),
+          p("Each new row is placed at a random point of the segment between an observed row (the seed) and one of its k nearest neighbours of the same group, in the space of the selected numeric variables. The rows are interpolated, not copied.")
+        ),
+        div(
+          style = "text-align: center; margin: 6px 0 14px 0;",
+          tags$img(src = "imesc_www/smote-concept.png", style = "max-width: 100%; height: auto;"),
+          p(em("Default settings (Classic SMOTE, k = 5, Balance to largest group) on synthetic data. (a) Class B is rare. (b) A new row is placed at a random fraction u of the segment between a seed and one of its k nearest neighbours of the same class. (c) Class B grows to the size of class A; class A is not reduced. (d) Synthetic rows are created from the training observations only; the test rows keep the original class proportions."), style = "font-size: 12px; color: #5f6b75; margin-top: 4px;")
+        ),
+        div(
+          style = "margin-bottom: 12px; padding: 10px 12px; background: #fff8e6; border-left: 5px solid #c3a53b;",
+          h4("Use it on the training observations only", style = "margin-top: 0; color: #7a5a00;"),
+          p("SMOTE writes a new Datalist from all the rows of Datalist X; it is not applied inside the resamples of Supervised Algorithms. Synthetic rows built from test observations, or evaluated in the test set or in cross-validation folds, make the validation optimistic. Create the partition first (Data partition), keep the training rows (Filter observations > Filter by factors), run SMOTE on them, and evaluate the model on the original test rows."),
+          p("Synthetic rows are not new field samples or satellite observations: use them to train a model, not to describe the data or to map it.")
         ),
         fluidRow(
           column(
@@ -9951,25 +10038,29 @@ tool2_tab13$server <- function(id, vals) {
             div(
               style = "background: #f7f7f7; border-top: 3px solid #05668D; padding: 10px 12px; min-height: 150px;",
               h4("Classification", style = "margin-top: 0; color: #05668D;"),
-              p("Use this when the target is a category, such as presence/absence, habitat type, or class label."),
-              p("The class must be stored in the Factor-Attribute. SMOTE then adds synthetic rows to under-represented classes.")
+              p("The target is a category (e.g. presence/absence, habitat type): a Factor-Attribute column of Datalist Y (", strong("Class factor"), ")."),
+              p("Seeds and neighbours belong to the same class. With the default strategy, every class grows to the size of the largest one. Each class needs at least 2 complete observations.")
             )
           ),
           column(
             6,
             div(
               style = "background: #f7f7f7; border-top: 3px solid #2f6f3e; padding: 10px 12px; min-height: 150px;",
-              h4("Regression", style = "margin-top: 0; color: #2f6f3e;"),
-              p("Use this when the target is numeric, such as abundance, biomass, chlorophyll, temperature, or productivity."),
-              p("SMOTER focuses on rare low and/or high response values, then creates synthetic rows inside those rare ranges.")
+              h4("Regression (SMOTER)", style = "margin-top: 0; color: #2f6f3e;"),
+              p("The target is numeric (e.g. abundance, chlorophyll): a Numeric-Attribute variable of Datalist Y (", strong("Response variable"), ")."),
+              p("The lowest and/or highest values of the response form rare regions (", strong("Rare range"), ", ", strong("Rare quantile"), "). New rows are created inside each rare region, and their response is interpolated with the same fraction u. Each rare region needs at least 2 complete observations.")
             )
           )
         ),
         div(
-          style = "margin-top: 12px; padding: 10px 12px; background: #fff8e6; border-left: 5px solid #c3a53b;",
-          h4("Important interpretation", style = "margin-top: 0; color: #7a5a00;"),
-          p("Synthetic rows help the modelling step see rare situations more often. They should not be interpreted as new field samples or new satellite observations."),
-          p("If coordinates or dates are interpolated, they are metadata positions for the synthetic rows. They make the Datalist usable by spatial or temporal tools, but they are still synthetic metadata.")
+          style = "margin-top: 12px; padding: 10px 12px; background: #f7f7f7; border-left: 5px solid #05668D;",
+          h4("Data and output", style = "margin-top: 0; color: #05668D;"),
+          tags$ul(
+            tags$li(strong("Datalist X"), " supplies the predictors and, when available, the Coords- and Temporal-Attributes. ", strong("Datalist Y"), " supplies the target; it must contain all observation IDs of X (extra rows in Y are ignored)."),
+            tags$li("The new Datalist keeps only the selected predictors (and the response, in regression). Observations with missing values in these variables (or in the class) are left out."),
+            tags$li("Synthetic rows are named SMOTE_1, SMOTE_2, ... (SMOTER_1, ... in regression). The factor SMOTE_source marks original and synthetic rows; in regression, SMOTER_region gives the region of the response of every row. The other factors of synthetic rows are NA."),
+            tags$li("Coordinates and dates of synthetic rows are NA unless ", strong("Interpolate Coords-Attribute"), " / ", strong("Interpolate Temporal-Attribute"), " are checked.")
+          )
         ),
         div(
           style = "margin-top: 12px; padding: 10px 12px; background: #f7f7f7; border-left: 5px solid #777;",
@@ -9994,7 +10085,8 @@ tool2_tab13$server <- function(id, vals) {
               "In Progress in Artificial Intelligence, Lecture Notes in Computer Science, 8154, 378-389. https://doi.org/10.1007/978-3-642-40669-0_33"
             )
           )
-        )
+        ),
+        size = "l"
       )
     })
 
@@ -10010,19 +10102,20 @@ tool2_tab13$server <- function(id, vals) {
     observeEvent(input$strategy_help, {
       smote_help_modal(
         "Oversampling strategy",
-        p("All classes (classification) or all selected rare regions (regression) are oversampled; there is no selection of classes."),
-        p(strong("Balance to largest group"), " increases every class or rare region until it has the same size as the largest group."),
-        p(strong("Percent per group"), " adds a percentage of synthetic observations relative to the current size of each group, including the largest class in classification. With 100%, a group with 20 observations receives 20 synthetic observations."),
-        p(strong("Ratio of largest group"), " targets a fraction of the largest group size; groups already at or above the target are not changed. A ratio of 0.5 targets half of the largest group; 1 targets equality with the largest group.")
+        p("Sets how many synthetic rows each group receives. The groups are the classes (classification) or the rare regions (regression); all of them are oversampled, there is no selection of groups."),
+        p(strong("Balance to largest group"), " (default): every group grows to the size of the largest one."),
+        p(strong("Ratio of largest group"), ": groups smaller than Ratio x the largest group grow to that size; larger groups are not changed. Ratio = 0.5 targets half of the largest group; 1 is the same as Balance."),
+        p(strong("Percent per group"), ": each group receives N (%) of its own size in new rows; 100% doubles it (20 observations receive 20 new rows). In classification this includes the largest class. In the Borderline modes, the percentage applies to the boundary observations of the class."),
+        p(em("Regression: the largest group is usually the Regular range (the observations outside the rare tails). With Rare quantile = 0.1, Balance enlarges the rare region about nine times; use Ratio or Percent for a milder oversampling."))
       )
     })
 
     observeEvent(input$mode_help, {
       smote_help_modal(
         "Classification mode",
-        p(strong("Classic SMOTE"), " creates synthetic observations between a minority-class observation and one of its same-class nearest neighbors."),
-        p(strong("Borderline-SMOTE 1"), " focuses generation on minority observations near class boundaries, where many neighbors belong to other classes."),
-        p(strong("Borderline-SMOTE 2"), " also focuses on boundary observations, but can generate part of the synthetic points toward nearby majority observations. This is more aggressive and should be inspected carefully.")
+        p(strong("Classic SMOTE"), " (Chawla et al. 2002): every observation of the class is a seed; new rows are placed towards one of its k nearest neighbours of the same class."),
+        p(strong("Borderline-SMOTE 1"), " (Han et al. 2005): only observations near the class boundary are seeds, i.e. those for which at least half, but not all, of their ", strong("k full"), " nearest neighbours in the whole data belong to other classes. Observations whose k full neighbours all belong to other classes are treated as noise and are not seeds. A class without boundary observations uses Classic SMOTE."),
+        p(strong("Borderline-SMOTE 2"), ": as Borderline-SMOTE 1, but half of the new rows of each seed are placed towards its nearest observation of another class, at most halfway. More aggressive: inspect the result.")
       )
     })
 
@@ -10031,7 +10124,7 @@ tool2_tab13$server <- function(id, vals) {
         "Rare response range",
         p("SMOTER needs to know which part of the continuous response is under-represented or analytically important."),
         p(strong("High values"), " oversamples only the upper tail of the response. ", strong("Low values"), " oversamples only the lower tail. ", strong("Low and high values"), " oversamples both tails."),
-        p("The rare quantile defines where those tails begin.")
+        p("The Rare quantile defines where those tails begin. Seeds and neighbours come from the same rare region; neighbours are searched with the predictors and the response, and the response of each new row is interpolated with the same fraction as its predictors.")
       )
     })
 
@@ -10201,7 +10294,7 @@ tool2_tab13$server <- function(id, vals) {
       }
       pickerInput_fromtop(
         session$ns("vars"),
-        tiphelp5("Predictors", "Numeric-Attribute variables used as predictors to generate synthetic observations. Leave all selected to use the available Numeric-Attribute variables."),
+        tiphelp5("Predictors", "Numeric-Attribute variables of Datalist X used to find the neighbours and to interpolate the new rows (all by default). Only these variables are kept in the new Datalist, and observations with missing values in them are left out."),
         choices = vars,
         selected = vars,
         multiple = TRUE,
@@ -10574,25 +10667,26 @@ tool2_tab14$server<-function(id,vals){
             p(
               div(class="code_help",
                   h4("Run Custom R Scripts"),
-                  div("Execute custom R scripts using user-created Datalists within iMESc. Saved Datalists are accessible from the ", code("saved_data"), " object."),
-                  div("Example: ")),
+                  div("Runs R code on the Datalists of the session. Type the code, click [run] (Ctrl+R) and read the value of the last expression, or the error, in the Console; [clear] (Ctrl+L) empties both."),
+                  div("The Datalists are in the list ", code("saved_data"), ". Each Datalist is a data.frame (the Numeric-Attribute); the other attributes are R attributes: ", code('"factors"'), ", ", code('"coords"'), ", ", code('"time"'), ", ", code('"base_shape"'), ", ", code('"layer_shape"'), "."),
+                  div("Examples: ")),
               div(class = "custom-div",
-                  code("names(saved_data)"), span(" #Lists the names of the Datalists.",class="comment")),
+                  code("names(saved_data)"), span(" # names of the Datalists",class="comment")),
               div(class = "custom-div",
                   div(code('attr(saved_data[["nema_araca"]],"factors")'),
-                      span(class="comment","#acess the Factor-Attribute, where 'nema_araca' is the Datalist name")),
+                      span(class="comment"," # Factor-Attribute of the Datalist 'nema_araca'")),
                   div(code('attr(saved_data[["nema_araca"]],"coords")'),
-                      span(class="comment","#acess the Coords-Attribute"))
+                      span(class="comment"," # its Coords-Attribute"))
               )),
             hr(),
-            p(     h4("Modify permanently iMESc objects"),
-                   div(class="code_help",div("Users can also modify Datalists permanently using ", code("vals$saved_data"), "."),
+            p(     h4("Changing the Datalists"),
+                   div(class="code_help",div("Any assignment to ", code("saved_data"), " (or to ", code("vals$saved_data"), ", the same object) changes the Datalists of the session immediately."),
                        div("Example: ")),
                    div(class = "custom-div",
-                       code('names(vals$saved_data)[1] <- "new name"'), span(class="comment","#Modifies the name of the first Datalist.")),
+                       code('names(saved_data)[1] <- "new name"'), span(class="comment"," # renames the first Datalist")),
 
                    div(class = "alert_warning",
-                       strong("Caution:"), " These modifications are permanent and cannot be undone. Proceed with caution."
+                       strong("Caution:"), " these changes are permanent and cannot be undone. Create a Savepoint before running code that modifies Datalists."
                    )
             )
           )
@@ -11873,12 +11967,12 @@ tool2_tab17$server<-function(id,vals){
 tool3$ui <- function(id){
 
   tips <- list(
-    "Remove rows with missing values",
-    "Keep only rows matching IDs from another dataset",
-    "Filter rows by selected factors.",
-    "Select or remove rows manually.",
-    "Remove rows with zero variance",
-    "Filter rows by temporal attributes."
+    "Remove the observations with at least one missing value (NA) in the Numeric-Attribute.",
+    "Keep only the observations whose IDs also exist in another Datalist.",
+    "Keep the observations of the selected levels of one or more factors.",
+    "Select or remove observations one by one.",
+    "Remove the observations whose values are all equal across the variables (e.g. a sample with zero in every species).",
+    "Keep the observations within a period of a Temporal-Attribute column."
   )
 
   tips <- get_tips(tips)
@@ -12858,11 +12952,11 @@ tool3$server <- function(id, vals = NULL){
 # It allows users to perform tasks such as individual column selection, removal based on values,
 # correlation-based filtering, and identification/removal of columns with zero or near-zero variance.
 tool4$ui<-function(id){
-  tips<-list("Remove numeric variables contributing less than a specified percentage of the total sum across all observations.",
-             "Manually select numeric variables based on column names.",
-             "Removes highly correlated variables using findCorrelation function from the caret package",
-             "Identifies and eliminates variables with near-zero variance using the nearZeroVar function from the caret package.",
-             "Remove columns with zero variance")
+  tips<-list("Remove rare variables (low total or low frequency, or present in a single observation), mainly for abundance or count data.",
+             "Clear the variables to remove.",
+             "Remove one variable of each highly correlated pair (caret findCorrelation).",
+             "Remove variables with almost the same value in every observation (caret nearZeroVar).",
+             "Remove variables with a single value (zero variance).")
   tips<-get_tips(tips)
   ns<-NS(id)
   div(class="nav-tools",
@@ -12875,13 +12969,13 @@ tool4$ui<-function(id){
         tabPanel(span("Value-based removal", tips[1]),
                  div(class="check_input",
                      div(
-                       span(tipify_ui( icon(verify_fa=FALSE,name=NULL,class="fas fa-question-circle"),"Removes variables whose total is less than x percent of the total of all variables","bottom"),
+                       span(tipify_ui( icon(verify_fa=FALSE,name=NULL,class="fas fa-question-circle"),"Removes variables whose total (sum over all observations) is less than x% of the total of the Numeric-Attribute: variables with a low overall contribution, e.g. very rare species.","bottom"),
                             inline(checkboxInput(ns("rareabund"),'Abund<',F, width="80px")),
                             inline(hidden(div(id=ns("pc1"),inline(numericInput(ns('pct_abund'), NULL, value =0.1, width="100px")),'%'))))
                      ),
                      uiOutput(ns('print_rareabund')),
                      div(
-                       span(tipify_ui( icon(verify_fa=FALSE,name=NULL,class="fas fa-question-circle"),"Remove variables occurring in less than  x-percent of the number of samples"),
+                       span(tipify_ui( icon(verify_fa=FALSE,name=NULL,class="fas fa-question-circle"),"Removes variables present (non-zero) in no more than x% of the observations (the count is rounded): rarely occurring variables."),
                             inline(checkboxInput(ns("rarefreq"),"Freq<",F, width="80px")),
                             inline(hidden(div(id=ns("pc2"),inline(numericInput(ns('pct_freq'), NULL, value =0.1, width="100px")),"%")))
                        ),
@@ -12896,13 +12990,13 @@ tool4$ui<-function(id){
         ),
         tabPanel(span("Correlation based", tips[3]),
                  div(class="half-drop",style="padding-top: 10px",
-                     div(span("Correlation-based removal",tiphelp("Removes variables using the function findCorrelation from caret package. The absolute values of pair-wise correlations are considered. If two variables have a high correlation, the function looks at the mean absolute correlation of each variable and removes the variable with the largest mean absolute correlation. Argument exact is fixed TRUE, which means that the function re-evaluates the average correlations at each step.")),
+                     div(span("Correlation-based removal",tiphelp("Reduces redundancy among predictors (function findCorrelation of the caret package). When two variables are correlated above the Cutoff (absolute value), the one with the largest mean absolute correlation with all the variables is removed; the mean correlations are recalculated after each removal (exact = TRUE).")),
                          div(style="display: flex",
                              selectInput(ns("cor_method"),
-                                         span("Method",tiphelp("correlation coefficient to be computed")),choices= c("pearson", "kendall", "spearman"),width ="30%"),
-                             numericInput(ns("cor_cutoff"),span("Cutoff",tiphelp("The pair-wise absolute correlation cutoff","right")),value =0.9,min=0.1,max=1,step=.1,width ="30%")),
+                                         span("Method",tiphelp("Correlation coefficient: pearson (linear), spearman or kendall (rank-based, monotonic).")),choices= c("pearson", "kendall", "spearman"),width ="30%"),
+                             numericInput(ns("cor_cutoff"),span("Cutoff",tiphelp("Absolute pair-wise correlation above which one of the two variables is removed (default 0.9).","right")),value =0.9,min=0.1,max=1,step=.1,width ="30%")),
                          div(style="display: flex",
-                             selectInput(ns("cor_use"), span("Use",tiphelp("method for computing covariances in the presence of missing values","right")),choices=c( "complete.obs","everything", "all.obs", "na.or.complete", "pairwise.complete.obs"),width ="150px"),
+                             selectInput(ns("cor_use"), span("Use",tiphelp("How missing values are handled in the correlations (argument use of cor): complete.obs uses the observations without NA in any variable; pairwise.complete.obs uses, for each pair, the observations complete in both.","right")),choices=c( "complete.obs","everything", "all.obs", "na.or.complete", "pairwise.complete.obs"),width ="150px"),
                              div(id=ns('run_cor_btn'),class="save_changes",style="padding-top: 25px; padding-left: 5px",
                                  actionButton(ns("run_cor"),"RUN >>")
                              )),
@@ -12926,8 +13020,8 @@ tool4$ui<-function(id){
                          )
                      ),
                      div(style="display: flex",
-                         numericInput(ns("freqCut"),span("+ freqCut",tiphelp("the cutoff for the ratio of the most common value to the second most common value","right")),value =95/5,min=0.1,max=1,step=.1),
-                         numericInput(ns("uniqueCut"),span("+ uniqueCut",tiphelp("the cutoff for the percentage of distinct values out of the number of total samples","right")),value =10,min=0.1,max=1,step=.1),
+                         numericInput(ns("freqCut"),span("+ freqCut",tiphelp("Flag when the count of the most common value divided by the count of the second most common value is above this cutoff (default 95/5 = 19).","right")),value =95/5,min=0.1,max=1,step=.1),
+                         numericInput(ns("uniqueCut"),span("+ uniqueCut",tiphelp("Second condition: the percentage of distinct values (out of the number of observations) is below this cutoff (default 10). A variable is flagged when both conditions hold.","right")),value =10,min=0.1,max=1,step=.1),
                          div(id=ns('cut_nvz_btn'),class="save_changes",style="padding-top: 30px; padding-left: 5px",
                              actionButton(ns("cut_nvz"),"Cut >>")
                          )),
@@ -13184,14 +13278,14 @@ tool4$server<-function(id,vals=NULL){
         modalDialog(
           title="Identification of Near Zero Variance Predictors",
           easyClose=TRUE,
-          div(style="overflow: auto; max-height: 350px; text-indent: 20px",
-              p("The 'nearZeroVar' function from the 'caret' package provides functionality for identifying and removing near zero variance predictors. These predictors have either zero variance (i.e., only one unique value) or very few unique values relative to the number of samples, with a large frequency ratio between the most common and second most common values."),
-              p(strong(em("Details provided by the function's help documentation:"))),
-              p("For example, a near zero variance predictor could be a variable that has only two distinct values out of 1000 samples, with 999 of them being the same value."),
-              p("To be flagged as a near zero variance predictor, two conditions must be met. First, the frequency ratio of the most prevalent value over the second most frequent value (referred to as the 'frequency ratio') must exceed a specified threshold (freqCut). Second, the 'percent of unique values' (the number of unique values divided by the total number of samples, multiplied by 100) must be below another specified threshold (uniqueCut)."),
-              p("In the example mentioned above, the frequency ratio would be 999 and the percent of unique values would be 0.0001."),
-              p("For certain models, such as naive Bayes, it may be necessary to check the conditional distribution of predictors to ensure that each class has at least one data point."),
-              p("The 'nzv' function represents the original version of this functionality."),
+          div(style="overflow: auto; max-height: 400px; line-height: 1.45",
+              p("A near-zero variance variable has almost the same value in every observation, e.g. a species present in only a few samples (mostly zeros). It carries little information, and in resampling (cross-validation, bootstrap) a subset of the data can contain only its most common value, which makes it constant and breaks some models."),
+              p("The function nearZeroVar of the caret package flags a variable when both conditions hold:"),
+              tags$ul(
+                tags$li(strong("Frequency ratio > freqCut:")," the count of the most common value divided by the count of the second most common value (default 95/5 = 19)."),
+                tags$li(strong("Percent of unique values < uniqueCut:")," the number of distinct values divided by the number of observations, x 100 (default 10).")),
+              p("Example: a variable with two distinct values in 1000 observations, 999 of them equal, has a frequency ratio of 999 and 0.2% of unique values: it is flagged."),
+              p("Click ",strong("Cut >>")," to see the frequency ratio, the percent of unique values and the flags of each variable, and the number of variables to remove."),
               h4("Reference:"),
               div(style="padding-top: 20px",
                   HTML(paste0(citations))
@@ -13422,8 +13516,8 @@ tool4$server<-function(id,vals=NULL){
 # allowing users to select specific columns and view summaries of pre- and post-transformation data.
 tool5$ui<-function(id){
   tips_transf<-list(
-    "Transform numeric attributes using methods from 'vegan' and 'caret' packages.",
-    "Scale and/or center numeric attributes using the 'scale' function from R base.")
+    "Transform the values of the Numeric-Attribute (vegan and caret methods).",
+    "Scale and/or center the Numeric-Attribute (base R scale).")
   tips_transf<-get_tips(tips_transf)
   transf_label<-sapply(transf_df,function(x) x$label)
   transf_value<-sapply(transf_df,function(x) x$value)
@@ -13447,8 +13541,8 @@ tool5$ui<-function(id){
 
       div(
         div(style="display: flex",
-            checkboxInput(ns("scale"), strong('Scale',tiphelp(" If scale is TRUE then scaling is done by dividing the (centered) columns of x by their standard deviations if center is TRUE, and the root mean square otherwise. If scale is FALSE, no scaling is done.")), F),
-            hidden( checkboxInput(ns("center"), span('Center',tiphelp("If center is TRUE then centering is done by subtracting the column means (omitting NAs) of x from their corresponding columns, and if center is FALSE, no centering is done.")), T))
+            checkboxInput(ns("scale"), strong('Scale',tiphelp("Puts the variables on a common scale (base R scale): each column is divided by its standard deviation (by its root mean square when Center is unchecked). Needed when variables in different units enter the same distance or model (e.g. PCA, k-means, SOM, kNN). Applied to all the columns of the Numeric-Attribute; columns with zero variance are removed.")), F),
+            hidden( checkboxInput(ns("center"), span('Center',tiphelp("Subtracts the mean of each column (omitting NAs), so that every variable has mean 0. With Scale, each variable then has mean 0 and SD 1 (z-scores).")), T))
         ),
         hidden(checkboxInput(ns("scale_summary"),"Show Pre/Post Summary",T)),
         div(style="background: white",uiOutput(ns('print_scale')))
@@ -13647,15 +13741,34 @@ tool5$server<-function(id,vals){
       }
     })
     observeEvent(input$transf_help,{
-      tips_transf_met<-lapply(transf_df,function(x) {
-        p(strong(x$label,":"),x$tooltip,style="text-indent: 20px")
-      })
+      tr_row<-function(name,desc) tags$tr(tags$td(strong(name),style="padding: 3px 12px 3px 0; vertical-align: top; white-space: nowrap;"),tags$td(desc,style="padding: 3px 0;"))
+      tr_group<-function(title,...) list(tags$tr(tags$td(colspan=2,h5(strong(title),style="margin: 10px 0 2px 0; color: #05668D;"))),...)
       showModal(
         modalDialog(
           title="Transformations",
           easyClose = T,
-          div(style="height: 350px; overflow-y:scroll",
-              tips_transf_met
+          size="l",
+          div(style="max-height: 70vh; overflow-y: auto; line-height: 1.45; font-size: 13px;",
+              p("A transformation changes the values of the selected columns before the analyses. Choose it by its purpose: reduce the skewness of a variable, rescale each variable, or weigh the species of a community table. The message below the options says what was applied, with a summary of the values before and after."),
+              tags$table(style="width: 100%;",
+                         tr_group("Reduce skewness (each value separately)",
+                                  tr_row("Log2(x+1), Log10(x+1)","log(x + 1). Compresses large values (e.g. abundances, concentrations); zeros stay 0."),
+                                  tr_row("log2, log10","Anderson et al. (2006): log(x) + 1 for x > 0, zeros stay 0. Not the same as log(x + 1): a presence counts at least 1, so presences weigh more than quantities."),
+                                  tr_row("Sqrt2, Sqrt4","Square root and fourth root: milder than log; the fourth root is common for community data."),
+                                  tr_row("BoxCox","Power transformation estimated for each column to approach a normal distribution (caret). Columns with zeros or negative values are left unchanged."),
+                                  tr_row("YeoJohnson","As Box-Cox, but accepts zero and negative values (caret)."),
+                                  tr_row("expoTrans","Exponential transformation estimated for each column (caret).")),
+                         tr_group("Rescale each variable (column)",
+                                  tr_row("Max","Divides by the maximum of the column."),
+                                  tr_row("Range","Rescales the column to 0 to 1. A constant column (max = min) gives NaN."),
+                                  tr_row("Frequency","Divides by the column total and multiplies by the number of non-zero values, so that the mean of the non-zero values is 1.")),
+                         tr_group("Community tables (rows = samples, columns = species)",
+                                  tr_row("Total","Divides by the row total: relative abundances (proportions) of each sample."),
+                                  tr_row("Hellinger","Square root of the relative abundances (Legendre & Gallagher 2001): suited to PCA, RDA and k-means of species data."),
+                                  tr_row("Chi.square","Divides by the row total and by the square root of the column total (times the square root of the grand total): the chi-square distance of correspondence analysis."),
+                                  tr_row("Presence/Absence","Converts the values to 0 (absence) and 1 (presence)."))),
+              p(em("Transformations apply to the columns selected next to the method. Scale, below, applies to all the columns of the Numeric-Attribute; when both are chosen, drag the blocks in Order of transformations to set which comes first. Total, Hellinger and Chi.square use the sums of the selected columns only."),style="margin-top: 10px;"),
+              p(strong("References: "),"Anderson M.J., Ellingsen K.E., McArdle B.H. (2006) Ecology Letters 9: 683-693. Legendre P., Gallagher E.D. (2001) Oecologia 129: 271-280. Box G.E.P., Cox D.R. (1964) JRSS B 26: 211-252. Yeo I.-K., Johnson R.A. (2000) Biometrika 87: 954-959.",style="font-size: 12px; color: #5f6b75;")
           )
         )
       )
@@ -13720,10 +13833,10 @@ tool6$ui<-function(id){
             selectInput(ns("na_targ"),"Target:", c("Numeric-Attribute","Factor-Attribute")),
             selectInput(ns("na_method"), div("Method:",tipify_ui(actionLink(ns("na_help"),icon("fas fa-question-circle"), type="toggle"),"Click for details","right")),choices=c("knn","bagImpute","medianImpute","pmm","rf","cart")),
             uiOutput(ns('bag_warning')),
-            hidden(numericInput(ns("na_knn"), span("K:",tiphelp("the number of nearest neighbors from the training set to use for imputation")),value=5)),
+            hidden(numericInput(ns("na_knn"), span("K:",tiphelp("Number of most similar observations whose mean replaces each missing value.")),value=5)),
             checkboxInput(ns("na_by_group"),tiphelp5(
               "Impute by group",
-              "Imputes according to a Factor-Attribute column, typically the one created by Data partition (levels training and test). This avoids data leakage: without it, values of the test observations help to fill the training data (and vice versa), which makes model evaluation optimistic. 'Learn from one level' fits the imputation only on the reference level (e.g. training) and applies it to all observations, as a fitted model is applied to new data. 'Each level separately' imputes every level using only its own observations."
+              "Keeps test observations from informing the imputation of training observations (data leakage). Uses a Factor-Attribute column, usually the one created by Data partition. 'Learn from one level' fits on the reference level (e.g. training) and applies to all; 'Each level separately' uses only the observations of each level."
             ),value=FALSE),
             div(id=ns("na_group_opts"),
                 uiOutput(ns("na_group_dl_ui")),
@@ -13805,7 +13918,7 @@ tool6$server<-function(id,vals){
     output$na_group_var_ui<-renderUI({
       choices<-group_choices()
       if(!length(choices)){
-        return(div(em("No Factor-Attribute column without missing values. Create one with Data partition."),style="color: brown; font-size: 11px; white-space: normal"))
+        return(div(em("No suitable Factor-Attribute column (no missing values, 2 or more levels, at most half as many levels as observations). Create one with Data partition."),style="color: brown; font-size: 11px; white-space: normal"))
       }
       part<-choices[grepl("^Partition",choices)]
       selected<-get_selected_from_choices(isolate(input$na_group_var)%||%(if(length(part)) part[1] else NULL),choices)
@@ -13979,41 +14092,50 @@ tool6$server<-function(id,vals){
       res
     })
 
-    imputation_help<-reactive({p_met<-function(method,fun,pakage){
-      p(strong(method,":"), code(fun,paste0("{",pakage,"}")))}
-    df_p<-data.frame(method=c("knn","bagImpute","medianImpute","pmm","rf","cart"),
-                     fun=c(rep("preProcess",3),rep("mice",3)),
-                     pakage=c(rep("caret",3),rep("mice",3)))
-    titles<-lapply(1:nrow(df_p),function(i){p_met(df_p$method[i],df_p$fun[i],df_p$pakage[i])})
-    p_descs<-{c(
-      "k-nearest neighbor imputation is only available for Numeric-Attribute. It is carried out by finding the k closest samples (Euclidean distance) in the dataset. This method automatically centers and scales your data.",
-      "Only available for Numeric-Attribute. Imputation via bagging fits a bagged tree model for each predictor (as a function of all the others). This method is simple, accurate, and accepts missing values, but it has a much higher computational cost.",
-      "Only available for Numeric-Attribute. Imputation via medians takes the median of each predictor in the training set and uses them to fill missing values. This method is simple, fast, and accepts missing values, but treats each predictor independently and may be inaccurate.",
-      "Predictive mean matching (PMM) is available for both Numeric and Factor Attributes. It involves selecting observations with the closest predicted values as imputation candidates. This method maintains the distribution and variability of the data, making it suitable for data that is normally distributed.",
-      "Random forest imputation is available for both Numeric and Categorical-Attributes. It use an ensemble of decision trees to predict missing values, This non-parametric method can handle complex interactions and nonlinear relationships but may be computationally intensive.",
-      "Classification and regression trees (CART) imputation is available for both Numeric and Categorical-Attributes. It is a method that applies decision trees for imputation. It works by splitting the data into subsets which then result in a prediction model."
-
-
-    )}
-    c(
-      lapply(seq_along(titles),function(i){
-        p(
-          titles[[i]],
-          p_descs[[i]]
+    imputation_help<-reactive({
+      na_row<-function(method,targets,how,note){
+        tags$tr(
+          tags$td(strong(method),style="padding: 4px 8px; vertical-align: top; white-space: nowrap"),
+          tags$td(targets,style="padding: 4px 8px; vertical-align: top; white-space: nowrap"),
+          tags$td(how,style="padding: 4px 8px; vertical-align: top"),
+          tags$td(note,style="padding: 4px 8px; vertical-align: top; color: #5f6b75")
         )
-      }),
-      list(p(
-        strong("Impute by group:"),
-        "uses a Factor-Attribute column, usually the one created by Data partition, to avoid data leakage between training and test observations. 'Learn from one level, apply to all' fits the imputation only on the reference level (e.g. training) and applies it to every observation; for pmm, rf and cart the reference level is imputed first on its own, and the other levels are then imputed with models fitted on it. 'Each level separately' imputes every level using only its own observations."
-      ))
-    )
+      }
+      div(
+        p("Imputation replaces each missing value (NA) by an estimate computed from the observed values. It changes only the empty cells: observed values are kept. Choose the Target (Numeric- or Factor-Attribute), the Method, and click RUN; the result is shown on the right and becomes permanent only after you save it."),
+        tags$table(style="width: 100%; font-size: 13px; border-collapse: collapse",
+                   tags$thead(tags$tr(
+                     tags$th("Method",style="padding: 4px 8px"),
+                     tags$th("Target",style="padding: 4px 8px"),
+                     tags$th("How the value is estimated",style="padding: 4px 8px"),
+                     tags$th("Notes",style="padding: 4px 8px")
+                   )),
+                   tags$tbody(
+                     na_row("medianImpute","Numeric","Median of the column.","Fast; ignores the other variables, so it shrinks the variation of the column. caret::preProcess."),
+                     na_row("knn","Numeric","Mean of the K most similar observations (Euclidean distance on the other variables).","Distances are computed on centred and scaled data; the imputed values are returned in the original units. caret::preProcess."),
+                     na_row("bagImpute","Numeric","Bagged regression trees that predict the column from all the other variables.","Often accurate, but slow on large tables. caret::preProcess."),
+                     na_row("pmm","Numeric, Factor","Predictive mean matching: a model predicts the missing value, and an observed value from one of the observations with the closest predictions (donors) is copied.","Imputed values are always values that occur in the data. mice::mice."),
+                     na_row("rf","Numeric, Factor","Random forest that predicts the column from the other variables.","Handles nonlinear relationships and interactions; slower. mice::mice."),
+                     na_row("cart","Numeric, Factor","Classification or regression tree that predicts the column from the other variables.","mice::mice.")
+                   )
+        ),
+        p(em("The mice methods (pmm, rf, cart) use all the other columns of the Target as predictors, produce a single completed table (m = 1) and include random draws: repeated runs can give slightly different values."),style="font-size: 12px; margin-top: 8px"),
+        h5(strong("Impute by group")),
+        p("Imputation learns from the observations it sees. If the table already holds training and test observations, values of the test observations help to fill the training ones (and vice versa), and the model evaluation becomes optimistic (data leakage). Impute by group uses a Factor-Attribute column, usually the one created by Data partition:"),
+        tags$ul(
+          tags$li(strong("Learn from one level, apply to all:"),"the imputation is fitted only on the reference level (e.g. training) and then applied to every observation, as a fitted model is applied to new data. For pmm, rf and cart the reference level is first imputed on its own, and the other levels are then imputed with models fitted on it."),
+          tags$li(strong("Each level separately:"),"every level is imputed using only its own observations.")
+        ),
+        p("The level used for fitting (each level, with 'Each level separately') needs at least one observed value in every column that has missing values.")
+      )
     })
     observeEvent(input$na_help,ignoreInit = T,{
 
       showModal(
         modalDialog(
           easyClose = T,
-          div(imputation_help(), style="overflow-y: scroll; height: 300px"),
+          size="l",
+          imputation_help(),
           title="Data imputation"
         )
       )
@@ -14071,7 +14193,7 @@ tool7$ui<-function(id){
           width: 50%;padding: 5px;",class="half-drop",
         div(
           class="radio_search radio-btn-green",
-          radioGroupButtons(ns("part_type"),span(tiphelp("<li> Balanced partition: Ensures balanced distributions within the splits for classification or regression intended models.</li><li> Random partition: random sampling is done.</li>","left"),"Type:"),c("Balanced", "Random"))
+          radioGroupButtons(ns("part_type"),span(tiphelp("<li>Balanced: the test observations are sampled within each class of Y (classification) or within percentile groups of Y (regression), so training and test keep similar distributions of Y (caret::createDataPartition).</li><li>Random: the test observations are sampled at random from all observations.</li>","left"),"Type:"),c("Balanced", "Random"))
         ),
         div(class="impute",
 
@@ -14087,8 +14209,8 @@ tool7$ui<-function(id){
             ),
             div(class="medium",
                 style="margin-left: 40px",
-                numericInput(ns("split_p"),span(tiphelp("the percentage of data that goes to test","left"),"Size (%):"),value=20,min=0,max=99,step=1),
-                numericInput(ns("split_seed"),span(tiphelp("seed for genereating reproducible results",'left'),"Seed:"),value=NA)
+                numericInput(ns("split_p"),span(tiphelp("Percentage of the observations assigned to the test set (approximate in Balanced, because it is rounded within each class or group).","left"),"Size (%):"),value=20,min=0,max=99,step=1),
+                numericInput(ns("split_seed"),span(tiphelp("Seed of the random sampling: the same seed gives the same partition. Leave it empty to get a different partition at each run.",'left'),"Seed:"),value=NA)
             ),
 
             div(id=ns('create_partition_btn'),class="save_changes",align="right",
@@ -14137,13 +14259,13 @@ tool7$server<-function(id,vals=NULL){
         span(pophelp(
           '',
           HTML(paste0(
-            p(HTML(paste0(strong("Choose the model type for which you are creating a partition")))),
-            p(HTML(paste0(tags$li('For classification models, the random sampling is done within the levels of y in an attempt to balance the class distributions within the splits')))),
+            p(HTML(paste0(strong("Type of model the partition is for")))),
+            p(HTML(paste0(tags$li('Classification: Y is a Factor-Attribute; the test observations are sampled within each class of Y, so training and test keep similar class proportions.')))),
             p(HTML(paste0(tags$li(
-              "For regression regression models, samples are divided into sections based on percentiles of the numeric target variable (Y), with sampling performed within these subgroups. "
+              "Regression: Y is a Numeric-Attribute; the observations are divided into groups by percentiles of Y (see Groups), and the test observations are sampled within each group."
             )))),
 
-            p(HTML(paste0(em("Both uses the createDataPartition function from the caret package."))))
+            p(HTML(paste0(em("Both use caret::createDataPartition."))))
           )),"left"
         ),"Partition for:"),choices, selected=vals$cur_partition
       )
@@ -14158,7 +14280,7 @@ tool7$server<-function(id,vals=NULL){
     output$split_y_groups<-renderUI({
       numericInput(
         session$ns("groups"),
-        tags$label(span(tiphelp("For regression, this defines the number of quantile-based groups used during resampling. The sample is split into groups based on percentiles, and sampling is performed within these groups.",'left'),'Groups:'),style=""),
+        tags$label(span(tiphelp("Regression only: number of percentile groups of Y (e.g. 5 = quintiles). The test observations are sampled within each group.",'left'),'Groups:'),style=""),
         value = 5,
         min = 2,
         step = 1
@@ -14181,7 +14303,7 @@ tool7$server<-function(id,vals=NULL){
       #selectInput(session$ns("split_y"),SelectedText="Columns selected", label=span(tiphelp("Select the target variable",'left'),'Y:'),choices=choices_factors,selected=vals$cur_split_y)
 
       div(
-        virtualPicker_unique(session$ns("split_y"),tags$label(span(tiphelp("Select the target variable. Choose multiple variables for creating multiple partition columns",'left'),'Y:'),style=""),choices_factors,selected=choices_factors[1],multiple =T)
+        virtualPicker_unique(session$ns("split_y"),tags$label(span(tiphelp("Response variable the partition is balanced for. Selecting several variables creates one partition column for each.",'left'),'Y:'),style=""),choices_factors,selected=choices_factors[1],multiple =T)
 
       )
     })
@@ -14387,7 +14509,7 @@ tool8$ui <- function(id){
         div(
           strong("Aggregate:"),
           tiphelp(
-            "The process involves two stages. First, collate individual cases of the Numeric-Attribute together with a grouping variable (unselected factors). Second, perform which calculation you want on each group of cases (selected factors)."
+            "Summarizes the observations by group. Each group is one combination of the levels of the selected factors that occurs in the data (e.g. Site and Season: one row per site and season). The Function is computed for each Numeric-Attribute variable within each group, ignoring NAs. The result has one row per group, named by joining the levels with _, and keeps only the selected factors. Observations with NA in a selected factor are dropped. Example: mean of replicates per site and season."
           )
         ),
 
@@ -14749,7 +14871,7 @@ tool8$server <- function(id, vals = NULL){
           div(
             em(
               icon("triangle-exclamation"),
-              "The Datalist contained a Coords-Attribute, which was aggregated with the selected factors to prevent loss of coordinates."
+              "The Datalist contained a Coords-Attribute: each group received the mean coordinates of its observations."
             )
           )
         },
@@ -14758,7 +14880,7 @@ tool8$server <- function(id, vals = NULL){
           div(
             em(
               icon("triangle-exclamation"),
-              "The Datalist contained a Temporal-Attribute, which was aggregated with the selected factors to preserve temporal information."
+              "The Datalist contained a Temporal-Attribute: date and numeric columns were replaced by their range in each group (<column>_min and <column>_max); other columns keep their first value (<column>_first)."
             )
           )
         }
@@ -15353,6 +15475,10 @@ pp_data$server<-function(id,vals){
       vals$r_impute<-T
       data<-vals$saved_data[[input$data_upload]]
       req(data)
+      # save-dialog hints of a previous result (e.g. Temporal Features) must not reach the next tool
+      attr(data,"bag")<-NULL
+      attr(data,"action")<-NULL
+      attr(data,"new_datalist")<-NULL
       attr(data,"datalist_root")<-input$data_upload
       data
     })
@@ -15863,7 +15989,7 @@ pre_process$server<-function(id, vals){
       # a Datalist is a data.frame: NULL (tool not run) would delete the target Datalist,
       # and a failed tool (try-error) would be saved as a text
       req(is.data.frame(tosave))
-      attr(tosave,"datalist")<-attr(tosave,"new_datalist")
+      attr(tosave,"datalist")<-if(identical(r_action(),"datalist")) datalistnew() else attr(tosave,"datalist_root")
       attr(tosave,"new_datalist")<-NULL
       tosave
     })

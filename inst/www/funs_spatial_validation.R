@@ -881,6 +881,53 @@ repeated_blockcv_to_caret_from_list <- function(cv_list) {
   )
 }
 
+# name of the temporal (attr "cvt") or spatiotemporal (attr "cvst") block CV of a model trained
+# in iMESc; NULL for the other resampling methods
+stcv_resampling_label <- function(m, numbers = TRUE) {
+  p <- attr(m, "cvt")
+  st <- FALSE
+  if (is.null(p)) {
+    p <- attr(m, "cvst")
+    st <- TRUE
+  }
+  if (is.null(p) || is.null(p$validation_type)) {
+    return(NULL)
+  }
+  type <- as.character(p$validation_type)[1]
+  preq <- grepl("prequential", type)
+  name <- if (st) {
+    if (preq) "Prequential Spatiotemporal Block Cross-Validation" else "Spatiotemporal Block Cross-Validation"
+  } else if (preq) {
+    win <- as.character(p$temporal_window)[1]
+    paste0("Prequential Temporal Block Cross-Validation", if (identical(win, "rolling")) ", rolling window" else ", expanding window")
+  } else {
+    "Leave-One-Time-Block-Out Cross-Validation"
+  }
+  if (!numbers) {
+    return(paste0("(", name, ")"))
+  }
+  num <- function(x) {
+    x <- suppressWarnings(as.numeric(unlist(x)[1]))
+    if (length(x) && is.finite(x)) x else NULL
+  }
+  n_blocks <- num(p$stcv$meta$n_time_blocks)
+  if (is.null(n_blocks)) n_blocks <- num(p$k_time)
+  parts <- paste0(length(m$control$index), " splits")
+  if (!is.null(n_blocks)) parts <- c(parts, paste0(n_blocks, " temporal blocks"))
+  if (st && !is.null(num(p$k_spat))) parts <- c(parts, paste0(num(p$k_spat), " spatial folds"))
+  if (preq) {
+    if (!is.null(num(p$initial_train_blocks))) parts <- c(parts, paste0("initial train = ", num(p$initial_train_blocks)))
+    h <- unlist(p$horizons)
+    if (!length(h)) h <- num(p$horizon_blocks)
+    if (length(h)) parts <- c(parts, paste0("horizon = ", paste(h, collapse = ", ")))
+    if (!is.null(num(p$gap_blocks))) parts <- c(parts, paste0("gap = ", num(p$gap_blocks)))
+    if (!is.null(num(p$step_blocks))) parts <- c(parts, paste0("step = ", num(p$step_blocks)))
+    # recursive evaluation: the hyperparameters are tuned on one-step folds (first test block)
+    if (identical(p$horizon_eval, "recursive")) parts <- c(parts, "recursive horizon evaluation; tuned on one-step splits")
+  }
+  paste0(name, " (", paste(parts, collapse = "; "), ")")
+}
+
 resampling_label <- function(m, numbers = TRUE, short_cvsp = FALSE) {
 
   if (!("control" %in% names(m))) {
@@ -962,6 +1009,13 @@ resampling_label <- function(m, numbers = TRUE, short_cvsp = FALSE) {
         return("(Spatial Block Cross-Validation)")
       }
     }
+  }
+
+  # temporal and spatiotemporal block CV: caret receives the folds with method = "cv" and
+  # would print "Cross-Validated (n fold)", as if the folds were random
+  st_label <- stcv_resampling_label(m, numbers = numbers)
+  if (!is.null(st_label)) {
+    return(st_label)
   }
 
   time_cv <- attr(m, "time_cv")

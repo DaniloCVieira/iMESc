@@ -1216,10 +1216,14 @@ dbscan_module$server<-function(id,vals){
     first_or<-function(sel,choices) if(length(sel)==1&&sel%in%choices) sel else unname(choices[1])
 
     observeEvent(input$help,{
+      addResourcePath("imesc_www","inst/www")
       showModal(modalDialog(
         title="Density-based clustering",easyClose=TRUE,footer=modalButton("Close"),size="l",
         div(style="line-height: 1.45; font-size: 13px;",
-            p("Density-based methods find groups of points separated by regions of low density. They do not need the number of clusters, find clusters of any shape and leave isolated points as ",strong("noise"),"."),
+            p("Density-based methods find groups of points separated by regions of low density. They do not need the number of clusters, find clusters of any shape and leave isolated points as ",strong("noise"),". Use them when the groups may be irregular or of unequal size, or when outliers should stay out of the groups; HDBSCAN (default) also separates groups of different densities."),
+            div(style="text-align: center; margin: 6px 0 14px 0;",
+                tags$img(src="imesc_www/dbscan-concepts.png",style="max-width: 100%; height: auto;"),
+                p(em("(a) Core, border and noise points. (b) The k-distance plot used to choose eps. (c) With groups of different densities, the result of DBSCAN depends strongly on eps; HDBSCAN needs no eps."),style="font-size: 12px; color: #5f6b75; margin-top: 4px;")),
             div(style="border-left: 5px solid #05668D; background: #fafafa; padding: 8px 12px; margin-bottom: 10px;",
                 h4("DBSCAN",style="margin-top: 0; color: #05668D;"),
                 p("A point is a ",strong("core point")," when at least ",strong("minPts")," points (itself included) lie within distance ",strong("eps"),". Core points closer than eps are joined into the same cluster; non-core points within eps of a core point are ",em("border")," points of its cluster; the others are noise."),

@@ -239,16 +239,16 @@ diversity_tool$ui<-function(id){
                box_caret(
                  ns("box3"),inline=F,
                  color="#374061ff",
-                 title="Model Setup",
+                 title=span("Model Setup",actionLink(ns("simper_help"),icon("fas fa-question-circle"))),
                  div(
                    div(style="display: flex;gap:15px",class="setup_box picker-flex",
                        div(style="display: flex;",
-                           div(tiphelp_icon(inline(tags$div("X",class="trailab")),"Response data")),
+                           div(tiphelp_icon(inline(tags$div("X",class="trailab")),"Species data: abundance (or presence/absence) of each species (columns) in each observation (rows).")),
                            pickerInput(ns("simper_X"),NULL, choices=NULL)),
 
 
                        div(style="display: flex;",
-                           div(tiphelp_icon(inline(tags$div("Y",class="trailab")),"Predictors")),
+                           div(tiphelp_icon(inline(tags$div("Y",class="trailab")),"Datalist and Factor-Attribute column with the groups to compare (observations matched by ID).")),
                            pickerInput(ns("simper_Y"),NULL, choices=NULL),
                            pickerInput(ns("simper_group"),NULL, choices=NULL)),
 
@@ -313,12 +313,12 @@ diversity_tool$ui<-function(id){
                      div(
                        div(style="display: flex;gap:15px",class="setup_box picker-flex",
                            div(style="display: flex;",
-                               div(tiphelp_icon(inline(tags$div("X",class="trailab")),"Response data")),
+                               div(tiphelp_icon(inline(tags$div("X",class="trailab")),"Species data: abundance (or presence/absence) of each species (columns) in each observation (rows).")),
                                pickerInput(ns("isp_X"),NULL, choices=NULL)),
 
 
                            div(style="display: flex;",
-                               div(tiphelp_icon(inline(tags$div("Y",class="trailab")),"Predictors")),
+                               div(tiphelp_icon(inline(tags$div("Y",class="trailab")),"Datalist and Factor-Attribute column with the groups (e.g. habitats or clusters); observations matched by ID.")),
                                pickerInput(ns("isp_Y"),NULL, choices=NULL),
                                pickerInput(ns("isp_group"),NULL, choices=NULL))
 
@@ -521,6 +521,29 @@ diversity_tool$server<-function (id,vals ){
     })
 
 
+
+    observeEvent(input$simper_help,{
+      showModal(modalDialog(
+        title="SIMPER (similarity percentages)",
+        easyClose=TRUE,
+        footer=modalButton("Close"),
+        div(style="font-size: 13px; line-height: 1.45",
+            p("SIMPER (Clarke 1993; vegan::simper) answers: ",strong("which species make two groups of observations different?"),
+              " For each pair of groups (a contrast), it splits the average Bray-Curtis dissimilarity between the groups into the contribution of each species."),
+            p("Use it after finding that groups differ (e.g. with PERMANOVA or a cluster analysis) to see which species drive the difference."),
+            h4("Reading the results"),
+            tags$ul(
+              tags$li(strong("average: "),"the contribution of the species to the dissimilarity between the two groups; ",strong("sd")," its standard deviation and ",strong("ratio")," = average/sd (a high ratio means the species contributes consistently across pairs of observations)."),
+              tags$li(strong("ava, avb: "),"the mean abundance of the species in each group, i.e. which group it characterises."),
+              tags$li(strong("cumsum: "),"the cumulative contribution: the few species that reach e.g. 70% explain most of the difference."),
+              tags$li(strong("p: "),"the permutation p-value of the contribution (needs Permutations > 0).")
+            ),
+            p(strong("Discriminating species"),"(table under the options): species with p <= 0.1 in at least one contrast, assigned to the group where they are more abundant and ranked by their average contribution. ",
+              strong("Top")," is the total number listed, shared among the groups; the Results table shows these species."),
+            p(em("Caution: abundant species tend to have large contributions simply because they vary a lot; check ratio and p before interpreting a species as discriminating."),style="color: #5f6b75")
+        )
+      ))
+    })
 
     observeEvent(input$niche_help,{
       showModal(modalDialog(
@@ -741,22 +764,23 @@ cursor: move;
     observeEvent(input$isp_func_help, {
       showModal(
         modalDialog(
-          title = "Species-site group association function for multipatt (indicspecies package)",
+          title = "Indicator species: association functions",
           easyClose = TRUE,
-          div(
-            tags$h4("Available Functions:"),
+          footer = modalButton("Close"),
+          div(style="font-size: 13px; line-height: 1.45",
+            tags$p("Indicator species analysis (indicspecies::multipatt) looks for species whose presence or abundance is concentrated in one group of observations (or in a combination of groups, e.g. two habitats). Each species gets the group with which it is most strongly associated, and a permutation test says whether that association is stronger than chance."),
+            tags$h4("Functions"),
             tags$ul(
-              tags$li(tags$b("IndVal:"),
-                      "Calculates the Indicator Value index as proposed by Dufrêne and Legendre (1997). This method identifies indicator species based on their specificity (i.e., the degree to which a species is exclusive to a group) and fidelity (i.e., the frequency of occurrence within the group). It is particularly suited for balanced datasets."),
-              tags$li(tags$b("IndVal.g:"),
-                      "A generalized version of the Indicator Value index that accounts for unequal sampling effort across groups. This function adjusts specificity and fidelity measures to provide more reliable results when sampling is uneven."),
-              tags$li(tags$b("r:"),
-                      "Computes the correlation between species occurrence and site group membership. This is a less restrictive alternative to IndVal and is useful when the relationship between species and groups is not strictly tied to specificity and fidelity."),
-              tags$li(tags$b("r.g:"),
-                      "A generalized correlation measure that also adjusts for unequal sampling effort. It provides a robust alternative to the basic correlation method, especially for datasets with sampling imbalance.")
+              tags$li(tags$b("IndVal: "),
+                      "the indicator value of Dufrêne and Legendre (1997), the product of ",tags$b("A")," (specificity: the species occurs mainly in this group) and ",tags$b("B")," (fidelity: it occurs in most observations of this group). A good indicator is both exclusive and frequent. Use it for an ecological 'indicator' in the strict sense."),
+              tags$li(tags$b("IndVal.g: "),
+                      "the same index with groups weighted equally, so groups with more observations do not dominate. Recommended when the groups have different numbers of observations (the default of multipatt)."),
+              tags$li(tags$b("r: "),
+                      "the correlation between the species and the group (point-biserial). It also rewards a species for being rare or absent outside the group; it can be negative (avoidance)."),
+              tags$li(tags$b("r.g: "),
+                      "the correlation with groups weighted equally, for unequal group sizes.")
             ),
-            tags$p("Site group combinations are set by min.order and max.order (or excluded with duleg). The default of multipatt is ", tags$code("IndVal.g"),
-                   ". For datasets with uneven sampling, consider using ", tags$code("IndVal.g"), " or ", tags$code("r.g"), ".")
+            tags$p("min.order and max.order set the combinations of groups that are tested; duleg tests only the single groups.")
           )
         )
       )
@@ -1296,136 +1320,108 @@ cursor: move;
       updatePickerInput(session,"data_div",choices = names(vals$saved_data), selected=vals$cur_data)
     })
 
+    # help of each index (toggled by its "?"): what it measures, its range and how to read it
+    div_index_help<-function(title,...){
+      column(12,style="background: white; font-size: 12.5px; line-height: 1.4",strong(title),...)
+    }
     output$Nhelp<-renderUI({
       req(input$Nhelp%%2)
-      column(12,style="background: white",
-             strong("Number of individuals"),
-             p("Total number of individuals")
-      )
+      div_index_help("Number of individuals (N)",
+                     p("The sum of the abundances of all species in the observation."))
     })
     output$Shelp<-renderUI({
       req(input$Shelp%%2)
-      column(12,style="background: white",
-             strong("Species richness"),
-             p("the total number of species in each observation")
-      )
+      div_index_help("Species richness (S)",
+                     p("The number of species present (abundance > 0) in the observation. It ignores abundances and grows with the sampling effort: compare S only between observations of similar size."))
     })
     output$mhelp<-renderUI({
       req(input$mhelp%%2)
-      column(12,style="background: white",
-             strong("Margalef diversity"),
-             p("The total number of species weighted by the logarithm of the total number of individuals", withMathJax(helpText("$$ margalef = \\frac{(S-1)}{lnN}$$")))
-      )
+      div_index_help("Margalef richness",
+                     p("Species richness corrected for the number of individuals: more species for the same N gives a higher value. It still depends on the sample size.",withMathJax(helpText("$$ d = \\frac{S-1}{\\ln N}$$"))))
     })
     output$Dhelp<-renderUI({
       req(input$Dhelp%%2)
-      column(12,style="background: white",
-             strong("Simpson diversity"),
-             p("Gini-Simpson index (vegan::diversity, index = 'simpson'): the probability that two individuals drawn at random from an infinite community belong to different species",withMathJax(helpText("$$ D = 1-\\sum p_i^2$$")))
-      )
+      div_index_help("Simpson diversity (Gini-Simpson)",
+                     p("The probability that two individuals drawn at random belong to different species (vegan::diversity, index = 'simpson'). From 0 (one species) to almost 1. It is driven by the most abundant species and little affected by rare ones.",
+                       withMathJax(helpText("$$ D = 1-\\sum p_i^2$$"))),
+                     p("\\( p_i \\): proportion of the individuals that belong to species i."))
     })
     output$InvDhelp <- renderUI({
-      req(input$InvDhelp %% 2)  # Adjust to your logic for toggling UI display
-      column(12, style = "background: white",
-             strong("Inverse Simpson Diversity"),
-             p("The Inverse Simpson Index is the reciprocal of the probability that two individuals drawn at random from an infinite community belong to the same species. It equals the number of equally abundant species that would give the same value (effective number of species).",
-               withMathJax(helpText("$$ InvSimpson = \\frac{1}{\\sum p_i^2} $$"))),
-             p("Here, \\( p_i \\) represents the proportional abundance of each species in the community.")
-      )
+      req(input$InvDhelp %% 2)
+      div_index_help("Inverse Simpson",
+                     p("The effective number of species: the number of equally abundant species that would give the same Simpson value. From 1 to S; easier to compare than the Simpson index itself.",
+                       withMathJax(helpText("$$ InvSimpson = \\frac{1}{\\sum p_i^2} $$"))))
     })
     output$Hhelp<-renderUI({
       req(input$Hhelp%%2)
-      column(12,style="background: white",
-             strong("Shannon diversity"),
-             p("This index  considers both species richness and evenness. The uncertainty is measured by the Shannon Function 'H'. This term is the measure corresponding to the entropy concept defined by:",withMathJax(helpText("$$ H = -\\sum_{i=1}^S (p_i*\\ln p_i)$$")))
-      )
+      div_index_help("Shannon diversity (H')",
+                     p("Combines richness and evenness: it increases with the number of species and with how evenly the individuals are spread among them. 0 = one species; the maximum, ln S, is reached when all species are equally abundant. More sensitive to rare species than Simpson. Natural logarithm.",
+                       withMathJax(helpText("$$ H' = -\\sum_{i=1}^S p_i \\ln p_i$$"))))
     })
 
     output$Hloghelp<-renderUI({
       req(input$Hloghelp%%2)
-      column(12,style="background: white",
-             strong("Shannon diversity (log base 2)"),
-             p("Shannon Function 'H' on base 2. This term is the measure corresponding to the entropy concept defined by:",withMathJax(helpText("$$
-  H_{log_2}=-\\sum_{i = 1}^{S}{(p_i * log_2p_i)} $$")))
-      )
+      div_index_help("Shannon diversity (log base 2)",
+                     p("The same Shannon index computed with base-2 logarithms (bits): H' divided by ln 2. Use the base of the studies you compare with.",
+                       withMathJax(helpText("$$ H_{log_2}=-\\sum_{i = 1}^{S} p_i \\log_2 p_i $$"))))
     })
     output$Hlog10help<-renderUI({
       req(input$Hlog10help%%2)
-      column(12,style="background: white",
-             strong("Shannon diversity (log base 10)"),
-             p("Shannon Function 'H' on base 10. This term is the measure corresponding to the entropy concept defined by:",withMathJax(helpText("$$
-     H_{log_{10}}=-\\sum_{i = 1}^{S}{(p_i * log_{10}p_i)} $$")))
-      )
+      div_index_help("Shannon diversity (log base 10)",
+                     p("The same Shannon index computed with base-10 logarithms: H' divided by ln 10. Use the base of the studies you compare with.",
+                       withMathJax(helpText("$$ H_{log_{10}}=-\\sum_{i = 1}^{S} p_i \\log_{10} p_i $$"))))
     })
     output$Jhelp<-renderUI({
       req(input$Jhelp%%2)
-      column(12,style="background: white",
-             strong("Shannon evenness J'"),
-             p("Evenness is a measure of how different the abundances of the species in a community are from each other. The Shannon evennes is defined by:",
-               withMathJax(helpText("$$ J' = \\frac{H}{\\ln(S)}$$")))
-      )
+      div_index_help("Pielou's evenness (J')",
+                     p("Shannon diversity relative to its maximum for the observed richness: from 0 (one species dominates) to 1 (all species equally abundant). Not defined when S = 1.",
+                       withMathJax(helpText("$$ J' = \\frac{H'}{\\ln S}$$"))))
     })
 
     output$Jloghelp<-renderUI({
       req(input$Jloghelp%%2)
-      column(12,style="background: white",
-             strong("Shannon evenness J (log base 2)'"),
-             p("The Shannon evennes on log base 2:",
-               withMathJax(helpText("$$ J' = \\frac{H}{\\l2(S)}$$")))
-      )
+      div_index_help("Pielou's evenness (log base 2)",
+                     p("The evenness with base-2 logarithms; the value is the same as J'.",
+                       withMathJax(helpText("$$ J' = \\frac{H_{log_2}}{\\log_2 S}$$"))))
     })
 
     output$Domhelp<-renderUI({
       req(input$Domhelp%%2)
-      column(12,style="background: white",
-             strong("Relative Dominance'"),
-             p("A simple measure of dominance where",em(HTML(paste0("N",tags$sub("i")))),", the abundance of the most abundant species is divided by N:",
-               withMathJax(helpText("$$ Dom_{rel} = \\frac{N_1}{N} $$")))
-      )
+      div_index_help("Relative dominance",
+                     p("The proportion of the individuals that belong to the most abundant species. From 1/S (all species equally abundant) to 1 (one species). It gives the same value as the Berger-Parker index (BP).",
+                       withMathJax(helpText("$$ Dom_{rel} = \\frac{N_{max}}{N} $$"))))
     })
     output$Skhelp<-renderUI({
       req(input$Skhelp%%2)
-      column(12,style="background: white",
-             strong("Skewness"),
-             p("Skew is the third moment of a distribution, measuring asymmetry. Right skew (positive numbers) indicates a long tail of high abundances; left skew (negative numbers) a long tail of low abundances. It is computed with e1071::skewness (type 3) on the raw abundances (not log-transformed) of all the variables (species) of the observation, zeros included:",
-               withMathJax(
-                 helpText("$$ Skewness = \\frac{\\frac{1}{S}\\sum {(n_i-\\bar{n})^3}}{s^3} $$")
-               )),p("where \\( n_i \\) is the abundance of species i, \\( \\bar{n} \\) and \\( s \\) are the mean and the standard deviation of the abundances, and \\( S \\) is the number of variables.")
-      )
+      div_index_help("Skewness",
+                     p("The asymmetry of the abundances of the species in the observation. Positive (right skew): a few very abundant species and many rare or absent ones; negative: most species abundant and a few rare. Computed with e1071::skewness (type 3) on the raw abundances of all the variables (species) of the observation, zeros included:",
+                       withMathJax(helpText("$$ Skewness = \\frac{\\frac{1}{S}\\sum {(n_i-\\bar{n})^3}}{s^3} $$"))),
+                     p("where \\( n_i \\) is the abundance of species i, \\( \\bar{n} \\) and \\( s \\) are the mean and the standard deviation of the abundances, and \\( S \\) is the number of variables."))
     })
     output$Chao1help <- renderUI({
       req(input$Chao1help %% 2)
-      column(12, style = "background: white",
-             strong("Chao1 Index"),
-             p("The Chao1 index is an estimate of species richness that adjusts for rare species. It accepts only integers (counts). The formula for the Chao1 index is:",
-               withMathJax(helpText("$$ \\text{Chao1} = S_{\\text{observed}} + \\frac{F_1^2}{2F_2} $$")),
-               p("where \\( S_{\\text{observed}} \\) is the number of observed species, \\( F_1 \\) is the number of species observed only once, and \\( F_2 \\) is the number of species observed twice.")
-             )
-      )
+      div_index_help("Chao1",
+                     p("An estimate of the total number of species, including those not yet observed, based on the rare species: many species seen only once (singletons) suggest that many others were missed. It needs integer counts. Bias-corrected form of vegan::estimateR:",
+                       withMathJax(helpText("$$ \\text{Chao1} = S_{obs} + \\frac{F_1(F_1-1)}{2(F_2+1)} $$"))),
+                     p("where \\( S_{obs} \\) is the number of observed species, \\( F_1 \\) the number of species with one individual and \\( F_2 \\) the number of species with two."))
     })
 
     # Help for Berger-Parker Index
     output$BPhelp <- renderUI({
       req(input$BPhelp %% 2)
-      column(12, style = "background: white",
-             strong("Berger-Parker Index"),
-             p("The Berger-Parker index measures the dominance of the most abundant species in a community. It is defined as the proportion of the total sample that is composed of the most abundant species. The formula for the Berger-Parker index is:",
-               withMathJax(helpText("$$ BP = \\frac{N_{\\text{max}}}{N} $$")),
-               p("where \\( N_{\\text{max}} \\) is the number of individuals of the most abundant species, and \\( N \\) is the total number of individuals in the community.")
-             )
-      )
+      div_index_help("Berger-Parker index",
+                     p("Dominance: the proportion of the individuals that belong to the most abundant species. Higher = stronger dominance (same value as Dom_rel).",
+                       withMathJax(helpText("$$ BP = \\frac{N_{max}}{N} $$"))),
+                     p("where \\( N_{max} \\) is the number of individuals of the most abundant species and \\( N \\) the total number of individuals."))
     })
 
     # Help for Fisher's Alpha
     output$Fisherhelp <- renderUI({
       req(input$Fisherhelp %% 2)
-      column(12, style = "background: white",
-             strong("Fisher's Alpha"),
-             p("Fisher's alpha is a diversity index that is derived from the log-series distribution. It accepts only integers (counts). The index is calculated using maximum likelihood estimation from the observed species abundance data.")
-      )
+      div_index_help("Fisher's alpha",
+                     p("The parameter \\( \\alpha \\) of the log-series model of species abundances, estimated from S and N (vegan::fisher.alpha). Higher = more diverse; it depends less on the sample size than S. It needs integer counts.",
+                       withMathJax(helpText("$$ S = \\alpha \\ln\\left(1+\\frac{N}{\\alpha}\\right) $$"))))
     })
-
-
     observeEvent(ignoreInit = T,input$tools_savediv,{
       vals$hand_save<-"Save diversity results"
       vals$hand_save2<-NULL

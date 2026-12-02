@@ -765,7 +765,7 @@ sptools_tab$ui<-function(id, circles=F, pie=F, radius=F,raster=F,interp=F,  shap
                 div(
                   if(isTRUE(raster)){
                     div(
-                      numericInput(ns("raster_resolution"),span("Resolution",tipright("Define the resolution of the raster. Higher values will result in a coarser raster with less detail, while lower values will produce a finer raster with more detail.")),0.1,step=0.01),
+                      numericInput(ns("raster_resolution"),span("Resolution",tipright("Cell size of the raster, in the units of the coordinates (decimal degrees). Larger values give coarser cells; smaller values give finer cells and more empty cells between observations.")),0.1,step=0.01),
                       checkboxInput(ns("down_grade_raster"),span("Aggregate resolution",tipright("Downscales the final raster by the specified factor. This reduces the resolution, aggregating the data by a specified factor.")))
                     )
                   }
@@ -4331,12 +4331,12 @@ ll_down_plot$server<-function(id, map){
 # Interpolation module
 ll_interp<-list()
 ll_interp$ui<-function(id){
-  lab_nmax<-span("nmax:", tiphelp("the number of nearest observations that should be used for a prediction, where nearest is defined in terms of the space of the spatial locations. By default (empty), all observations are used"))
-  lab_nmin<-span( "nmin:",tiphelp("if the number of nearest observations within distance maxdist is less than nmin, a missing value will be generated- see maxdist"))
-  lab_omax<-span("omax:",tiphelp("maximum number of observations to select per octant (3D) or quadrant (2D); only relevant if maxdist has been defined as well"))
-  lab_maxdist<-span("maxdist:",tiphelp("only observations within a distance of maxdist from the prediction location are used for prediction; if combined with nmax, both criteria apply"))
-  lab_idp<-span("idp:",tiphelp("numeric; specify the inverse distance weighting power"))
-  lab_resolution<-span("resolution:",tiphelp("Interpolation resolution"))
+  lab_nmax<-span("nmax:", tiphelp("Maximum number of nearest observations used for each cell (empty = all observations)."))
+  lab_nmin<-span( "nmin:",tiphelp("If fewer than nmin observations are found within maxdist, the cell is left empty."))
+  lab_omax<-span("omax:",tiphelp("Maximum number of observations per quadrant around the cell; used only when maxdist is set."))
+  lab_maxdist<-span("maxdist:",tiphelp("Only observations within this distance (km) of the cell are used (empty = no limit). Combined with nmax, both limits apply."))
+  lab_idp<-span("idp:",tiphelp("Inverse distance power: each observation weighs 1/distance^idp. Higher values give more weight to the nearest observations (default 2)."))
+  lab_resolution<-span("resolution:",tiphelp("Approximate number of cells of the prediction grid (not the cell size): more cells give a finer map and a longer run."))
   choices=list(
 
     'Kriging'="krige",
@@ -4402,8 +4402,43 @@ ll_interp$server<-function(id,vals){
         input$radio_interp_num
       }
     })
+    # the "?" next to Method: a short description of the selected method; click opens the help window
     output$interp_help<-renderUI({
-      help_interp(radio_interp())
+      tip<-switch(radio_interp(),
+                  "krige"="Kriging: a weighted mean of the observations, with weights from the variogram (the spatial structure of the data).",
+                  "idw"="IDW: a weighted mean of the observations, with weights 1/distance^idp.",
+                  "knn"="KNN: the mean (or the most frequent class) of the k nearest observations.",
+                  "svmRadial"="svmRadial: a support vector machine with a radial kernel on longitude and latitude.",
+                  "gaussprRadial"="gaussprRadial: a Gaussian process with a radial kernel on longitude and latitude.",
+                  "svmRadialCost"="svmRadialCost: a radial support vector machine that tunes only the cost.",
+                  "")
+      div(style="margin-top: 25px",
+          tiphelp_icon(actionLink(session$ns("interp_help_btn"),icon("fas fa-question-circle")),paste(tip,"Click for details."),"right"))
+    })
+    observeEvent(input$interp_help_btn,{
+      showModal(modalDialog(
+        title="Interpolation",easyClose=TRUE,footer=modalButton("Close"),size="l",
+        div(style="line-height: 1.45; font-size: 13px;",
+            p("Interpolation predicts the variable on a regular grid (a map) from the observations. The methods differ in how they decide how much each observation counts for a given cell."),
+            tags$table(class="table table-condensed",style="font-size: 12.5px;",
+                       tags$tr(tags$th("Method"),tags$th("How it predicts a cell"),tags$th("Use it when")),
+                       tags$tr(tags$td(strong("Kriging")),tags$td("Weighted mean of the observations; the weights come from a variogram model fitted to the data, so they follow the spatial structure and account for clustered samples."),
+                               tags$td("The semivariogram (Autocorrelation tab) rises and levels off: there is spatial structure to model. Numeric variables.")),
+                       tags$tr(tags$td(strong("IDW")),tags$td("Weighted mean with weights 1/distance^idp. No model to fit."),
+                               tags$td("A quick map, or too few observations for a variogram. Isolated observations create circular spots ('bull's-eyes'). Numeric variables.")),
+                       tags$tr(tags$td(strong("KNN")),tags$td("Mean (or most frequent class) of the k nearest observations; k is chosen by cross-validation."),
+                               tags$td("Numeric or factor variables; gives patchy maps.")),
+                       tags$tr(tags$td(strong("svmRadial, svmRadialCost, gaussprRadial")),tags$td("Machine learning models (support vector machine, Gaussian process) with longitude and latitude as the two predictors; tuning parameters are chosen by cross-validation."),
+                               tags$td("Smooth surfaces for numeric variables, or class maps for factor variables (with KNN, the only options for factors)."))
+            ),
+            h4("Common options"),
+            tags$ul(
+              tags$li(strong("K-Folds and Seed: "),"for Kriging, the number of folds of the cross-validation shown in Model Results; for KNN, SVM and Gaussian process, the cross-validation that chooses the tuning parameters. The seed fixes the folds (empty = different folds at each run)."),
+              tags$li(strong("resolution: "),"approximate number of cells of the prediction grid, not the cell size. More cells give a finer map and a longer run.")
+            ),
+            p("Kriging options (variogram model, nugget, partial sill, range) are explained in the ? next to ",strong("Model type"),".")
+        )
+      ))
     })
     observe({
       shinyjs::toggle("cv_inputs",condition=radio_interp()!="idw")
@@ -4618,7 +4653,7 @@ ll_vgm$ui<-function(id){
   tags$div(
     div(
       div(
-        pickerInput_fromtop(ns("model"), span("Model type",help_autofit()),choices, selected="Gau",width="250px")
+        pickerInput_fromtop(ns("model"), span("Model type",tiphelp_icon(actionLink(ns("vgm_help"),icon("fas fa-question-circle")),"Kriging and the variogram: click for details","right")),choices, selected="Gau",width="250px")
       ),
       class="gstat",
       div(style="font-size: 12px; ",
@@ -4648,9 +4683,9 @@ ll_vgm$ui<-function(id){
                 style="margin-left: 50px",
                 id=ns("vgm_fine_params"),
 
-                numericInput(ns("nugget"), "nugget",5),
-                numericInput(ns("psill"), "psill",5, step=0.01),
-                numericInput(ns("range"), "range",5),
+                numericInput(ns("nugget"), span("nugget",tiphelp("Semivariance at distance zero: measurement error and variation at scales smaller than the sampling spacing.")),5),
+                numericInput(ns("psill"), span("psill",tiphelp("Partial sill: the sill minus the nugget (the spatially structured part of the variance), not the total sill.")),5, step=0.01),
+                numericInput(ns("range"), span("range",tiphelp("Range parameter of the model, in km. For Exponential and Gaussian models the curve flattens only at about 3x and 1.7x this value.")),5),
                 numericInput(ns("kappa"), span("kappa", tiphelp("smoothness parameter for the Matern class of variogram models")),.5)
               )
             )
@@ -4662,6 +4697,31 @@ ll_vgm$ui<-function(id){
 }
 ll_vgm$server<-function(id,vals){
   moduleServer(id,function(input, output, session){
+
+    observeEvent(input$vgm_help,{
+      addResourcePath("imesc_www","inst/www")
+      showModal(modalDialog(
+        title="Kriging and the variogram",easyClose=TRUE,footer=modalButton("Close"),size="l",
+        div(style="line-height: 1.45; font-size: 13px;",
+            p("Kriging predicts each cell as a weighted mean of the observations. The weights come from a ",strong("variogram model"),
+              ": a curve that describes how the difference between two observations grows with the distance between them. Nearby observations (within the range) weigh more; a large nugget makes the map smoother and closer to the mean."),
+            div(style="text-align: center; margin: 6px 0 14px 0;",
+                tags$img(src="imesc_www/variogram-concepts.png",style="max-width: 100%; height: auto;"),
+                p(em("(a) Nugget, sill and range of a fitted model. (b) Model shapes: Spherical reaches the sill at the range; Exponential and Gaussian only at about 3x and 1.7x the range value."),
+                  style="font-size: 12px; color: #5f6b75; margin-top: 4px;")),
+            h4("Steps"),
+            tags$ol(
+              tags$li(strong("Fit the variogram. "),"With ",strong("Variogram autofit")," on, the chosen ",strong("Model type")," is fitted to the data (automap::autofitVariogram) whenever the data or the model change; switched off, click >>RUN>> to fit it."),
+              tags$li(strong("Check the parameters. "),"+ Show Variogram tuning shows the fitted ",strong("nugget"),", ",strong("psill")," (partial sill = sill - nugget) and ",strong("range"),
+                      " (in km), and ",strong("kappa")," (smoothness of the Matern models). You can edit them: the kriging uses the values in these fields."),
+              tags$li(strong("Create the map and check the results. "),"Model Results shows the variogram with the fitted curve and a cross-validation (K-Folds): mean error near 0, correlation between observed and predicted values near 1.")
+            ),
+            h4("Choosing the model"),
+            p("Spherical, Exponential and Gaussian are the most used. Spherical and Exponential suit variables that change abruptly at short distances; Gaussian suits very smooth variables. Choose the model whose curve follows the points of the variogram at short distances, where the kriging weights are decided. The semivariogram of the variable can also be explored in the Autocorrelation tab."),
+            p(strong("Subsample: "),"fitting the variogram can be slow with many observations: fit it on a random subsample (switch autofit off and click >>RUN>> once).")
+        )
+      ))
+    })
 
     observeEvent(all_args(),{
       shinyjs::addClass(selector=".run_map_btn",class= "save_changes")

@@ -47,13 +47,13 @@ compare_models$ui<-function(id){
     box_caret(
       ns("box_setup1"),inline=F,
       color="#374061ff",
-      title="Model Group Selection",
+      title=span("Model Group Selection",actionLink(ns("comp_help"),icon("fas fa-question-circle"))),
       div(style="display: flex",class="picker-tip",
           uiOutput(ns('validate_boxsetup')),
           div(
             pickerInput_fromtop(ns("data_x"),span("Datalist",tipright("Select the Datalist containing saved models")), choices=NULL, options=shinyWidgets::pickerOptions(liveSearch =T))
           ),
-          pickerInput_fromtop(ns("compare"),span("Available comparisons",tipright('Comparisons are only allowed for models with compatible resampling methods.')), choices=NULL,width="400px")
+          pickerInput_fromtop(ns("compare"),span("Available comparisons",tipright('Groups of saved models that can be compared: same model type (classification or regression) and the same resampling (method, number of folds and repeats).')), choices=NULL,width="400px")
       )
     ),
     column(
@@ -174,6 +174,24 @@ compare_models$server<-function(id,vals){
     box_caret_server('box_setup1')
     box_caret_server('box_setup2')
     box_caret_server('box_setup3')
+
+    observeEvent(input$comp_help,{
+      showModal(modalDialog(
+        title="Compare models",easyClose=TRUE,footer=modalButton("Close"),size="l",
+        div(style="line-height: 1.45; font-size: 13px;",
+            p("A model trained with resampling (e.g. 5-fold cross-validation repeated 3 times) has one performance value per resample, not just one number. This tool puts these values side by side (caret::resamples), so you can see whether one model is better ",strong("consistently"),", resample by resample, or only on average."),
+            p(strong("Which models: "),"the Datalist holds the saved models; ",strong("Available comparisons")," groups the models with the same type (classification or regression) and the same resampling (method, number of folds and repeats). For a fair comparison, the models should also be trained with the same folds (the same seed or partition): each resample then tests every model on the same observations."),
+            h4("Results"),
+            tags$ul(
+              tags$li(strong("Summary: "),"minimum, quartiles, mean and maximum of each metric over the resamples."),
+              tags$li(strong("Boxplot, densityplot, dotplot: "),"the spread of each metric over the resamples. Overlapping distributions mean the difference between the models is small compared with the variation between resamples."),
+              tags$li(strong("GGpairs: "),"the values of two models in the same resamples plotted against each other: points on one side of the diagonal mean that one model wins in most resamples."),
+              tags$li(strong("Pairwise: "),"the differences between each pair of models. Upper triangle: mean difference of the metric; lower triangle: p-value of a paired t-test of the difference (Bonferroni adjusted).")
+            ),
+            p(em("The resamples share observations, so they are not independent and the p-values tend to be too small. Prefer differences that are large and consistent across resamples."),style="color: #5f6b75")
+        )
+      ))
+    })
 
     datalist_with_models<-reactive({
       names(available_models)<-available_models

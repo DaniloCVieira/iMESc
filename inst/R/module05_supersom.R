@@ -48,6 +48,35 @@
 # - Ensure data is pre-processed and cleaned (e.g., no missing values for certain distance measures).
 # - Use partitions effectively to validate the SOM model on unseen data.
 # - Experiment with grid sizes and topologies to optimize results based on data complexity.
+
+# Help text of the variable factor map (SOM, HC and k-means modules). cluster = TRUE adds the
+# "Cluster" option, available when the neurons are clustered.
+imesc_text_vfm<-function(cluster=FALSE){
+  div(style="line-height: 1.45;",
+      p("The variable factor map shows where each variable is high on the SOM, as the variable plot of a PCA does for the principal axes. For each variable, the weighted correlation between its codebook values and the x and y coordinates of the neurons (weights = number of observations of each neuron) gives the position of its label: a variable on the right side increases towards the right side of the map; a label near the centre has no clear gradient across the map."),
+      p("Only some variables are labelled (",strong("Number"),"). They are chosen by ",strong("Show correlation"),":"),
+      tags$ul(
+        tags$li(strong("Highest:")," the variables whose codebook values vary most among the neurons (weighted between-neuron variance), i.e. the variables that best separate the neurons."),
+        tags$li(strong("Chull:")," the variables on the outer convex hulls of the label positions, the farthest from the centre first: those with the strongest gradients across the map."),
+        if(isTRUE(cluster)) tags$li(strong("Cluster:")," each variable is assigned to the cluster of its nearest neuron, and the variables farthest from the centre are taken from each cluster in turn, so that every cluster is represented.")
+      )
+  )
+}
+# Help text of the variable pies on the SOM codebook (SOM and HC modules). cluster_label: name of the
+# clustering when the "Top importance by cluster" option is available.
+imesc_text_varpie<-function(cluster_label=NULL,rank_label="Rank"){
+  div(style="line-height: 1.45;",
+      p("Each neuron gets a pie with one slice per selected variable; the slice is proportional to the absolute codebook value of the variable in that neuron. With standardised data a large slice can therefore mean a value well above or well below the mean: check the sign in the codebook plot or the variable factor map."),
+      p("The variables shown (",strong("Number"),") are chosen by ",strong(rank_label),":"),
+      tags$ul(
+        if(!is.null(cluster_label)) tags$li(strong("Top importance by cluster:")," the neurons are split by the ",cluster_label," clusters; for each cluster, the variables with the largest share of their codebook total in that cluster. The top variables of every cluster are shown."),
+        tags$li(strong("Top importance:")," R",tags$sup("2")," between the observed values and the codebook values of their best-matching units: the variables best reproduced by the map."),
+        tags$li(strong("Relative importance:")," the codebook values of each neuron are divided by their sum, then summed over the neurons: variables that dominate many neurons."),
+        tags$li(strong("Absolute Value:")," the sum of the absolute codebook values over all neurons: variables with the largest values."),
+        tags$li(strong("Manual:")," choose the variables.")
+      )
+  )
+}
 #' @export
 imesc_supersom<-list()
 #' @export
@@ -185,12 +214,12 @@ max-width: 100px;
                                           choices = c("hexagonal", "rectangular")),
                       pickerInput_fromtop(ns("neighbourhood.fct"),
                                           label =span("neigh.fct",
-                                                      tiphelp("<p>Specifies the neighborhood function, determining how the influence of the best-matching unit (BMU) decays with distance during training:</p><p><code>gaussian</code> - Influence decreases with a Gaussian (bell curve) distribution based on radius, allowing smoother transitions.</p><p><code>bubble</code> - Influence decreases uniformly within a fixed-radius \\'bubble\\' around the BMU, with an abrupt cutoff beyond the radius.</p>")
+                                                      tiphelp("<p>How much each neuron learns from an observation, according to its grid distance d to the best-matching unit (BMU) and the current radius r:</p><p><code>gaussian</code>: every neuron moves, with weight h = exp(-d<sup>2</sup>/2r<sup>2</sup>) (1 at the BMU, smaller farther away). Smoother maps.</p><p><code>bubble</code>: only the neurons within the radius move, all with the same weight; the others do not move.</p>")
 
                                           ) ,
                                           choices = c("gaussian","bubble")),
                       pickerInput_fromtop(ns("toroidal"),
-                                          label = span("toroidal",tiphelp("<p><code>toroidal</code>: When set to <code>TRUE</code>, the SOM grid wraps around like a torus, where opposite edges are connected. This allows neurons on the edges to have neighbors on the opposite side, creating a continuous surface without borders. Useful for circular or periodic data structures.</p>")
+                                          label = span("toroidal",tiphelp("<p><code>TRUE</code>: opposite edges of the grid are joined (a torus), so edge neurons have neighbours on the other side and the map has no borders. Useful for cyclic data (e.g. seasons, directions).</p>")
                                           ),
                                           choices = c(F, T))
                     ),
@@ -219,12 +248,12 @@ max-width: 100px;
                      )),tiphelp_icon(actionLink(ns("resetsom"), icon("fas fa-undo"),style="position: absolute;right: 20px;top: 4px"),"Reset parameters")),
                      div(
                        div(class="inline_pickers2 som_train",
-                           pickerInput_fromtop(ns("distmethod"),div(style="",strong("dist.fcts",tiphelp_icon(icon("fas fa-question-circle"),"Distance measure between each neuron and input data"))),
+                           pickerInput_fromtop(ns("distmethod"),div(style="",strong("dist.fcts",tiphelp_icon(icon("fas fa-question-circle"),"Distance between an observation and the codebook vector of each neuron, used to find the best-matching unit (BMU)"))),
                                                choices = c("BrayCurtis","euclidean","sumofsquares","manhattan","tanimoto")),
-                           pickerInput_fromtop(ns("normalizeDataLayers"),"normalizeLayers",
+                           pickerInput_fromtop(ns("normalizeDataLayers"),span("normalizeLayers",tiphelp("TRUE: the distances of each layer are rescaled to a comparable size before the layer weights are applied, so that a layer with larger values does not dominate. Matters only with two or more layers.")),
                                                choices = c("TRUE","FALSE")),
-                           numericInput(ns("rlen"),strong("rlen",tiphelp_icon(icon("fas fa-question-circle"),"The number of times the complete dataset will be presented to the network")),value =500,min = 1,step = 1),
-                           numericInput(ns("seed"), strong("seed",tiphelp_icon(icon("fas fa-question-circle"),"A numeric value. If supplied, it ensure that you get the same result if you start with that same seed each time you run the som analysis.")), value =NA, min=0, step=1)
+                           numericInput(ns("rlen"),strong("rlen",tiphelp_icon(icon("fas fa-question-circle"),"Number of training iterations. Online mode: each iteration draws n observations at random, with replacement (n = number of training observations). Batch mode: each iteration uses all observations.")),value =500,min = 1,step = 1),
+                           numericInput(ns("seed"), strong("seed",tiphelp_icon(icon("fas fa-question-circle"),"Random seed. With the same seed and settings the training gives the same map. Empty: a random seed is drawn (and stored with the model).")), value =NA, min=0, step=1)
                        ),
                        div(align = "center",
                            br(),
@@ -243,18 +272,18 @@ max-width: 100px;
 
                                div(style="display: flex",
                                    numericInput(ns("a1"),
-                                                label =span(tiphelp("Learning rate: two numbers indicating the amount of change. Not used for the batch algorithm.","left"), "Alpha:"),value = 0.05,step = 0.01),
+                                                label =span(tiphelp("Learning rate at the start and at the end of training (it decreases linearly). At each update a codebook vector moves alpha * h of the way towards the observation. Not used in batch mode.","left"), "Alpha:"),value = 0.05,step = 0.01),
                                    numericInput(ns("a2"),label = NULL,value = 0.01,step = 0.01)
                                ),
 
                                div(style="display: flex",
                                    numericInput(ns("r1"),
-                                                label = span(tiphelp("the start and stop of the radius of the neighbourhood.  the radius will change linearly; as soon as the neighbourhood gets smaller than one only the winning unit will be updated.","left"),"Radius:"),value = 0),
+                                                label = span(tiphelp("Neighbourhood radius at the start and at the end of training, in grid units (it decreases linearly). The start is set to 2/3 of the distances between neurons when the grid changes. Below 1, kohonen uses 0.5: with bubble only the BMU is then updated; with gaussian the direct neighbours of the BMU still get h = 0.14.","left"),"Radius:"),value = 0),
                                    numericInput(ns("r2"),
                                                 label = NULL,value = 0,step = 0.01 )
                                ),
-                               pickerInput_fromtop(ns("mode"), span(tiphelp("type of learning algorithm","left"),"mode"), choices = c("online","batch", "pbatch")),
-                               numericInput(ns("maxna"),span("maxNA.fraction", tiphelp("the maximal fraction of values that may be NA to prevent the row to be removed. Not applicable for BrayCurtis.","right")),value = 0.001,step = 0.01)
+                               pickerInput_fromtop(ns("mode"), span(tiphelp("online: the codebook is updated after each observation (uses alpha). batch: at each iteration every codebook vector becomes the neighbourhood-weighted mean of the observations (no alpha). pbatch: batch run in parallel.","left"),"mode"), choices = c("online","batch", "pbatch")),
+                               numericInput(ns("maxna"),span("maxNA.fraction", tiphelp("Rows (observations) with a larger fraction of missing values (NA) are removed before training. Not applicable for BrayCurtis.","right")),value = 0.001,step = 0.01)
                            )
 
                        )
@@ -551,88 +580,44 @@ imesc_supersom$server<-function (id,vals ){
 
 
     output$textsomgrid<-renderUI({
-      div(
-        tags$style(HTML("
-       h2 {
-      font-size: 20px;
-      font-weight: bold;
-      }
-      h3 {
-      font-size: 20px;
-      font-weight: lighter;
-      }
-      code {
-      color: blue;
-      }
-
-    ")),
-
-        div(column(12,
-                   p("This functionality uses the ",code('somgrid')," function from the",
-                     code("kohonen"),"package."),
-                   p(icon("fas fa-exclamation-circle"),"All arguments are passed to the function;"),
-                   p(icon("fas fa-exclamation-circle"), "Arguments are described 'in the ",actionLink(ns("somgridh"),"help page")," of the function;")
-        ),
-        column(12,
-               htmlOutput(ns("somgridhelp"))
-        )))
+      div(style="line-height: 1.45;",
+          p("The map is a grid of ",strong("neurons")," (units). Each neuron holds a codebook vector: a prototype with one value per variable. Neighbouring neurons learn together during training, so after training they hold similar prototypes and the grid works as a 2-D map of the data."),
+          tags$ul(
+            tags$li(strong("xdim, ydim:")," number of neurons along each side. More neurons give a finer map but fewer observations per neuron; the grid cannot have more neurons than training observations. With ",em("suggested topology")," checked, iMESc sets them from the data (about 5 x sqrt(n) neurons)."),
+            tags$li(strong("Topology:")," hexagonal (6 neighbours per neuron, usually preferred: all neighbours at the same distance) or rectangular (4 neighbours)."),
+            tags$li(strong("neigh.fct:")," how the update spreads from the best-matching unit (BMU) to the other neurons. Gaussian: all neurons move, less the farther they are from the BMU; bubble: only the neurons within the radius move, all by the same amount."),
+            tags$li(strong("toroidal:")," joins opposite edges of the grid, so the map has no borders. Use it for cyclic data.")
+          ),
+          p("The grid is built with ",code("kohonen::somgrid"),"; all arguments are passed to it. See its ",actionLink(ns("somgridh"),"help page"),"."),
+          htmlOutput(ns("somgrid_fun_help"))
+      )
     })
     output$textvarfacmap<-renderUI({
-
-      div(
-
-        tags$style(HTML("
-       h2 {
-      font-size: 20px;
-      font-weight: bold;
-      }
-      h3 {
-      font-size: 20px;
-      font-weight: lighter;
-      }
-      code {
-      color: blue;
-      }
-
-    ")),
-
-        div(
-          column(12,
-                 h4("Variable factor map"),
-                 p("The chart is very similar to the variable factor map obtained from the principal component analysis (PCA). It calculates the weighted correlation for each variable using the coordinates (x, y) of the neurons and their weights (number of instances). The codebooks vectors of the cells correspond to an estimation of the conditional averages, calculating their variance for each variable is equivalent to estimating the between-node variance of the variable, and hence their relevance."),
-                 p("The ",code("most important correlations")," option returns",code("npic")," variables with the highest variance, whereas ",code("Chull correlations")," returns",code("npic")," variables with the highest correlation considering the convex hull, while also ensuring that the points are ordered by their proximity to codebook center")
-          )
-
-        )
-      )
-
+      imesc_text_vfm(cluster=FALSE)
     })
     output$textsupersom<-renderUI({
-      div(
-        tags$style(HTML("
-       h2 {
-      font-size: 20px;
-      font-weight: bold;
-      }
-      h3 {
-      font-size: 20px;
-      font-weight: lighter;
-      }
-      code {
-      color: blue;
-      }
-
-    ")),
-
-        div(column(12,
-                   p("This functionality uses the ",code('som')," function from the",
-                     actionLink(ns("kohonen"),"kohonen"),"package."),
-                   p(icon("fas fa-exclamation-circle"), "arguments are described 'in the ",actionLink(ns("supersomh"),"help page")," of the function;")
-        ),
-        column(12,
-               htmlOutput(ns("supersomhelp"))
-        )))
-
+      div(style="line-height: 1.45;",
+          p("A self-organizing map (SOM) summarises many observations with a small grid of neurons. Each neuron holds a ",strong("codebook vector"),", a prototype with one value per variable. After training, similar observations fall on the same or on nearby neurons, so the grid is a 2-D map of the multivariate data: it can be coloured by each variable, clustered (hierarchical clustering, k-means, DBSCAN) and used to map new data. With two or more layers (superSOM), data sets measured on the same observations are combined, each with its own distance and weight."),
+          h4("How the map is trained"),
+          tags$ol(
+            tags$li("Start: the codebook vectors are a random sample of the training observations (the seed fixes which)."),
+            tags$li("An observation is drawn; its ",strong("best-matching unit")," (BMU) is the neuron with the closest codebook vector (dist.fcts)."),
+            tags$li("Each codebook vector moves towards the observation by ",strong("alpha x h"),", where h is the neighbourhood weight: 1 at the BMU and smaller for neurons farther from it on the grid (radius and neigh.fct)."),
+            tags$li("One iteration draws n observations at random, with replacement; training runs ",strong("rlen")," iterations. Alpha and radius decrease linearly: early on, the large neighbourhood arranges the whole map; at the end, the small neighbourhood fine-tunes each neuron.")
+          ),
+          div(style="text-align: center; margin: 6px 0 14px 0;",
+              tags$img(src="imesc_www/som-training-step.png",style="max-width: 100%; height: auto;"),
+              p(em("One update (step 3): the BMU gets h = 1, the other neurons get smaller weights (numbers on the map), and every codebook vector moves towards the observation (orange arrows). Replay your own model in 2.4. Network plot."),style="font-size: 12px; color: #5f6b75; margin-top: 4px;")),
+          p("In ",strong("batch")," mode (Fine tuning), each iteration assigns all observations to their BMUs and replaces every codebook vector by the neighbourhood-weighted mean of the observations; alpha is not used."),
+          h4("Practical choices"),
+          tags$ul(
+            tags$li(strong("rlen:")," enough iterations for the curve in 2.2. Changes & Counting to level off."),
+            tags$li(strong("dist.fcts:")," euclidean for continuous variables on comparable scales; BrayCurtis for abundances."),
+            tags$li(strong("seed:")," fix it to reproduce a map; different seeds give maps that may be rotated or mirrored but should tell the same story.")
+          ),
+          p("Training uses ",code("kohonen::supersom")," (",actionLink(ns("kohonen"),"package"),"); see its ",actionLink(ns("supersomh"),"help page")," for all arguments."),
+          htmlOutput(ns("supersom_fun_help"))
+      )
     })
     savereac<-reactive({
 
@@ -822,26 +807,29 @@ imesc_supersom$server<-function (id,vals ){
       vals$som_res<-input$som_res
     })
     observeEvent(ignoreInit = T,input$supersomhelp, {
+      addResourcePath("imesc_www","inst/www")
       showModal( modalDialog(
         div(
           uiOutput(ns("textsupersom")))
         ,
         title = "Self-Organizing Maps",
         footer = modalButton("close"),
-        size = "m",
+        size = "l",
         easyClose = TRUE
       ))
     })
+    # the function help pages are rendered in outputs whose ids differ from the help links
+    # (supersomhelp / somgridhelp), to avoid duplicated element ids in the page
     observeEvent(ignoreInit = T,input$supersomh,{
-      output$supersomhelp<-renderText({
+      output$supersom_fun_help<-renderText({
         paste0(
           br(),
           h4("supersom {kohonen}"),
           p(
             icon("fas fa-exclamation-circle"),
             "Argument",
-            code("X"),
-            "fixed to your uploaded and pre-treated data;"
+            code("data"),
+            "fixed to the training layers (Datalists) selected in the Model Setup;"
           ),
           p(
             icon("fas fa-exclamation-circle"),
@@ -876,12 +864,12 @@ imesc_supersom$server<-function (id,vals ){
       })
     })
     observeEvent(ignoreInit = T,input$kohonen,{
-      output$supersomhelp<-renderText({
+      output$supersom_fun_help<-renderText({
         getHelp('kohonen')
       })
     })
     observeEvent(ignoreInit = T,input$somgridh,{
-      output$somgridhelp<-renderText({
+      output$somgrid_fun_help<-renderText({
         paste0(br(),
                h4("somgrid {kohonen}"),
                getHelp('unit.distances'))
@@ -1076,7 +1064,7 @@ imesc_supersom$server<-function (id,vals ){
 
           modalDialog(
             uiOutput(ns("textsomgrid")),
-            title = h4(strong("somgrid")),
+            title = h4(strong("The SOM grid")),
             footer = modalButton("close"),
             size = "m",
             easyClose = TRUE
@@ -1218,32 +1206,14 @@ imesc_supersom$server<-function (id,vals ){
       })
       output$textsugtopohelp<-renderUI({
 
-        div(
-          tags$style(HTML("
-       h2 {
-      font-size: 20px;
-      font-weight: bold;
-      }
-      h3 {
-      font-size: 20px;
-      font-weight: lighter;
-      }
-      code {
-      color: blue;
-      }
-
-    ")),
-
-          div(column(12,
-                     'The number of map nodes and the side length ratio is performed with the following steps (Vesanto, 2000 ):',
-                     column(12, style="margin-left: 10px; margin-top: 5px;",
-                            p(strong("1."),"Determine the number of map nodes using the heuristic recommendation:",withMathJax(helpText(
-                              "$$ M = 5{\\sqrt{N}}$$"
-                            )),"where N is the number of observations in the input data set ( Vesanto, 2000 ),"),
-                            p(strong("2."),"Determine the eigenvectors and eigenvalues in the data from the autocorrelation matrix,"),
-                            p(strong("3."),"Set the ratio between the two sides of the grid equivalent to the ratio between the two largest eigenvalues, and "),
-                            p(strong("4."),"Scale the side lengths so that their product (xdim * ydim) is as close as possible to the number of map units determined above."))
-          )))
+        div(style="line-height: 1.45;",
+            p("When checked, xdim and ydim are set from the training data with the heuristic of Vesanto (2000):"),
+            tags$ol(
+              tags$li("Number of neurons: about ",strong("5 x sqrt(n)"),", where n is the number of training observations (e.g. n = 100 gives about 50 neurons)."),
+              tags$li("Side lengths: taken from a principal component analysis of the scaled training data, so that xdim x ydim is close to that number. In practice the suggested grid is close to square.")
+            ),
+            p("It is a starting point, not a rule. A larger map shows more detail but leaves many neurons with few or no observations (see Counting in the results); a smaller map gives more general prototypes. Uncheck it to set xdim and ydim by hand.")
+        )
 
       })
 
@@ -2355,24 +2325,7 @@ table_results_tab3$server<-function(id,vals){
         modalDialog(
           title = "Variable Pies in SOM Codebook",
           easyClose = TRUE,
-          div(
-            p("The variables to display in the pie plots can be ranked using three methods:"),
-            p("The pie plots represent variables from the trained codebook, where each value is calculated as the square root of the squared codebook weights. This allows for a straightforward comparison of variable contributions within each SOM unit."),
-            tags$ul(
-              tags$li(strong("Top importance"),
-                      p("Variables are ranked based on their ability to explain the clustering of the SOM. Importance is calculated by evaluating the coefficient of determination (R²) for each variable, representing the proportion of variance explained relative to the data associated with each classification unit in the SOM. Variables with the highest R² values are selected, highlighting those that contribute most to the SOM’s data structure.")
-              ),
-              tags$li(strong("Relative importance"),
-                      p("The importance of each variable is determined based on the codebook weights for each neuron. Relative importance scores are calculated by normalizing each variable's codebook weights by the sum of weights for each neuron. Variables are ranked based on the sum of their relative importance scores across all neurons.")
-              ),
-              tags$li(strong("Absolute Value"),
-                      p("The absolute importance of each variable is based on the sum of its codebook weights across all neurons, providing a direct measure of overall weight. Variables are ranked by the highest absolute weights.")
-              ),
-              tags$li(strong("Manual"),
-                      p("Select variables to display manually.")
-              )
-            )
-          )
+          imesc_text_varpie()
         )
       )
     })
@@ -2658,34 +2611,7 @@ table_results_tab3$server<-function(id,vals){
       )
     })
     output$textvarfacmap<-renderUI({
-
-      div(
-
-        tags$style(HTML("
-       h2 {
-      font-size: 20px;
-      font-weight: bold;
-      }
-      h3 {
-      font-size: 20px;
-      font-weight: lighter;
-      }
-      code {
-      color: blue;
-      }
-
-    ")),
-
-        div(
-          div(
-
-            p("The chart is very similar to the variable factor map obtained from the principal component analysis (PCA). It calculates the weighted correlation for each variable using the coordinates (x, y) of the neurons and their weights (number of instances). The codebooks vectors of the cells correspond to an estimation of the conditional averages, calculating their variance for each variable is equivalent to estimating the between-node variance of the variable, and hence their relevance."),
-            p("The ",code("most important correlations")," option returns",code("npic")," variables with the highest variance, whereas ",code("Chull correlations")," returns",code("npic")," variables with the highest correlation considering the convex hull, while also ensuring that the points are ordered by their proximity to codebook center")
-          )
-
-        )
-      )
-
+      imesc_text_vfm(cluster=FALSE)
     })
     observeEvent(vals$newcolhabs,{
       choices = vals$colors_img$val[getsolid_col()]
@@ -4208,33 +4134,7 @@ table_predict_som$server<-function(id,vals){
     })
 
     output$textvarfacmap<-renderUI({
-      div(
-
-        tags$style(HTML("
-       h2 {
-      font-size: 20px;
-      font-weight: bold;
-      }
-      h3 {
-      font-size: 20px;
-      font-weight: lighter;
-      }
-      code {
-      color: blue;
-      }
-
-    ")),
-
-        div(
-          column(12,
-                 h4("Variable factor map"),
-                 p("The chart is very similar to the variable factor map obtained from the principal component analysis (PCA). It calculates the weighted correlation for each variable using the coordinates (x, y) of the neurons and their weights (number of instances). The codebooks vectors of the cells correspond to an estimation of the conditional averages, calculating their variance for each variable is equivalent to estimating the between-node variance of the variable, and hence their relevance."),
-                 p("The ",code("most important correlations")," option returns",code("npic")," variables with the highest variance, whereas ",code("Chull correlations")," returns",code("npic")," variables with the highest correlation considering the convex hull, while also ensuring that the points are ordered by their proximity to codebook center")
-          )
-
-        )
-      )
-
+      imesc_text_vfm(cluster=FALSE)
     })
 
     observeEvent(ignoreInit = T,input$predcode_varfacmap, {

@@ -57,11 +57,11 @@ rf_explainer$ui<-function(id){
         tabPanel("1. Measures",value="tab1",
                  div(
                    column(4,class="mp0",
-                          box_caret(ns('30'),click=F,title="Analysis options",
+                          box_caret(ns('30'),click=F,title=span("Analysis options",actionLink(ns("rf_help_measures"),icon("fas fa-question-circle"))),
                                     div(
-                                      selectInput(ns('rfmeasure_mean_sample'),span(tipright("The sample of trees on which conditional mean minimal depth is calculated"),'mean_sample'),choices=c("all_trees", "top_trees", "relevant_trees"),selected='top_trees'),
+                                      selectInput(ns('rfmeasure_mean_sample'),span(tipright("How the trees that do not use a variable enter its mean minimal depth: all_trees, top_trees or relevant_trees (see the ? of Analysis options)."),'mean_sample'),choices=c("all_trees", "top_trees", "relevant_trees"),selected='top_trees'),
                                       div(class="normal-checkbox",
-                                          checkboxGroupInput(ns('rf_measures'),span(tipright(" the measures of importance to be used"),'measures:'),choices=c("mean_min_depth",
+                                          checkboxGroupInput(ns('rf_measures'),span(tipright("Importance measures to compute (see the ? of Analysis options). The p_value and the number of trees are always added."),'measures:'),choices=c("mean_min_depth",
                                                                                                                                                               "accuracy_decrease","gini_decrease" ,"no_of_nodes","times_a_root"),selected=c("mean_min_depth","accuracy_decrease","gini_decrease" ,"no_of_nodes","times_a_root"))
                                       ),
                                       checkboxInput(ns("loop_measures"),span("Calculate for all saved models"))
@@ -99,11 +99,11 @@ rf_explainer$ui<-function(id){
                               div(class="radio_search radio-btn-green",
                                   radioGroupButtons(ns("rf_depth"), "Display:", choiceNames =c("significant","User-defined","All"),choiceValues =c("sigs","user","all"))
                               ),
-                              numericInput(ns("n_var_rf"),span(tipright("The maximal number of variables with lowest mean minimal depth to be used for plotting"),
+                              numericInput(ns("n_var_rf"),span(tipright("User-defined: number of variables shown, those with the lowest mean minimal depth."),
                                                                'Number of variables:'),value = 10,step = 1),
-                              numericInput(ns('depth_min_no_of_trees'),span(tipright("The minimal number of trees in which a variable has to be used for splitting to be used for plotting"),'Min_n_trees:'),value=0,step=1),
-                              selectInput(ns('depth_mean_sample'),span(tipright("The sample of trees on which mean minimal depth is calculated"),'Mean_sample:'),choices=c( "top_trees","all_trees","relevant_trees"), selected= "top_trees"),
-                              numericInput(ns("sigprf"), span(tipright("Significance level"),'Sig:'), 0.05, step=.05, max=1, min=0)
+                              numericInput(ns('depth_min_no_of_trees'),span(tipright("Only variables used for splitting in at least this number of trees are shown."),'Min_n_trees:'),value=0,step=1),
+                              selectInput(ns('depth_mean_sample'),span(tipright("How the trees that do not use a variable enter its mean minimal depth: all_trees, top_trees or relevant_trees (see the ? of Analysis options)."),'Mean_sample:'),choices=c( "top_trees","all_trees","relevant_trees"), selected= "top_trees"),
+                              numericInput(ns("sigprf"), span(tipright("Significance level of the p_value used by Display = significant."),'Sig:'), 0.05, step=.05, max=1, min=0)
                             ))
                         ),
                         box_caret(
@@ -134,7 +134,7 @@ rf_explainer$ui<-function(id){
                  ),
                  column(8,class="mp0",
                         box_caret(ns("33"),
-                                  title="Minimal depth distribution",
+                                  title=span("Minimal depth distribution",actionLink(ns("rf_help_depth"),icon("fas fa-question-circle"))),
                                   button_title=actionLink(ns('downp_prf'),"Download",icon("download")),
                                   div(
                                     div(
@@ -177,7 +177,7 @@ rf_explainer$ui<-function(id){
                                     div(
                                       uiOutput(ns("interframe_palette")),
                                       numericInput(ns('max.overlaps'),span(tipright("Exclude text labels that overlap too many things"),'max.overlaps:'),10),
-                                      numericInput(ns("sigmrf"), span(tipright("Significance level"),'Sig:'), 0.05),
+                                      numericInput(ns("sigmrf"), span(tipright("Significance level of the p_value used by Display = significant."),'Sig:'), 0.05),
                                       textInput(ns("interframe_title"),"Title:", value="Multi-way importance"),
                                       checkboxInput(ns("interframe_logy"),"Log Y axis:", T),
                                       checkboxInput(ns("interframe_logx"),"Log X axis:", F),
@@ -190,7 +190,7 @@ rf_explainer$ui<-function(id){
                  ),
                  column(8,class="mp0",
                         box_caret(ns("35"),
-                                  title="Multi-way importance",
+                                  title=span("Multi-way importance",actionLink(ns("rf_help_multi"),icon("fas fa-question-circle"))),
                                   button_title=actionLink(ns('downp_mrf'),"Download",icon("download")),
                                   plotOutput(ns("rf_multi_out"))))
 
@@ -233,10 +233,10 @@ rf_explainer$ui<-function(id){
                   div(
                     uiOutput(ns('go_rfinter_ui'))
                   ),
-                  numericInput(ns('rfinter_k'),span(tipright("The number of variables to extract"),'k'),value=5,step=1),
-                  selectInput(ns('rfinter_mean_sample'),span(tipright("The sample of trees on which conditional mean minimal depth is calculated"),'mean_sample'),choices=c("all_trees", "top_trees", "relevant_trees"),selected='top_trees'),
-                  selectInput(ns('uncond_mean_sample'),span(tipright("The sample of trees on which unconditional mean minimal depth is calculated"),'unc_mean_sample'),choices=c("all_trees", "top_trees", "relevant_trees"),selected='mean_sample'),
-                  numericInput(ns('rfinter_k2'),span(tipright("The number of best interactions to plot, if empty then all plotted"),'N inter'),value=30,step=1),
+                  numericInput(ns('rfinter_k'),span(tipright("Number of most important variables (lowest mean minimal depth, most trees) used as the first variable of the interactions."),'k'),value=5,step=1),
+                  selectInput(ns('rfinter_mean_sample'),span(tipright("Trees used for the conditional mean minimal depth (the bars); same options as in 1. Measures."),'mean_sample'),choices=c("all_trees", "top_trees", "relevant_trees"),selected='top_trees'),
+                  selectInput(ns('uncond_mean_sample'),span(tipright("Trees used for the unconditional mean minimal depth (the points); same options as in 1. Measures."),'unc_mean_sample'),choices=c("all_trees", "top_trees", "relevant_trees"),selected='mean_sample'),
+                  numericInput(ns('rfinter_k2'),span(tipright("Number of most frequent interactions plotted (empty = all)."),'N inter'),value=30,step=1),
                   div(tiphelp_icon(actionLink(ns('create_rfinter'),span("Create Datalist",icon("fas fa-file-signature"))),"Create a datalist with the variables included in the N most frequent interactions in the RF","right"))
                 )
 
@@ -277,8 +277,8 @@ rf_explainer$ui<-function(id){
               8,class="mp0",
               box_caret(
                 ns("39"),
-                tip=tipright("Investigate interactions with respect to the  set of most important variables"),
-                title="Variable Interactions",
+                tip=tipright("Interactions between the most important variables and all the others"),
+                title=span("Variable Interactions",actionLink(ns("rf_help_inter"),icon("fas fa-question-circle"))),
                 button_title=actionLink(ns('down_plot_inter'),"Download",icon("download")),
                 plotOutput(ns("rf_inter_out"))
               ),
@@ -347,6 +347,73 @@ rf_explainer$server<-function(id,vals){
     .obs<-imesc_module_observers(session); observeEvent<-.obs$observeEvent; observe<-.obs$observe
     ns<-session$ns
 
+    # ---- help windows ("?" of the box titles)
+    rf_help_modal<-function(title,...){
+      showModal(modalDialog(title=title,easyClose=TRUE,footer=modalButton("Close"),size="l",
+                            div(style="line-height: 1.45; font-size: 13px;",...)))
+    }
+    rf_help_mean_sample<-tags$ul(
+      tags$li(strong("all_trees: "),"every tree counts; in the trees that do not use the variable, its depth is set to the mean depth of the trees. Rarely used variables are penalised."),
+      tags$li(strong("top_trees "),"(default): every variable is averaged over the same number of trees, the number that use the most used variable; the missing depths are filled as in all_trees. A compromise."),
+      tags$li(strong("relevant_trees: "),"only the trees that use the variable. A variable used in few trees, but near the root, can look very important.")
+    )
+    observeEvent(input$rf_help_measures,{
+      rf_help_modal(
+        "Random forest explainer: importance measures",
+        p("A random forest is a set of decision trees. These measures (randomForestExplainer package) describe how each variable is used by the trees, so the variables can be ranked by importance from several angles. A variable that ranks high in several measures is robustly important."),
+        h4("Minimal depth"),
+        p("In each tree, the ",strong("minimal depth")," of a variable is the depth of its first split: 0 = the root, 1 = the next level, and so on. Splits near the root divide the largest groups of observations, so a ",strong("low mean minimal depth")," means an important variable."),
+        p(strong("mean_sample"),": how the trees that do not use a variable enter its mean:"),
+        rf_help_mean_sample,
+        h4("Measures"),
+        tags$ul(
+          tags$li(strong("mean_min_depth: "),"mean minimal depth over the trees (lower = more important)."),
+          tags$li(strong("accuracy_decrease "),"(classification) / ",strong("mse_increase "),"(regression): how much the prediction error grows when the values of the variable are shuffled (permutation importance)."),
+          tags$li(strong("gini_decrease "),"(classification) / ",strong("node_purity_increase "),"(regression): how much the splits on the variable make the groups purer, summed over all trees."),
+          tags$li(strong("no_of_nodes: "),"number of splits on the variable in the whole forest."),
+          tags$li(strong("times_a_root: "),"number of trees whose first split uses the variable."),
+          tags$li(strong("no_of_trees "),"and ",strong("p_value: "),"number of trees that use the variable, and a test of whether it is used in more splits than expected if the variables were chosen at random. The p_value defines the 'significant' variables of the other tabs.")
+        ),
+        p(strong("Calculate for all saved models: "),"computes the measures for several random forest models (slow), as needed by the Sankey plot.")
+      )
+    })
+    observeEvent(input$rf_help_depth,{
+      rf_help_modal(
+        "Minimal depth distribution",
+        p("Each row is a variable, ordered by its mean minimal depth (most important at the top). The bar shows in how many trees the variable has each minimal depth (colours: 0 = root, 1, 2, ...), and the label is the mean minimal depth."),
+        p("Important variables have long bars made mostly of low depths. A short bar means the variable is used in few trees."),
+        h4("Options"),
+        tags$ul(
+          tags$li(strong("Display: "),"the significant variables (p_value below Sig), a user-defined number, or all."),
+          tags$li(strong("Min_n_trees: "),"hides the variables used in fewer trees."),
+          tags$li(strong("Mean_sample: "),"how the trees without the variable enter the mean:")
+        ),
+        rf_help_mean_sample,
+        p(strong("Create Datalist: "),"a Datalist with the variables shown in the plot, e.g. to train a simpler model.")
+      )
+    })
+    observeEvent(input$rf_help_multi,{
+      rf_help_modal(
+        "Multi-way importance",
+        p("Each point is a variable, placed by two importance measures (X and Y) and optionally coloured by a third (z). It shows whether the measures agree."),
+        p("With the usual choice X = mean_min_depth and Y = times_a_root or no_of_nodes, the most important variables are on the left (split early) and at the top (often at the root, or used in many splits). Variables that stand apart on both axes are robustly important; the labelled ones are the best according to all the measures plotted."),
+        p(strong("Display: "),"significant variables (p_value below Sig), a user-defined number, or all. Use log axes when a few variables have much larger values than the others.")
+      )
+    })
+    observeEvent(input$rf_help_inter,{
+      rf_help_modal(
+        "Variable interactions",
+        p("Two variables interact in a tree when the effect of one depends on the other: after a split on the first variable (A), the second (B) is used again soon in the branches below it. The ",strong("conditional minimal depth")," of B given A is the depth of the first split on B below the first split on A, counted from it. Low values mean that B is used right after A."),
+        p("The k most important variables are taken as A, and every variable as B."),
+        h4("Reading the plot"),
+        tags$ul(
+          tags$li(strong("Bars: "),"mean conditional minimal depth of each pair A:B (lower = stronger interaction), ordered and coloured by the number of trees in which the pair occurs (more = more reliable)."),
+          tags$li(strong("Points: "),"the unconditional mean minimal depth of B in the whole forest. A bar much lower than its point means that B is used much earlier after A than in general: a candidate interaction."),
+          tags$li(strong("Red line: "),"the lowest bar, as a reference.")
+        ),
+        p(strong("Create Datalist: "),"a Datalist with the variables of the most frequent interactions.")
+      )
+    })
     output$sankey_print<-renderUI({
 
 

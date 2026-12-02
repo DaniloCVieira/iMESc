@@ -484,15 +484,28 @@ sl_model_setup$server<-function(id,vals=NULL){
       }
 
     })
+    # Datalist X to which the current column selection belongs
+    filter_owner<-reactiveVal(NULL)
+    observeEvent(input$filter,{
+      filter_owner(isolate(input$data_x))
+    })
     output$filter_var<-renderUI({
-
+      cols<-colnames(data_x())
+      # the Datalist X also changes when a model is saved in it: the columns chosen by the
+      # user are kept; another Datalist X starts with all its columns
+      selected<-cols
+      prev<-isolate(input$filter)
+      if(length(prev)>0&&identical(isolate(filter_owner()),input$data_x)){
+        kept<-intersect(prev,cols)
+        if(length(kept)>0) selected<-kept
+      }
       div(class="picker_open",
           shinyWidgets::virtualSelectInput(
             inputId = session$ns("filter"),
             label = "Select the columns",
             optionHeight='24px',
-            choices = colnames(data_x()),
-            selected=colnames(data_x()),
+            choices = cols,
+            selected=selected,
             search = TRUE,
             keepAlwaysOpen = TRUE,
             multiple =T,
@@ -1051,7 +1064,9 @@ module_save_changes$ui<-function(id,vals=NULL){
               ),
               div(style="padding-top: 10px",
                   textInput(ns("newdatalit"),NULL,if(is.null(attr(vals$newdatalist,"bag"))) "" else tail(make.unique(c(names(vals$saved_data),attr(vals$newdatalist,"bag"))),1)),
-                  hidden(selectInput(ns("overdatalist"),NULL,names(vals$saved_data)))
+                  # Replace proposes the Datalist the result comes from (not the first Datalist)
+                  hidden(selectInput(ns("overdatalist"),NULL,names(vals$saved_data),
+                                     selected=get_selected_from_choices(attr(vals$newdatalist,"datalist_root"),names(vals$saved_data))))
               )
           ),
           div(style="padding-left: 30px",
@@ -1078,6 +1093,12 @@ module_save_changes$server<-function(id,vals,update_tab1=NULL,tab1=NULL,update_t
       req(vals$newdatalist)
       data<-vals$newdatalist
       attr(data,"datalist")<-datalist()
+      # hints for the save window of the tool that created the result (suggested name, action,
+      # source Datalist): saved with the Datalist, they would be read again by the next tool and
+      # give e.g. the name 'fza_featuresderived_features' or 'Datalist name: fza'
+      attr(data,"bag")<-NULL
+      attr(data,"action")<-NULL
+      attr(data,"new_datalist")<-NULL
       data
     })
 
@@ -1842,14 +1863,22 @@ msp_monmlp$server<-function(id,model,vals){
         modalDialog(
           easyClose = T,
           div(
-            p(strong('GAM-style effects plots for interpreting MLP and MONMLP models')),
-            p("GAM-style effects plots provide a graphical means of interpreting fitted covariate/response relationships.  The effect of the ",code('ith')," input variable at a particular input point ",code("Delta.i.x"),"is the change in ",code('f')," resulting from changing ",code("X1"),"to ",code("x1")," from ",code("b1")," (the variable mean) while keeping the other inputs constant. The effects are plotted as short line segments, centered at (x.i, Delta.i.x), where the slope of the segment is given by the partial derivative. Variables that strongly influence the function value have a large total vertical range of effects. Functions without interactions appear as possibly broken straight lines (linear functions) or curves (nonlinear functions). Interactions show up as vertical spread at a particular horizontal location, that is, a vertical scattering of segments. Interactions are present when the effect of a variable depends on the values of other variables."),
+            h4('GAM-style effects plots (MLP and MONMLP)'),
+            p("The plot shows how each input variable changes the output of the network, one panel per variable."),
+            tags$ul(
+              tags$li("Each short segment is one observation. Horizontal position: the value of the input."),
+              tags$li("Vertical position: its effect, i.e. the change in the output when this input goes from its mean to the observed value, with the other inputs kept fixed."),
+              tags$li("Slope of the segment: the partial derivative of the output with respect to the input at that point.")
+            ),
+            p(strong("How to read it")),
+            tags$ul(
+              tags$li("A large vertical range of effects: an influential variable."),
+              tags$li("Segments along a single line or curve: the effect does not depend on the other inputs (linear or nonlinear effect, no interaction)."),
+              tags$li("Vertical scatter of segments at the same input value: interactions, i.e. the effect of the variable depends on the values of other variables.")
+            ),
             p(strong("References")),
-            p(
-              'Cannon, A.J. and I.G. McKendry, 2002. A graphical sensitivity analysis for interpreting statistical climate models: Application to Indian monsoon rainfall prediction by artificial neural networks and multiple linear regression models. International Journal of Climatology, 22:1687-1708.
-
-Plate, T., J. Bert, J. Grace, and P. Band, 2000. Visualizing the function computed by a feedforward neural network. Neural Computation, 12(6): 1337-1354.'
-            )
+            p('Cannon, A.J. and I.G. McKendry, 2002. A graphical sensitivity analysis for interpreting statistical climate models: Application to Indian monsoon rainfall prediction by artificial neural networks and multiple linear regression models. International Journal of Climatology, 22:1687-1708.'),
+            p('Plate, T., J. Bert, J. Grace, and P. Band, 2000. Visualizing the function computed by a feedforward neural network. Neural Computation, 12(6): 1337-1354.')
           )
         )
       )
@@ -3499,6 +3528,125 @@ sl_custom_grid$server<-function(id,vals){
 
   })
 }
+# ---- Help of the validation (resampling) options -------------------------------------------
+# figures in inst/www (sources: iMESc_help/source/figures_src/fig_validation*.py)
+sl_help_fig<-function(file,caption){
+  div(style="text-align: center; margin: 6px 0 14px 0;",
+      tags$img(src=paste0("imesc_www/",file),style="max-width: 100%; height: auto;"),
+      p(em(caption),style="font-size: 12px; color: #5f6b75; margin-top: 4px;"))
+}
+sl_help_item<-function(term,...){
+  tags$li(strong(term,.noWS="after"),": ",...)
+}
+# Method (?) of the Validation panel
+sl_help_resampling<-function(){
+  div(class="help_page",style="white-space: normal",
+      p("Resampling fits the model several times, each time on part of the training data, and measures the error on the part left out (test).",
+        "The mean of these errors estimates the performance on new data and is used to choose the hyperparameters (Tuning)."),
+      sl_help_fig("validation-resampling-schemes.png","Train and test observations in each split of the random methods (12 observations)."),
+      h4("Random methods"),
+      tags$ul(
+        sl_help_item("Repeated Cross-Validation","the observations are split into k folds (CV folds); each fold is tested once. Repeat draws new folds."),
+        sl_help_item("Boot","each split trains with n draws with replacement and tests the observations not drawn (out-of-bag). Number = number of splits."),
+        sl_help_item("Leave one out","each observation is tested alone. Slow with many observations."),
+        sl_help_item("Leave-group out","independent random splits; Percentage = share of the observations used for training."),
+        sl_help_item("Adaptive CV","as Repeated CV, but after min resamples the tuning combinations clearly worse than the best (alpha) are dropped. Faster tuning.")
+      ),
+      h4("Block methods, for dependent data"),
+      p("Random splits assume independent observations. With spatial or temporal autocorrelation, each test observation has near-identical neighbours in the training data, and the error is underestimated.",
+        "Block methods test whole blocks of space and/or time instead:"),
+      tags$ul(
+        sl_help_item("Spatial block CV","blocks of space (needs the Coords-Attribute of the X Datalist)."),
+        sl_help_item("Temporal block CV","blocks of time; the prequential scheme trains only on the past (forecasting)."),
+        sl_help_item("Spatiotemporal block CV","blocks of time crossed with regions of space.")
+      ),
+      p("Each block method opens its own window to create the scheme; its ",strong("How it works")," tab explains the options.")
+  )
+}
+sl_help_spatial<-function(){
+  div(class="help_page",style="white-space: normal; padding: 10px",
+      p("Observations close in space are similar (spatial autocorrelation). When a test point has training points within that distance, the model is tested on information it has already seen.",
+        "Spatial block CV groups the observations into square or hexagonal blocks and assigns whole blocks to folds."),
+      sl_help_fig("validation-spatial-schemes.png","Random CV versus spatial blocks. Points far inside a test block have no training neighbours within the autocorrelation range."),
+      h4("Options"),
+      tags$ul(
+        sl_help_item("Size","side of the blocks, in metres. It should exceed the autocorrelation range; larger blocks give fewer blocks per fold and less balanced folds. The Size Evaluation Tool estimates the range of the response and proposes the largest size that still builds valid folds."),
+        sl_help_item("Selection","how blocks go to folds: random, systematic, or checkerboard (always 2 folds, square blocks only)."),
+        sl_help_item("Repeats","new assignments of the blocks to the folds."),
+        sl_help_item("Groups","regression only: the response is split into quantile groups so that each fold covers its range."),
+        sl_help_item("Iteration","random selection: attempts to find folds with balanced numbers of observations.")
+      ),
+      p("Save folds to Factor-Attribute (in the Result) stores the folds in the X Datalist; the tab ",strong("Folds from Factor-Attribute")," lets other models use exactly the same folds.")
+  )
+}
+sl_help_temporal<-function(){
+  div(class="help_page",style="white-space: normal; padding: 10px",
+      p("Consecutive observations are similar (temporal autocorrelation). Random CV places test rows between training rows, so the model is tested on almost what it was trained on.",
+        "Temporal block CV splits the time axis into ordered blocks (T1, T2, ...) and tests whole blocks."),
+      sl_help_fig("validation-temporal-schemes.png","Splits of each scheme over 8 temporal blocks. The formula gives the number of splits."),
+      h4("Schemes"),
+      tags$ul(
+        sl_help_item("Leave-one-time-block-out","each block is tested once and the model is trained with all the others, including later blocks. It measures how well the model explains other periods, not how well it forecasts."),
+        sl_help_item("Prequential","each split trains only on the past and tests the blocks that follow, as in a real forecast.")
+      ),
+      h4("Prequential options"),
+      p("The ",em("origin")," is the last training block of a split. Each split trains up to the origin t and tests the blocks t+g+1 ... t+g+h."),
+      tags$ul(
+        sl_help_item("Initial train blocks","training blocks of the first split."),
+        sl_help_item("Horizon blocks (h)","test blocks of each split. Several values (e.g. 1, 3, 7) give the folds of the largest one; after training, Performance > By Horizon shows the metrics of each horizon on the same origins."),
+        sl_help_item("Gap blocks (g)","blocks left out between training and test (0 = none). Use it when forecasts are made some time ahead, or to remove leakage (below)."),
+        sl_help_item("Step blocks","how far the origin moves between splits."),
+        sl_help_item("Temporal window","Expanding keeps all past blocks; Rolling keeps only the last Rolling train blocks (empty = Initial train blocks).")
+      ),
+      p("Number of splits = floor((blocks - initial train - gap - horizon) / step) + 1. With a rolling window, origins with fewer past blocks than the window are skipped."),
+      h4("Temporal block definition"),
+      tags$ul(
+        sl_help_item("Fixed time units","each block is a calendar unit (e.g. 1 month, 7 days). Default for dates."),
+        sl_help_item("Observed time levels","the ordered distinct dates are split into blocks with the same number of dates; with irregular sampling, blocks cover periods of different length."),
+        sl_help_item("Blocks from Factor-Attribute","blocks saved by another scheme (Save blocks to Factor-Attribute). With the same scheme options, other models get the same splits.")
+      ),
+      h4("Leakage check"),
+      p("Variables created with Temporal Features (lags, windows, leads) can carry values of the test period into training. The check lists these cases.",
+        "The most common one: the response is a lead, y(t) = x(t+h) (direct forecast). The targets of the last h - 1 training rows lie inside the test period.",
+        "Gap blocks remove these rows: use gap x (time steps per block) of at least h - 1."),
+      sl_help_fig("validation-lead-gap-leakage.png","Lead of 3 time steps, 1 block = 1 time step. Without a gap, rows 6 and 7 are trained with values of the test period; a gap of 2 blocks removes them."),
+      h4("Horizon evaluation"),
+      p("Lags or windows of the response among the predictors are leakage-free only up to a horizon (shown in the window): beyond it, the test rows use response values observed after the origin."),
+      tags$ul(
+        sl_help_item("Observed predictors","each test row uses its own observed predictors. Correct for a lead response and for predictors not derived from the response; horizons beyond the leakage-free limit are flagged."),
+        sl_help_item("Recursive (iterated)","from each origin the response is forecast one time step at a time, and its lags and windows are recomputed from the forecasts. Hyperparameters are tuned on one-step splits. Other predictors either keep the value observed at the origin or, for variables known in advance (calendar terms, scenarios), their observed values.")
+      )
+  )
+}
+sl_help_spatiotemporal<-function(){
+  div(class="help_page",style="white-space: normal; padding: 10px",
+      p("Spatiotemporal block CV crosses temporal blocks with contiguous spatial folds (regions): each split tests one temporal block in one region.",
+        "Use it when observations are dependent both in space and in time."),
+      sl_help_fig("validation-spatiotemporal-schemes.png","3 temporal blocks x 2 spatial folds. Left: all combinations. Right: prequential, training only on the past."),
+      h4("Schemes"),
+      tags$ul(
+        sl_help_item("Spatiotemporal block CV","trains with all the other observations: the same region at other times and other regions at the same time."),
+        sl_help_item("Prequential spatiotemporal block CV","trains with all regions up to the origin and tests the next block(s) in one region; the rest is not used. The model never sees the future.")
+      ),
+      h4("Options"),
+      tags$ul(
+        sl_help_item("Spatial folds","regions built from a grid of cells (Cell size in metres, Grid shape, Contiguity: rook = shared edges, queen = edges or corners), or read from the Factor-Attribute. The Cell Size Evaluation tab proposes a cell size."),
+        sl_help_item("Temporal blocks","as in Temporal block CV (fixed time units, observed time levels, or Factor-Attribute)."),
+        sl_help_item("Initial train, horizon, gap, step, window","as in the prequential Temporal block CV: each split trains up to the origin t and tests t+g+1 ... t+g+h.")
+      ),
+      p("The Leakage check works as in Temporal block CV: with a lead response of h time steps, use Gap blocks covering h - 1 time steps.")
+  )
+}
+# readable name of a temporal / spatiotemporal scheme (validation_type)
+cv_scheme_label<-function(type){
+  labs<-c(time_block_cv="Leave-one-time-block-out CV",
+          time_block_prequential="Prequential temporal CV",
+          spatiotemporal_contiguous_block_cv="Spatiotemporal block CV",
+          spatiotemporal_contiguous_block_prequential="Prequential spatiotemporal block CV")
+  type<-as.character(type)
+  if(length(type)==1&&type%in%names(labs)) unname(labs[type]) else type
+}
+
 sl_validation<-list()
 temporal_validation<-list()
 temporal_validation$ui<-function(id,time_source="numeric",cur=list()){
@@ -3537,9 +3685,9 @@ temporal_validation$ui<-function(id,time_source="numeric",cur=list()){
                    uiOutput(ns("temporal_block_controls")),
                    div(
                      id = ns("prequential_args"),
-                     numericInput(ns("initial_train_blocks"), span("Initial train blocks",tipright("Number of temporal blocks used in the first training window. For expanding windows, training starts with these blocks and then grows. For rolling windows, this is the default window length when rolling train blocks is empty.")), value = cv_cur(cur,"initial_train_blocks",1), min = 1, step = 1),
-                     textInput(ns("horizon_blocks"), span("Horizon blocks",tipright("Number of future temporal blocks included in each test set. A value of 1 means each split tests the next temporal block. Several horizons can be given separated by commas (e.g. 1, 3, 7): the folds use the largest one and, after training, Performance > By Horizon shows the metrics for each horizon (test block t+h, or the cumulative window t+1...t+h), using the same origins. With lags or windows of the response among the predictors, use Horizon evaluation = Recursive (below) for horizons beyond the leakage-free limit.")), value = cv_cur(cur,"horizon_blocks","1")),
-                     numericInput(ns("gap_blocks"), span("Gap blocks",tipright("Number of temporal blocks skipped between the end of the training window and the start of the test window. With gap = g, each split trains up to t and tests t+g+1...t+g+h. Use it when predictions are made some time ahead or to reduce temporal autocorrelation between train and test. 0 = no gap.")), value = cv_cur(cur,"gap_blocks",0), min = 0, step = 1),
+                     numericInput(ns("initial_train_blocks"), span("Initial train blocks",tipright("Number of temporal blocks in the training window of the first split.")), value = cv_cur(cur,"initial_train_blocks",1), min = 1, step = 1),
+                     textInput(ns("horizon_blocks"), span("Horizon blocks",tipright("Number of test blocks after the origin (and the gap). Several values, e.g. 1, 3, 7: the folds use the largest; Performance > By Horizon reports each one. See How it works.")), value = cv_cur(cur,"horizon_blocks","1")),
+                     numericInput(ns("gap_blocks"), span("Gap blocks",tipright("Blocks left out between the training window and the test window: each split trains up to t and tests t+g+1...t+g+h. 0 = no gap. With a lead response, use it to remove leakage (see How it works).")), value = cv_cur(cur,"gap_blocks",0), min = 0, step = 1),
                      uiOutput(ns("horizon_eval_out")),
                      numericInput(ns("step_blocks"), span("Step blocks",tipright("Number of temporal blocks by which the validation origin moves after each split. Larger values generate fewer splits.")), value = cv_cur(cur,"step_blocks",1), min = 1, step = 1),
                      pickerInput_fromtop(
@@ -3587,7 +3735,8 @@ temporal_validation$ui<-function(id,time_source="numeric",cur=list()){
                )
         )
       )
-    )
+    ),
+    tabPanel("How it works",icon=icon("circle-question"),sl_help_temporal())
   )
 }
 temporal_validation$server<-function(id,vals){
@@ -3732,7 +3881,7 @@ temporal_validation$server<-function(id,vals){
       sel<-get_selected_from_choices(isolate(input$time_block_mode),choices)
       pickerInput_fromtop(
         ns("time_block_mode"),
-        span("Temporal block definition:",tipright("Fixed time units: each block is one calendar unit (e.g. 1 month, 7 days, 1 year); the default for dates. Observed time levels: the ordered distinct dates are split into blocks with the same number of dates, which may cover different periods when the sampling is irregular. Blocks from Factor-Attribute: the blocks saved by another scheme (Save blocks to Factor-Attribute, in the Result), so that other models use exactly the same blocks; use the same scheme parameters (initial train, horizon, gap, step, window) to get the same splits.")),
+        span("Temporal block definition:",tipright("Fixed time units: one calendar unit per block (default for dates). Observed time levels: the same number of distinct dates per block. Blocks from Factor-Attribute: the blocks saved by another scheme. See How it works.")),
         choices=choices,
         selected=if(length(sel)) sel else default
       )
@@ -3842,7 +3991,7 @@ temporal_validation$server<-function(id,vals){
       if(!is.null(meta)&&"type"%in%names(meta)) cal<-union(cal,intersect(others,meta$feature[meta$type=="calendar"]))
       known_prev<-isolate(input$known_vars)
       div(style="padding: 4px 6px; margin-bottom: 8px; border: 1px solid #e3e3e3; background: #fbfbfb",
-          radioButtons(ns("horizon_eval"),span("Horizon evaluation:",tipright("Observed predictors: each test row uses its own observed predictors, so lags and windows of the response use values observed after the origin; the horizons beyond the leakage-free limit are flagged. Recursive: from each origin the response is forecast one time step at a time, and its lags and windows are recomputed from the forecasts (iterated forecasting). Hyperparameters are then tuned on the first test block (one-step) and each fold model forecasts recursively up to the largest horizon.")),
+          radioButtons(ns("horizon_eval"),span("Horizon evaluation:",tipright("Observed predictors: test rows use their observed predictors. Recursive: from each origin the response is forecast step by step and its lags/windows are recomputed from the forecasts. See How it works.")),
                        choices=c("Observed predictors"="observed","Recursive (iterated)"="recursive"),selected=sel,inline=TRUE),
           if(!isTRUE(rs$ok)){
             rmeta0<-tryCatch(response_meta(),error=function(e) NULL)
@@ -3852,7 +4001,7 @@ temporal_validation$server<-function(id,vals){
           if(is.finite(hv)) div(style=paste0("font-size: 11px; color: ",if(leaky) "#b71c1c" else "#2f6f3e"),
                                 em(if(hv<1) "Observed predictors: no horizon is free of leakage (the lags/windows of the response are shorter than a temporal block + gap)." else paste0("Observed predictors: horizons up to ",hv," block(s) are free of leakage",if(leaky) paste0("; larger ones (up to ",hmax,") will be flagged.") else "."))),
           div(id=ns("recursive_opts"),
-              radioButtons(ns("exo_mode"),span("Other predictors after the origin:",tipright("Predictors not derived from the response. Keep last observed value: each site keeps the value observed at the origin (they are not known in the future). Treat as known: their observed values are used (only for variables known in advance, e.g. calendar terms or scenarios).")),
+              radioButtons(ns("exo_mode"),span("Other predictors after the origin:",tipright("Predictors not derived from the response. Keep last observed value: they keep the value observed at the origin. Treat as known: their observed values are used (only for variables known in advance, e.g. calendar terms or scenarios).")),
                            choices=c("Keep last observed value"="last","Treat as known"="known"),selected=isolate(input$exo_mode)%||%"last",inline=TRUE),
               div(id=ns("known_box"),
                   pickerInput_fromtop(ns("known_vars"),span("Known in the future:",tipright("Predictors whose future values are known at the origin (calendar terms, the time itself, planned scenarios). They keep their observed values; the others keep the last value observed at the origin.")),
@@ -4456,7 +4605,7 @@ temporal_validation$server<-function(id,vals){
           # the blocks of this scheme can be reused by other models (Blocks from Factor-Attribute)
           if(!identical(params$time_block_mode,"factor"))
             div(style="display: flex; gap: 6px; align-items: flex-end; flex-wrap: wrap; padding-top: 8px",
-                textInput(ns("cvt_block_prefix"),span("Column prefix",tipright("The temporal block of each training observation is saved in the Factor-Attribute of the X Datalist (column prefix_block). Other models (other algorithms, or another Y of the same observations) can then use exactly the same blocks with 'Temporal block definition: Blocks from Factor-Attribute'. The temporal CV has no random step: with the same blocks and the same scheme parameters (initial train, horizon, gap, step, window) the splits are the same.")),value="tcv",width="140px"),
+                textInput(ns("cvt_block_prefix"),span("Column prefix",tipright("Prefix of the Factor-Attribute column (prefix_block) that stores the temporal block of each training observation. Other models (other algorithms, or another Y) can reuse these blocks with 'Temporal block definition: Blocks from Factor-Attribute'; with the same scheme options they get the same splits.")),value="tcv",width="140px"),
                 div(style="margin-bottom: 15px",actionButton(ns("cvt_save_blocks"),span(icon("fas fa-save"),"Save blocks to Factor-Attribute"),style="font-size: 12px"))),
           div(class="half-drop-inline",style="padding-top: 8px; overflow-x: auto",
               fixed_dt(tab,pageLength = 10,dom="ltp",round=NULL,scrollY = "160px",scrollX = "300px",
@@ -4847,9 +4996,9 @@ spatiotemporal_validation$ui<-function(id,cvst_params,time_source="numeric",cur=
                            pickerInput_fromtop(ns("contiguity"),span("Contiguity",tipright("Neighbour rule used to create contiguous regions. Rook shares edges; queen shares edges or corners.")),choices=c("rook","queen"),selected=cvst_params$contiguity),
                            numericInput(ns("seed"),span("Seed:",tipright("Random seed used to make the spatial fold creation reproducible.")),value=cvst_params$seed,step=1),
                            div(id=ns("prequential_args"),
-                               numericInput(ns("initial_train_blocks"),span("Initial train blocks",tipright("Number of temporal blocks in the first training window.")),value=cvst_params$initial_train_blocks,min=1,step=1),
-                               textInput(ns("horizon_blocks"),span("Horizon blocks",tipright("Number of future temporal blocks included in each test set. Several horizons can be given separated by commas (e.g. 1, 3, 7): the folds use the largest one and, after training, Performance > By Horizon shows the metrics for each cumulative test window t+1...t+h, using the same origins and spatial folds.")),value=as.character(cvst_params$horizon_blocks)),
-                               numericInput(ns("gap_blocks"),span("Gap blocks",tipright("Number of temporal blocks skipped between the end of the training window and the start of the test window (tests t+g+1...t+g+h). 0 = no gap.")),value=cvst_params$gap_blocks,min=0,step=1),
+                               numericInput(ns("initial_train_blocks"),span("Initial train blocks",tipright("Number of temporal blocks in the training window of the first split.")),value=cvst_params$initial_train_blocks,min=1,step=1),
+                               textInput(ns("horizon_blocks"),span("Horizon blocks",tipright("Number of test blocks after the origin (and the gap). Several values, e.g. 1, 3, 7: the folds use the largest; Performance > By Horizon reports each one. See How it works.")),value=as.character(cvst_params$horizon_blocks)),
+                               numericInput(ns("gap_blocks"),span("Gap blocks",tipright("Blocks left out between the training window and the test window: each split trains up to t and tests t+g+1...t+g+h. 0 = no gap. With a lead response, use it to remove leakage (see How it works).")),value=cvst_params$gap_blocks,min=0,step=1),
                                numericInput(ns("step_blocks"),span("Step blocks",tipright("Number of temporal blocks by which the validation origin moves.")),value=cvst_params$step_blocks,min=1,step=1),
                                pickerInput_fromtop(ns("temporal_window"),span("Temporal window",tipright("Expanding keeps all past blocks; rolling keeps a moving fixed-size training window.")),choices=c("Expanding"="expanding","Rolling"="rolling"),selected=cvst_params$temporal_window),
                                numericInput(ns("rolling_train_blocks"),span("Rolling train blocks",tipright("Training window length for rolling prequential validation. If empty, Initial train blocks is used.")),value=cvst_params$rolling_train_blocks,min=1,step=1)
@@ -4875,7 +5024,8 @@ spatiotemporal_validation$ui<-function(id,cvst_params,time_source="numeric",cur=
                          div(uiOutput(ns("cvst_result")))))
       )
     ),
-    tabPanel("Cell Size Evaluation",value="cell_size",spatial_size_evaluation$ui(ns("cvst_size_eval"),cvst_params))
+    tabPanel("Cell Size Evaluation",value="cell_size",spatial_size_evaluation$ui(ns("cvst_size_eval"),cvst_params)),
+    tabPanel("How it works",value="help",icon=icon("circle-question"),sl_help_spatiotemporal())
   )
 }
 spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizeeval,best_cvst_spatial,cvst_size_scheme,get_sfdata){
@@ -5101,7 +5251,7 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
                  if(fac_ok) c("Blocks from Factor-Attribute"="factor"))
       sel<-get_selected_from_choices(isolate(input$time_block_mode),choices)
       pickerInput_fromtop(ns("time_block_mode"),
-                          span("Temporal block definition:",tipright("Fixed time units: each temporal block is one calendar unit (e.g. 1 month, 7 days, 1 year); the default for dates. Observed time levels: the ordered distinct dates are split into blocks with the same number of dates, which may cover different periods when the sampling is irregular. Blocks from Factor-Attribute: the blocks saved by another scheme, so that other models use exactly the same blocks; use the same scheme parameters to get the same splits.")),
+                          span("Temporal block definition:",tipright("Fixed time units: one calendar unit per block (default for dates). Observed time levels: the same number of distinct dates per block. Blocks from Factor-Attribute: the blocks saved by another scheme. See How it works.")),
                           choices=choices,
                           selected=if(length(sel)) sel else if(time_ok) "fixed" else "observed")
     })
@@ -5330,7 +5480,7 @@ spatiotemporal_validation$server<-function(id,vals,cvst_params,result_cvst_sizee
           # the blocks and spatial folds can be reused by other models
           if(!identical(params$time_block_mode,"factor")||!length(params$spatial_source))
             div(style="display: flex; gap: 6px; align-items: flex-end; flex-wrap: wrap; padding-top: 8px",
-                textInput(ns("cvst_block_prefix"),span("Column prefix",tipright("The temporal block and the spatial fold of each training observation are saved in the Factor-Attribute of the X Datalist (columns prefix_block and prefix_space). Other models (other algorithms, or another Y of the same observations) can then use exactly the same blocks and folds ('Blocks from Factor-Attribute' and 'Spatial folds from: Factor-Attribute'). With the same scheme parameters (initial train, horizon, gap, step, window) the splits are the same.")),value="stcv",width="140px"),
+                textInput(ns("cvst_block_prefix"),span("Column prefix",tipright("Prefix of the Factor-Attribute columns (prefix_block, prefix_space) that store the temporal block and the spatial fold of each training observation. Other models can reuse them ('Blocks from Factor-Attribute' and 'Spatial folds from: Factor-Attribute'); with the same scheme options they get the same splits.")),value="stcv",width="140px"),
                 div(style="margin-bottom: 15px",actionButton(ns("cvst_save_blocks"),span(icon("fas fa-save"),"Save blocks to Factor-Attribute"),style="font-size: 12px"))),
           div(class="half-drop-inline",style="padding-top: 8px; overflow-x: auto",
               fixed_dt(tab,pageLength=10,dom="ltp",round=NULL,scrollY="160px",scrollX="300px",extensions=c("FixedHeader"))),
@@ -5383,7 +5533,7 @@ min-width: 200px
 
     div(
 
-      pickerInput_fromtop(ns("method"),strong("Method:"), choices=list("Repeated Cross-Validation"="repeatedcv",'Boot'="boot","Leave one out"="LOOCV","Leave-group out"="LGOCV","Adaptive CV"="adaptive_cv","Spatial block CV"="spat_cv","Temporal block CV"="time_cv","Spatiotemporal block CV"="st_cv"),
+      pickerInput_fromtop(ns("method"),span(strong("Method:"),tiphelp_icon(actionLink(ns("method_help"),icon("fas fa-question-circle")),"Click for details","right")), choices=list("Repeated Cross-Validation"="repeatedcv",'Boot'="boot","Leave one out"="LOOCV","Leave-group out"="LGOCV","Adaptive CV"="adaptive_cv","Spatial block CV"="spat_cv","Temporal block CV"="time_cv","Spatiotemporal block CV"="st_cv"),
                           options=shinyWidgets::pickerOptions(windowPadding="top")),
       div(id=ns('args_adapt'),class="map_side",
           numericInput(ns("adap_min"),"min",5),
@@ -5445,14 +5595,25 @@ sl_validation$server<-function(id,vals){
 
     observeEvent(input$selfinal_help,{
       showModal(modalDialog(
-        div(h4("Methods for Selecting the Final Model:"),
+        div(h4("Select Final"),
+            p("After tuning, the final model is refitted on all the training data with one combination of hyperparameters. This option chooses it from the resampled performance:"),
             tags$ul(
-              tags$li("Default: Chooses the model with the largest performance value (or smallest, for mean squared error in regression models)."),
-              tags$li("OneSE: Identifies the model with the best performance value and estimates the standard error of performance using resampling. The final model selected is the simplest model within one standard error of the best model, following the approach proposed by Breiman et al. (1984). This method is particularly suitable for simple trees to prevent overfitting."),
-              tags$li("Tolerance: Selects the least complex model within a certain percentage tolerance of the best value.")
-            )
+              sl_help_item("best","the best value of the metric (largest Accuracy, Kappa or R-squared; smallest RMSE or MAE)."),
+              sl_help_item("oneSE","the simplest combination whose performance is within one standard error (across resamples) of the best (Breiman et al., 1984). It favours simpler models, e.g. smaller trees, and reduces overfitting."),
+              sl_help_item("tolerance","the simplest combination within 1.5% of the best value.")
+            ),
+            p(em("'Simplest' follows the ordering of the tuning parameters defined for each model in caret."),style="font-size: 12px; color: #5f6b75")
         ),
         easyClose = T
+      ))
+    })
+    observeEvent(input$method_help,{
+      addResourcePath("imesc_www","inst/www")
+      showModal(modalDialog(
+        title="Resampling methods",
+        size="l",
+        easyClose=TRUE,
+        sl_help_resampling()
       ))
     })
     observe({
@@ -5649,7 +5810,8 @@ sl_validation$server<-function(id,vals){
         #selected ="Size Evaluation Tool",
         tabPanel("Create Spatial Folds",value="create",uiOutput(ns('spatial_cv_tab1'))),
         tabPanel("Size Evaluation Tool",value="size",uiOutput(ns('spatial_cv_tab2'))),
-        tabPanel("Folds from Factor-Attribute",value="factor",uiOutput(ns('spatial_cv_tab3')))
+        tabPanel("Folds from Factor-Attribute",value="factor",uiOutput(ns('spatial_cv_tab3'))),
+        tabPanel("How it works",value="help",icon=icon("circle-question"),sl_help_spatial())
       )
     })
     # Folds saved in (or read from) the Factor-Attribute of the X Datalist: the same spatial CV
@@ -5963,6 +6125,7 @@ sl_validation$server<-function(id,vals){
       updatePickerInput(session,"cvsp_iteration2",selected=input$cvsp_iteration)
     })
     observeEvent(input$spatialBlocks_module, {
+      addResourcePath("imesc_www","inst/www")  # figures of the How it works tab
       start_spatial_validation()
       # the current scheme is kept: opening the window to look at it must not discard it (it is
       # cleared when its parameters or the training data change)
@@ -5993,6 +6156,7 @@ sl_validation$server<-function(id,vals){
       updateActionButton(session,"spatiotemporalValidation_module",label=if(is.null(vals$cvst)) "Create New Spatiotemporal CV scheme" else "View / edit Spatiotemporal CV scheme")
     })
     observeEvent(input$temporalValidation_module,{
+      addResourcePath("imesc_www","inst/www")  # figures of the How it works tab
       start_temporal_validation()
       vals$cv_window_open<-(if(is.null(vals$cv_window_open)) 0 else vals$cv_window_open)+1
       showModal(
@@ -6009,6 +6173,7 @@ sl_validation$server<-function(id,vals){
       )
     })
     observeEvent(input$spatiotemporalValidation_module,{
+      addResourcePath("imesc_www","inst/www")  # figures of the How it works tab
       start_spatiotemporal_validation()
       vals$cv_window_open<-(if(is.null(vals$cv_window_open)) 0 else vals$cv_window_open)+1
       showModal(
@@ -6333,7 +6498,7 @@ sl_validation$server<-function(id,vals){
 
       if (is.null(cvsp_scheme())) {
         div(style="padding: 10px; background: #fff8dbff; font-size: 12px;",
-            em("No spatial cross-validation scheme has been created yet. Use the 'Create spatial CV scheme' button to generate one.")
+            em("No spatial cross-validation scheme has been created yet. Click 'Create New Spatial CV scheme' below.")
         )
       } else{
         div(style="background-color:#dbf4ffff; padding: 10px; font-size: 12px; display: flex; gap: 5px",
@@ -6352,14 +6517,14 @@ sl_validation$server<-function(id,vals){
       req(input$method=="time_cv")
       if (is.null(vals$cvt)) {
         div(style="padding: 10px; background: #fff8dbff; font-size: 12px;",
-            em("No temporal cross-validation scheme has been created yet. Use the 'Create temporal CV scheme' button to generate one.")
+            em("No temporal cross-validation scheme has been created yet. Click 'Create New Temporal CV scheme' below.")
         )
       } else{
         params<-attr(vals$cvt,"params")
         stcv<-params$stcv
         div(style="background-color:#dbf4ffff; padding: 10px; font-size: 12px",
             div(strong("Temporal CV scheme:")),
-            div(strong("Scheme: "), params$validation_type),
+            div(strong("Scheme: "), cv_scheme_label(params$validation_type)),
             div(strong("Time source: "), params$time_source),
             div(strong("Time variable: "), params$time_var),
             div(strong("Temporal blocks: "), stcv$meta$n_time_blocks),
@@ -6377,14 +6542,14 @@ sl_validation$server<-function(id,vals){
 
       if (is.null(vals$cvst)) {
         div(style="padding: 10px; background: #fff8dbff; font-size: 12px;",
-            em("No spatiotemporal cross-validation scheme has been created yet. Use the 'Create spatiotemporal CV scheme' button to generate one.")
+            em("No spatiotemporal cross-validation scheme has been created yet. Click 'Create New Spatiotemporal CV scheme' below.")
         )
       } else{
         params<-attr(vals$cvst,"params")
         stcv<-params$stcv
         div(style="background-color:#dbf4ffff; padding: 10px; font-size: 12px",
             div(strong("Spatiotemporal CV scheme:")),
-            div(strong("Scheme: "), params$validation_type),
+            div(strong("Scheme: "), cv_scheme_label(params$validation_type)),
             div(strong("Spatial folds: "), params$k_spat, if(length(params$spatial_source)) paste0(" (Factor-Attribute: ",params$spatial_source,")")),
             div(strong("Temporal blocks: "), stcv$meta$n_time_blocks),
             if(identical(params$time_block_mode,"factor")) div(strong("Blocks from: "), stcv_block_definition(params)),
@@ -7243,42 +7408,15 @@ permutation_importance$server<-function(id,vals){
           fluidPage(
 
             tags$div(
-              tags$p('the following steps are used by iMESc to perform feature importance permutation:'),
-              # Step 1
-
-              tags$h4("Step 1: Hypothesis Definition"),
-              tags$ul(
-                tags$li("Null hypothesis (H0): The feature has no importance or predictive power."),
-                tags$li("Alternative hypothesis (H1): The feature has importance or predictive power.")
+              tags$p("Permutation importance measures how much the model relies on each predictor. The values of one predictor are shuffled, which breaks its link with the response, and the loss of performance is recorded."),
+              tags$h4("Steps"),
+              tags$ol(
+                tags$li(strong("Observed metric: "),"performance of the model on the training data: Accuracy (classification) or R-squared (regression). For random forests, out-of-bag predictions are used."),
+                tags$li(strong("Permutation: "),"the values of one predictor are shuffled, the others are kept, and the metric is computed again. This is repeated Iterations times for each predictor, giving the metrics expected if the predictor had no predictive power (null hypothesis)."),
+                tags$li(strong("p-value: "),"probability of a value as high as the observed metric under a normal distribution with the mean and standard deviation of the permuted metrics (one-sided). A small p-value means that shuffling the predictor lowers the performance more than expected by chance."),
+                tags$li(strong("Significance: "),"predictors with p-value below Sig are marked as significant.")
               ),
-
-              # Step 2
-              tags$h4("Step 2: Observed Metric"),
-              tags$p("The observed metric is the performance metric used to evaluate the feature's importance"),
-              tags$ul(
-                tags$li("For classification: Accuracy"),
-                tags$li("For regression: R-squared")
-              ),
-
-              # Step 3
-              tags$h4("Step 3: Permutation Process"),
-              tags$p("The values of the feature are randomly shuffled while keeping other variables unchanged. This process disrupts the relationship between the feature and the target variable."),
-
-              # Step 4
-              tags$h4("Step 4: Null Distribution Creation"),
-              tags$p("The permutation process is repeated a number of times (as specified by the user) to create a null distribution. Each repetition yields a permuted metric."),
-
-              # Step 5
-              tags$h4("Step 5: Comparison with Null Distribution"),
-              tags$p("The observed metric are compared to the null distribution. It determines where the observed metric falls within the null distribution. If the observed metric is extreme compared to the null distribution, it suggests evidence against the null hypothesis."),
-
-              # Step 6
-              tags$h4("Step 6: Calculation of P-value"),
-              tags$p("The permuted metrics are summarised by their mean and standard deviation, and the p-value is the probability of a value as high as the observed metric under a normal distribution with that mean and standard deviation (one-sided, upper tail). A small p-value means that shuffling the feature lowers the performance more than expected by chance."),
-
-              # Step 7
-              tags$h4("Step 7: User Decision"),
-              tags$p("Based on the calculated p-value and a predetermined significance level (e.g., 0.05), the user can make a decision whether to reject or fail to reject the null hypothesis.")
+              tags$p(em("The importance is computed on the training data: it shows what the model uses, not how well it predicts new data."),style="color: #5f6b75")
             )
 
           )
@@ -11900,10 +12038,10 @@ sl_tuning$ui<-function(id){
   choices<-c("grid","random","custom-grid")
   div(
     div(class="radio_search",
-        radioGroupButtons(ns("search"), span("Search:",tipright("Tuning search")), choices = choices)
+        radioGroupButtons(ns("search"), span("Search:",tipright("grid: a regular grid of candidate values for each tuning parameter. random: random combinations of values. custom-grid: the values you type.")), choices = choices)
     ),
     div(
-      numericInput(ns("tuneLength"), span("tuneLength:",tipright("The maximum number of mtry- combinations that will be generated")), value = 5)
+      numericInput(ns("tuneLength"), span("tuneLength:",tipright("grid: number of candidate values for each tuning parameter. random: number of random combinations.")), value = 5)
     )
 
   )
@@ -13305,7 +13443,7 @@ sl_module$server<-function(id,vals){
                column(4,class="mp0",
                       box_caret(ns('1'),
                                 title="Tuning",
-                                tip=tipright("<p>Choose the tuning search method using this panel.</p><p>If <code>Grid</code> or <code>Random</code> is selected, the app will create a tuning grid using the <code>grid</code> function assigned to the model within the caret package.</p><p>Select <code>custom-grid</code> to define your own tuning parameters, and IMESc will generate the corresponding combinations.</p>"),
+                                tip=tipright("<p>Tuning tries several values of the hyperparameters and keeps the best by resampling (Validation panel).</p><p><code>grid</code> and <code>random</code> build the candidates with the grid defined for the model in caret; <code>custom-grid</code> uses the values you type, and iMESc creates all their combinations.</p>"),
                                 div(id=ns('box1_content'),
                                     sl_tuning$ui(ns("sl_tuning"))
                                 )
@@ -13320,7 +13458,7 @@ sl_module$server<-function(id,vals){
 
                       box_caret(ns('4'),
                                 title="Validation",
-                                tip=tipright("<p>Use this panel to specify resampling parameters, which determine how the data is repeatedly sampled and used for model validation. This includes selecting the resampling method (e.g., cross-validation, bootstrapping) and setting the number of repeats.</p>"),
+                                tip=tipright("<p>Resampling method used to estimate the performance and choose the hyperparameters: random splits (e.g. cross-validation, bootstrap) or spatial, temporal and spatiotemporal blocks. Click the ? next to Method for details.</p>"),
                                 div(id=ns('box4_content'),
                                     sl_validation$ui(ns("sl_validation"))
                                 ))

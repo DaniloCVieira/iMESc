@@ -39,7 +39,9 @@ k_means_module$ui<-function(id){
   ns<-NS(id)
   div(
 
-    h4("K-Means", class="imesc_title"),
+    h4("K-Means",
+       tiphelp_icon(actionLink(ns("kmeans_help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 14px"),"Click for more details","right"),
+       class="imesc_title"),
 
     box_caret(
       ns("box_setup"),
@@ -56,13 +58,13 @@ k_means_module$ui<-function(id){
             ),
             uiOutput(ns('model_or_data')),
             selectInput(ns("som_kmeans"),"Som codebook:",NULL),
-            numericInput(ns('km_centers'),span("centers",tiphelp("the number of clusters: a random set of (distinct) rows in data is chosen as the initial centres")), value=5, step=1,width="100px"),
-            numericInput(ns('km_itermax'),span("iter.max",tiphelp("the maximum number of iterations allowed")),  value=10,step=1,width="100px"),
-            numericInput(ns('km_nstart'),span("nstart",tiphelp("if centers is a number, how many random sets should be chosen?")), value=1, step=1,width="100px"),
+            numericInput(ns('km_centers'),span("centers",tiphelp("Number of clusters (k). Each run starts from k observations drawn at random as centres.")), value=5, step=1,width="100px"),
+            numericInput(ns('km_itermax'),span("iter.max",tiphelp("Maximum number of iterations of each run. Increase it if R warns that the algorithm did not converge.")),  value=10,step=1,width="100px"),
+            numericInput(ns('km_nstart'),span("nstart",tiphelp("Number of random starts; the run with the lowest within-cluster sum of squares (WSS) is kept. With 1, the result depends on the start: 10 to 25 is usually safer.")), value=1, step=1,width="100px"),
         ),
         div(style="display: flex;column-gap: 20px;flex-flow: wrap  ;flex-grow: 4;",class="setup_box setup_top half-drop-inline;",
-            selectInput(ns('km_alg'),'Algorithm:',c("Hartigan-Wong", "Forgy/Lloyd","MacQueen"),width="140px"),
-            numericInput(ns("kmeans_seed"),"Seed",value=NA,width="100px"),
+            selectInput(ns('km_alg'),span('Algorithm:',tiphelp("Hartigan-Wong (default) usually reaches the lowest WSS. Forgy/Lloyd alternates assigning observations and moving the centres to their means (see the help). MacQueen moves the centres after each reassigned observation.")),c("Hartigan-Wong", "Forgy/Lloyd","MacQueen"),width="140px"),
+            numericInput(ns("kmeans_seed"),span("Seed",tiphelp("Random seed for the starting centres; fix it to reproduce the result. Empty: no seed is set.")),value=NA,width="100px"),
             div(style="margin-top:20px",
                 actionButton(ns("kmeans_run"),"RUN >>")),
             uiOutput(ns("kmeans_models_out")),
@@ -178,8 +180,7 @@ k_means_module$ui<-function(id){
                   color="#c3cc74ff",
                   title=span(style="display: inline-block",
                              class="checktitle",
-                             tip=actionLink(ns("varfacmap"), tipright("Click for more details")),
-                             checkboxInput(ns("varfacmap_action"),span("Variable factor map"),value =F,width="150px")
+                             checkboxInput(ns("varfacmap_action"),span("Variable factor map",actionLink(ns("varfacmap"), tipright("Click for more details"))),value =F,width="150px")
                   ),
                   div(id=ns('varfac_out'),
                       pickerInput(ns("vfm_type"),"Show correlation:",choices =list("Highest"='var', "Chull"="cor","Cluster"="cor_hc")),
@@ -235,6 +236,43 @@ k_means_module$server<-function (id,vals){
     newcolhabs<-vals$newcolhabs
     ns<-session$ns
     ns_kmeans<-NS('kmeans')
+
+    observeEvent(input$kmeans_help,{
+      addResourcePath("imesc_www","inst/www")
+      showModal(modalDialog(
+        title="K-Means",easyClose=TRUE,footer=modalButton("Close"),size="l",
+        div(style="line-height: 1.45;",
+            p("k-means splits the observations into ",strong("k")," groups so that each observation is closer to the centre (mean) of its own group than to the other centres. It minimises the within-cluster sum of squares (WSS), i.e. Euclidean distances. It is fast and works best for compact groups of similar size; you must give k, and the result depends on the scale of the variables (standardise variables with different units in Pre-processing) and on outliers."),
+            div(style="text-align: center; margin: 6px 0 14px 0;",
+                tags$img(src="imesc_www/kmeans-iterations-k.png",style="max-width: 100%; height: auto;"),
+                p(em("(a) Starting from random centres, k-means alternates two steps until the groups stop changing. (b) Elbow and silhouette, two ways of choosing k in 2. Optimal number of clusters."),style="font-size: 12px; color: #5f6b75; margin-top: 4px;")),
+            h4("Model setup"),
+            tags$ul(
+              tags$li(strong("Clustering target:")," Numeric-Attribute clusters the observations; SOM codebook clusters the neurons of a SOM model (placed by a multidimensional scaling of the distances between their codebook vectors), and each observation takes the cluster of its best-matching neuron."),
+              tags$li(strong("centers:")," k, the number of clusters."),
+              tags$li(strong("nstart:")," number of random starts; the best run (lowest WSS) is kept. Use 10 or more: with 1, a poor start, as in (a), can give a poor partition."),
+              tags$li(strong("iter.max, Algorithm, Seed:")," iterations per run, the update rule (Hartigan-Wong by default) and the random seed that makes the result reproducible.")
+            ),
+            h4("Choosing k (2. Optimal number of clusters)"),
+            tags$ul(
+              tags$li(strong("Elbow:")," WSS for k = 1 to K.max; take the k where the curve bends."),
+              tags$li(strong("Silhouette:")," average silhouette width (-1 to 1); the highest value marks the best separated partition."),
+              tags$li(strong("Gap Statistic:")," compares the WSS with that of oc_boot reference data sets without groups; the suggested k is the smallest one whose gap is within one standard error of the first local maximum.")
+            ),
+            p("The diagnostics are suggestions: when they disagree, compare the candidate partitions and choose the one that makes sense for the data."),
+            p(style="font-size: 12px; color: #5f6b75;","iMESc uses ",code("stats::kmeans"),"; the diagnostics use ",code("factoextra::fviz_nbclust")," and ",code("cluster::clusGap"),".")
+        )
+      ))
+    })
+    observeEvent(input$varfacmap,{
+      showModal(modalDialog(
+        imesc_text_vfm(cluster=TRUE),
+        title=h4(strong("Variable factor map")),
+        footer=modalButton("close"),
+        size="m",
+        easyClose=TRUE
+      ))
+    })
 
 
 
@@ -774,9 +812,9 @@ k_means_module$server<-function (id,vals){
             color="#c3cc74ff",
             div(
 
-              pickerInput(ns("kmeans_oc"),"Method",c("Elbow","Gap Statistic","Silhouette")),
-              numericInput(ns("k.max"),span("K.max:",tiphelp("the maximum number of clusters to consider, must be at least two","right")),24,step=1,width='100px'),
-              numericInput(ns("oc_boot"),span("oc_boot:", tiphelp("number of Monte Carlo (bootstrap) samples","right")),50,step=1),
+              pickerInput(ns("kmeans_oc"),span("Method",tiphelp("Elbow: the within-cluster sum of squares (WSS) for each k; look for the bend. Silhouette: average silhouette width; higher is better. Gap Statistic: WSS compared with data without groups; see the help (?) of the module.","right")),c("Elbow","Gap Statistic","Silhouette")),
+              numericInput(ns("k.max"),span("K.max:",tiphelp("Largest number of clusters tested (at least 2). k-means is run for every k up to it, with iter.max, nstart and Algorithm of the Model setup.","right")),24,step=1,width='100px'),
+              numericInput(ns("oc_boot"),span("oc_boot:", tiphelp("Number of reference data sets drawn at random for the Gap statistic (more: stabler but slower).","right")),50,step=1),
               actionButton(ns("oc_run"),"RUN >>"),
 
 

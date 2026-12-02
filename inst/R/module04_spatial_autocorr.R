@@ -5,12 +5,40 @@
 
 sptools_autocorr<-list()
 
+# "?" link of a box title (opens a help window, see ac_help_* below)
+ac_help_title<-function(ns,id,label){
+  span(label,actionLink(ns(id),icon("fas fa-question-circle"),style="margin-left: 5px;"))
+}
+ac_help_fig<-function(file,caption){
+  div(style="text-align: center; margin: 6px 0 14px 0;",
+      tags$img(src=paste0("imesc_www/",file),style="max-width: 100%; height: auto;"),
+      p(em(caption),style="font-size: 12px; color: #5f6b75; margin-top: 4px;"))
+}
+ac_help_modal<-function(title,...,size="m"){
+  addResourcePath("imesc_www","inst/www")
+  showModal(modalDialog(title=title,easyClose=TRUE,footer=modalButton("Close"),size=size,
+                        div(style="line-height: 1.45; font-size: 13px;",...)))
+}
+ac_help_weights<-function(){
+  ac_help_modal(
+    "Spatial weights",
+    p("Moran's I and LISA compare each observation with its ",strong("neighbours"),". The spatial weights say who is a neighbour of whom and how much each neighbour counts, so they set the spatial scale that is tested."),
+    tags$ul(
+      tags$li(strong("k nearest neighbours: "),"each observation gets exactly k neighbours. A good default, also when the sampling density varies across the area."),
+      tags$li(strong("Distance band: "),"every observation within the distance is a neighbour, so the number of neighbours varies. Empty = the smallest distance that gives every observation at least one neighbour."),
+      tags$li(strong("Inverse distance: "),"all observations are neighbours, but closer ones weigh more (1/distance^power; a larger power makes the weight fall faster). The distance is an optional limit.")
+    ),
+    p(strong("Row-standardise"),"(recommended): the weights of each observation sum to 1, so it is compared with the mean of its neighbours and observations with many neighbours do not dominate."),
+    p("Check the summary below the options: no observation should be left without neighbours, and the test is not informative when every observation is a neighbour of all the others. Small k or short distances test local similarity; larger ones test broader patterns. Distances are great-circle distances in km.")
+  )
+}
+
 # spatial weights box (Global and LISA tabs; p = prefix of the input ids)
 ac_weights_ui<-function(ns,p){
   box_caret(
     ns(paste0("box_",p,"_weights")),
     color="#c3cc74ff",
-    title="Spatial weights",
+    title=ac_help_title(ns,paste0(p,"_help_weights"),"Spatial weights"),
     inline=F,
     div(
       pickerInput_fromtop(ns(paste0(p,"_wtype")),
@@ -48,7 +76,7 @@ sptools_autocorr$ui<-function(id){
           box_caret(
             ns("box_g_opts"),
             color="#c3cc74ff",
-            title="Test",
+            title=ac_help_title(ns,"g_help","Test"),
             inline=F,
             div(
               pickerInput_fromtop(ns("g_alt"),"Alternative:",choices=alt_choices),
@@ -97,7 +125,7 @@ sptools_autocorr$ui<-function(id){
           box_caret(
             ns("box_l_opts"),
             color="#c3cc74ff",
-            title="Test and map",
+            title=ac_help_title(ns,"l_help","Test and map"),
             inline=F,
             div(
               numericInput(ns("l_alpha"),"Significance level:",value=0.05,min=0.001,max=0.5,step=0.01),
@@ -145,7 +173,7 @@ sptools_autocorr$ui<-function(id){
           box_caret(
             ns("box_c_opts"),
             color="#c3cc74ff",
-            title="Distance classes",
+            title=ac_help_title(ns,"c_help","Distance classes"),
             inline=F,
             div(
               numericInput(ns("c_classes"),"Number of classes:",value=10,min=2,step=1),
@@ -181,7 +209,7 @@ sptools_autocorr$ui<-function(id){
           box_caret(
             ns("box_v_opts"),
             color="#c3cc74ff",
-            title="Semivariogram",
+            title=ac_help_title(ns,"v_help","Semivariogram"),
             inline=F,
             div(
               numericInput(ns("v_cutoff"),tiphelp5("Cutoff (km):","Largest distance considered (empty = one third of the largest distance between observations)."),value=NA,min=0),
@@ -221,6 +249,92 @@ sptools_autocorr$server<-function(id,vals){
                "box_c_opts","box_c_plot","box_c_table","box_v_opts","box_v_plot","box_v_table")){
       box_caret_server(b)
     }
+
+    # ---- help windows
+    observeEvent(input$g_help_weights,ac_help_weights())
+    observeEvent(input$l_help_weights,ac_help_weights())
+    observeEvent(input$g_help,{
+      ac_help_modal(
+        "Global Moran's I and Geary's C",size="l",
+        p("Spatial autocorrelation asks whether values at nearby locations are ",strong("more similar"),
+          " (positive) or ",strong("more different")," (negative) than if the same values were scattered at random. Global Moran's I answers it with one number for the whole area."),
+        p(strong("When to use it: "),"to check whether a variable has spatial structure before interpolating it (kriging relies on it), to check whether the residuals of a model are spatially independent, or to justify spatial cross-validation."),
+        ac_help_fig("moran-concepts.png","(a) The same values in three arrangements: Moran's I is positive when similar values are close together, close to its expectation when they are random and negative when neighbours differ. (b) The correlogram of the clustered map (Correlogram tab)."),
+        h4("Reading the results"),
+        tags$ul(
+          tags$li(strong("Moran's I: "),"compare it with its ",em("Expected")," value, -1/(n-1), which is close to 0. Above it: positive autocorrelation; below it: negative."),
+          tags$li(strong("Geary's C: "),"the same question on another scale, based on the differences between neighbours: below 1 = positive, above 1 = negative autocorrelation. It is more sensitive to local differences."),
+          tags$li(strong("p-values: "),em("p (permutation)")," compares the observed value with the values obtained after shuffling the observations among the locations (no distribution assumed); ",em("p (normal)")," uses a normal approximation. Prefer the permutation p-value with few observations."),
+          tags$li(strong("Moran scatterplot: "),"each observation (standardised value, X) against the mean of its neighbours (spatial lag, Y). Points in the upper-right and lower-left quadrants are high-high and low-low neighbourhoods. With row-standardised weights, the slope of the line is Moran's I.")
+        ),
+        h4("Options"),
+        tags$ul(
+          tags$li(strong("Spatial weights: "),"who counts as a neighbour (see the ? of that box). The result describes the scale they define; the Correlogram shows how it changes with distance."),
+          tags$li(strong("Alternative: "),"Two-sided tests any autocorrelation; Positive or Negative tests one direction only."),
+          tags$li(strong("Permutations: "),"more permutations give a more precise permutation p-value (the smallest possible is 1/(permutations+1)); 0 = normal approximation only."),
+          tags$li(strong("All numeric variables: "),"the same test for every numeric variable of the Datalist, to see which ones are spatially structured.")
+        )
+      )
+    })
+    observeEvent(input$l_help,{
+      ac_help_modal(
+        "Local Moran (LISA)",
+        p("Global Moran's I gives one value for the whole area. The local Moran's I (LISA, Anselin 1995) gives one value per observation, so you can see ",strong("where")," the clusters and the spatial outliers are."),
+        p("Each observation is compared with the mean of its neighbours. When the local test is significant, it is classified as:"),
+        tags$ul(
+          tags$li(strong("High-High: "),"a high value among high values (hot spot)."),
+          tags$li(strong("Low-Low: "),"a low value among low values (cold spot)."),
+          tags$li(strong("High-Low / Low-High: "),"a value that differs from its neighbours (spatial outlier).")
+        ),
+        p("High and low are relative to the mean of the variable."),
+        h4("Options"),
+        tags$ul(
+          tags$li(strong("p adjustment: "),"there is one test per observation, so some will be significant by chance alone. Use FDR (Benjamini-Hochberg) before interpreting isolated clusters."),
+          tags$li(strong("Map: "),"the clusters, or the value of the local Moran's I of each observation."),
+          tags$li(strong("Save clusters: "),"adds the clusters to the Factor-Attribute of the Datalist, e.g. to colour or filter observations in other tools.")
+        )
+      )
+    })
+    observeEvent(input$c_help,{
+      ac_help_modal(
+        "Moran correlogram",size="l",
+        p("The correlogram computes Moran's I separately for pairs of observations in successive ",strong("distance classes"),
+          " (0-5 km, 5-10 km, ...). It shows ",strong("up to which distance")," observations remain similar, i.e. the scale of the spatial pattern."),
+        ac_help_fig("moran-concepts.png","(b) Correlogram of a clustered map: Moran's I is high for close pairs, reaches about 0 near the size of the patches and becomes negative for pairs in different patches."),
+        h4("Reading the plot"),
+        tags$ul(
+          tags$li("Positive I at short distances that decreases with distance: patches; the distance where I first reaches its expectation (dashed line) is about the patch size."),
+          tags$li("Positive at short and negative at long distances, without returning to 0: a gradient across the area."),
+          tags$li("No significant class: no spatial structure at the scales tested."),
+          tags$li("Filled points are significant classes. Check the ",em("Pairs")," column of the table: classes with few pairs are unreliable.")
+        ),
+        h4("Options"),
+        tags$ul(
+          tags$li(strong("Max. distance: "),"empty = half of the largest distance; beyond it the classes contain few pairs, mostly at the edges of the area."),
+          tags$li(strong("Classes: "),"Equal width is easier to read; Equal number of pairs gives every class the same weight of evidence."),
+          tags$li(strong("p adjustment: "),"one test per class, so the p-values are adjusted (Holm by default).")
+        )
+      )
+    })
+    observeEvent(input$v_help,{
+      ac_help_modal(
+        "Semivariogram",size="l",
+        p("The semivariogram shows how different two observations are, on average, as a function of the distance between them: the ",strong("semivariance")," is half the mean squared difference between the pairs in each distance lag. Close observations with similar values give low semivariance; it rises with distance until the observations are no longer related."),
+        p(strong("When to use it: "),"to describe the scale of spatial structure and to check whether kriging (Interpolation tab) makes sense: kriging needs a semivariogram that rises before levelling off."),
+        ac_help_fig("variogram-concepts.png","(a) Nugget, sill and range of a fitted spherical model. (b) Model shapes: the range value of Exponential and Gaussian models is not the distance where the curve flattens."),
+        h4("Other shapes"),
+        tags$ul(
+          tags$li(strong("Flat (all nugget): "),"no spatial structure at the sampled distances."),
+          tags$li(strong("Keeps rising: "),"a trend across the area, or a structure larger than the cutoff.")
+        ),
+        h4("Options"),
+        tags$ul(
+          tags$li(strong("Cutoff: "),"largest distance used (empty = one third of the largest distance): at long distances there are few pairs."),
+          tags$li(strong("Number of lags: "),"more lags show more detail, but each lag has fewer pairs (see the Pairs column; a common rule asks for at least 30 pairs per lag)."),
+          tags$li(strong("Model: "),"a curve fitted to the points with a nugget (gstat::fit.variogram). The table gives the nugget, the partial sill and the range (in km).")
+        )
+      )
+    })
 
     # ---- data of the Data setup (one numeric variable, filtered rows, coordinates)
     ac_data<-reactive({

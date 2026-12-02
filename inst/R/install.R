@@ -226,7 +226,6 @@ install_imesc <- function(
     waiter = "0.2.5",
     gbm = "2.2.2",
     deepnet = "0.2.1",
-    earth = "5.3.4",
     nnet = "7.3.19",
     rpart = "4.1.23",
     monmlp = "1.1.5",

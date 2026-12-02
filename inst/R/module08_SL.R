@@ -1390,126 +1390,6 @@ sl_model_params$server<-function(id,vals){
 
 
 model="mlpML"
-msp_earth<-list()
-msp_earth$ui<-function(id,vals,model){
-  ns<-NS(id)
-  div(
-    column(4,
-           box_caret(
-             ns("box_a"),
-             title="Plot Options",
-             color="#c3cc74ff",
-             div(
-               pickerInput_fromtop(ns('which'),"Plot to draw",
-                                   options=shinyWidgets::pickerOptions(windowPadding="top"),choices=c('Model selection plot'=1,'Cumulative distribution of abs residuals'=2,'Residuals vs fitted'=3,'QQ plot'=4,'Abs residuals vs fitted'=5,'Sqrt abs residuals vs fitted'=6,'Abs residuals vs log fitted'=7,'Cube root of the squared residuals vs log fitted'=8,'Log abs residuals vs log fitted'=9)),
-
-
-               selectInput(ns('nresponse'),span("Response",tipright("Response level")),model$levels),
-               selectizeInput(ns("legend.pos"),"legend.pos",c("Automatic"="auto","Ommit"=0,"bottomright", "bottom", "bottomleft", "left", "topleft", "top", "topright", "right", "center","user-defined")),
-               div(
-                 id=ns('legend.pos_user'),style="display: none",
-                 numericInput(ns("legend.pos_user1"),NULL,6),
-                 numericInput(ns("legend.pos_user2"),NULL,.75)
-               )
-             )
-           )
-
-    ),
-
-
-
-    column(6,
-           box_caret(ns("box_b"),
-                     title="Plot",
-                     button_title = actionLink(ns("download_plot"),
-                                               "Download",icon("download")),
-                     div(
-                       div(id=ns('run_btn'),class="save_changes",
-
-                           style="",actionButton(ns('run'),"RUN >>",style="height: 20px;font-size: 11px;padding: 2px")),
-                       uiOutput(ns('msp_earth')))
-
-           ))
-  )
-
-}
-msp_earth$server<-function(id,model,vals){
-  moduleServer(id,function(input,output,session){
-    # started again when the model changes: the observers of the earlier start are destroyed
-    .obs<-imesc_module_observers(session); observeEvent<-.obs$observeEvent; observe<-.obs$observe
-
-    box_caret_server("box_a")
-    box_caret_server("box_b")
-
-    observe({
-      shinyjs::toggle('legend.pos_user',condition=input$legend.pos=="user-defined")
-    })
-
-
-
-    data_x<-attr(model,"Datalist")
-    observe({
-      shinyjs::toggle('nresponse',condition=model$modelType=="Classification")
-    })
-
-    args<-reactive({
-      req(model$modelType)
-      nresponse=input$nresponse
-      if(model$modelType!="Classification"){
-        nresponse=NA
-      }
-      legend.pos=input$legend.pos
-      req(legend.pos)
-      if(  legend.pos=="user-defined"){
-        legend.pos<-c(input$legend.pos_user1,input$legend.pos_user2)
-      }
-      if(  legend.pos=="auto"){
-        legend.pos<-NULL
-      }
-
-      list(
-        model$finalModel,
-        nresponse=nresponse,
-        legend.pos=legend.pos,
-        which=as.numeric(input$which))
-    })
-
-    observeEvent(args(),{
-      shinyjs::addClass("run_btn","save_changes")
-    })
-
-    earth_plot<-eventReactive(input$run,ignoreInit = T,{
-
-      shinyjs::removeClass("run_btn","save_changes")
-      args<-args()
-
-
-      withProgress( do.call(plot,args),NA,NA,message="Running...")
-      p<-recordPlot()
-
-      p
-
-    })
-
-
-    observeEvent(ignoreInit = T,input$download_plot,{
-      req(earth_plot())
-      vals$hand_plot<-"generic_replay"
-      module_ui_figs("downfigs")
-      generic=imesc_plot_or_null(earth_plot())
-      datalist_name<-attr(vals$cur_caret_model,"model_name")
-      mod_downcenter<-callModule(module_server_figs,"downfigs", vals=vals,generic=generic,message="Eath plot",datalist_name=datalist_name,name_c="earth_plot")
-    })
-
-
-
-    output$msp_earth<-renderUI({
-      renderPlot(earth_plot())
-    })
-    return(NULL)
-
-
-  })}
 msp_dnn<-list()
 msp_dnn$ui<-function(id,vals){
   ns<-NS(id)
@@ -10158,7 +10038,6 @@ model_results$server<-function(id,vals){
       removeTab('tab2',"msp_rf")
       removeTab('tab2',"msp_xyf")
       removeTab('tab2',"msp_dnn")
-      removeTab('tab2',"msp_earth")
       removeTab('tab2',"msp_avNNet")
       removeTab('tab2',"msp_nnet")
       removeTab('tab2',"msp_monmlp")
@@ -10189,12 +10068,6 @@ model_results$server<-function(id,vals){
                   tabPanel("2.7 Network",value="msp_dnn",
                            msp_dnn$ui(ns("dnn"),vals),
                            uiOutput(ns("dnn_plot"))
-                  ))
-      } else if(inherits(model()$finalModel,"earth")) {
-        insertTab('tab2',select=T,
-                  tabPanel("2.7 Earth",value="msp_earth",
-                           msp_earth$ui(ns("earth"),vals,model()),
-                           uiOutput(ns("earth_plot"))
                   ))
       } else if(inherits(model()$finalModel,"avNNet")) {
         insertTab('tab2',
@@ -10245,11 +10118,6 @@ model_results$server<-function(id,vals){
 
     output$monmlp_plot<-renderUI({
       msp_monmlp$server("monmlp",model(),vals)
-      NULL
-    })
-
-    output$earth_plot<-renderUI({
-      msp_earth$server("earth",model(),vals)
       NULL
     })
 

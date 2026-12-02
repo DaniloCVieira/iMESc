@@ -1558,16 +1558,24 @@ gg_add_extra_shape<-function(p, rst,extra_shape_args  ){
   if(!any(extralayers$layers)){
     return(p)
   }
-  if(any(extralayers$layers)){
-    extralayers<-subset(extralayers,isTRUE(layers))
-
-    for(i in 1:length(  extralayers$layers)){
-      col_extra<-extralayers$colors[i]
-      p<-p+geom_sf(data=st_as_sf(extras[[i]]), col=mylighten(col_extra,as.numeric(extralayers$alphas[i])), lty=1)
-      names( p$layers)[length( p$layers)]<-paste0("extra",i)
+  # the selected layers keep their position (the row i of extralayers is the extra shape i), and the
+  # Label (an attribute of the shape) is written with its size; subset(..., isTRUE(layers)) kept no
+  # row with several extra shapes and lost the match between rows and shapes
+  for(i in which(extralayers$layers%in%TRUE)){
+    if(i>length(extras)) next
+    e<-sf::st_as_sf(extras[[i]])
+    col_extra<-extralayers$colors[i]
+    p<-p+geom_sf(data=e, col=mylighten(col_extra,as.numeric(extralayers$alphas[i])), lty=1)
+    names( p$layers)[length( p$layers)]<-paste0("extra",i)
+    lab<-extralayers$labels[i]
+    if(length(lab)==1&&!is.na(lab)&&!identical(lab,"None")&&lab%in%colnames(e)){
+      sz<-suppressWarnings(as.numeric(extralayers$sizes[i]))
+      if(is.na(sz)) sz<-2
+      e$imesc_label<-as.character(e[[lab]])
+      p<-p+suppressWarnings(ggplot2::geom_sf_text(data=e,ggplot2::aes(label=imesc_label),size=sz,col=col_extra,inherit.aes=FALSE))
     }
-    return(p)
   }
+  return(p)
 }
 
 extra_coords<-function(args_extra_shape,extra_shape){
@@ -1718,9 +1726,12 @@ lims_to_extend<-function(lims,as_extent=T){
 
 }
 
+# IDW interpolation; nmax, nmin, omax, maxdist and idp are passed to gstat::idw (empty = gstat default)
 get_idw_leaf<-function(data, base_shape_args,
                        layer_shape_args,
-                       args_extra_shape, resolution=3000,crs.info="+proj=longlat +datum=WGS84 +no_defs",...){
+                       args_extra_shape, resolution=3000,crs.info="+proj=longlat +datum=WGS84 +no_defs",
+                       nmax=Inf,nmin=0,omax=0,maxdist=Inf,idp=2,...){
+  val<-function(x,default) if(length(x)!=1||is.na(x)) default else x
   base_shape<-attr(data,"base_shape")
   layer_shape<-attr(data,"layer_shape")
 
@@ -1738,7 +1749,8 @@ get_idw_leaf<-function(data, base_shape_args,
   colnames(limits)<-colnames(coords)
   newgrid<-get_grid(coords,limits,crs.info,resolution)
   data_spat<-to_spatial(data.frame(cbind(coords,z=data[,1])))
-  interp_model=df_idw = gstat::idw(z~1, data_spat, newgrid)
+  interp_model=df_idw = gstat::idw(z~1, data_spat, newgrid,nmax=val(nmax,Inf),nmin=val(nmin,0),omax=val(omax,0),
+                                   maxdist=val(maxdist,Inf),idp=val(idp,2))
   df_raster <- raster::raster(df_idw)
   if(isTRUE(base_shape_args$shape)){
     if(!is.null(base_shape)){
@@ -1752,7 +1764,7 @@ get_idw_leaf<-function(data, base_shape_args,
 
 get_caret_leaf<-function(data,base_shape_args,
                          layer_shape_args,
-                         args_extra_shape,resolution,tuneLength=5,method="knn",seed=NA,crs.info){
+                         args_extra_shape,resolution,tuneLength=5,method="knn",seed=NA,crs.info,cv=5){
   coords<-attr(data,"coords")
   base_shape<-attr(data,"base_shape")
   layer_shape<-attr(data,"layer_shape")
@@ -1777,7 +1789,9 @@ get_caret_leaf<-function(data,base_shape_args,
   } else{
     y<-z
   }
-  m<-caret::train(x=coords,y=y,method=method,trControl =caret::trainControl(method="cv"),tuneLength  =tuneLength )
+  # K-Folds of the Interpolation settings (it was always 10)
+  folds<-if(length(cv)!=1||is.na(cv)||cv<2) 5 else round(cv)
+  m<-caret::train(x=coords,y=y,method=method,trControl =caret::trainControl(method="cv",number=folds),tuneLength  =tuneLength )
   newdata<-data.frame(newgrid)
   colnames(newdata)<-colnames(coords)
   if(method=="gaussprRadial"){
@@ -1858,7 +1872,7 @@ gstat_predictions<-function(g,data,resolution, crs.info="+proj=longlat +datum=WG
 
 interp_leaflet2<-function(data, base_shape_args,
                           layer_shape_args,
-                          args_extra_shape, resolution=3000,crs.info="+proj=longlat +datum=WGS84 +no_defs",k=5,interp_type="knn",g=NULL,seed=NA,tuneLength=NULL,...){
+                          args_extra_shape, resolution=3000,crs.info="+proj=longlat +datum=WGS84 +no_defs",k=5,interp_type="knn",g=NULL,seed=NA,tuneLength=NULL,cv=5,...){
 
 
 
@@ -1866,7 +1880,7 @@ interp_leaflet2<-function(data, base_shape_args,
     method=interp_type
     rst_result<-get_caret_leaf(data,base_shape_args=base_shape_args,
                                layer_shape_args=layer_shape_args,
-                               args_extra_shape=args_extra_shape,resolution,tuneLength,method,seed,crs.info)
+                               args_extra_shape=args_extra_shape,resolution,tuneLength,method,seed,crs.info,cv=cv)
   } else if(interp_type=="idw"){
     rst_result<- get_idw_leaf(data, base_shape_args=base_shape_args,
                               layer_shape_args=layer_shape_args,
@@ -2492,7 +2506,7 @@ plot_variogram <- function(v, m, sized=F, show_vgm_lines=T) {
 
   g
 }
-gg_rst<-function(rst=NULL,data=NULL,limits=NULL,legend.text_size=13,layer_shape=NULL,extra_shape=NULL,breaks=T,nbreaks=5,pal="turbo",key.height=NULL,newcolhabs=list(turbo=viridis::turbo),add_extra_shape=F,add_base_shape=T,add_layer_shape=F,show_labels=F,labels=attr(rst,"factors")[1],cex.fac=13,col.fac="red",show_coords=F,col.coords="black",cex.coords=13,custom_breaks=NULL,layer_col="gray",lighten=0.4,layer_shape_border="gray",width_hint=0.15,cex_scabar=0.7,fillOpacity=1,reverse_palette=F,scale_radius=T,min_radius=1,max_radius=5,addCircles=T,addMinicharts=F,buffer_zize=1,
+gg_rst<-function(rst=NULL,data=NULL,limits=NULL,legend.text_size=10,layer_shape=NULL,extra_shape=NULL,breaks=T,nbreaks=5,pal="turbo",key.height=NULL,newcolhabs=list(turbo=viridis::turbo),add_extra_shape=F,add_base_shape=T,add_layer_shape=F,show_labels=F,labels=attr(rst,"factors")[1],cex.fac=13,col.fac="red",show_coords=F,col.coords="black",cex.coords=13,custom_breaks=NULL,layer_col="gray",lighten=0.4,layer_shape_border="gray",width_hint=0.15,cex_scabar=0.7,fillOpacity=1,reverse_palette=F,scale_radius=T,min_radius=1,max_radius=5,addCircles=T,addMinicharts=F,buffer_zize=1,
                  fun="sum",factor_chart=1,args_extra_shape=NULL,data_depth=NULL,data_o=NULL,base_shape_args,layer_shape_args,factor=F,light=0,legend.position="none",show_scale_bar=F,breaks_on=T,leg_title=NULL,bg='white',...) {
 
   if(!isTRUE(factor)){
@@ -2642,9 +2656,9 @@ gg_rst<-function(rst=NULL,data=NULL,limits=NULL,legend.text_size=13,layer_shape=
                                       color="black",
                                       linewidth=0.5,
                                       linetype="solid"),
-
-          #legend.text=element_text(size=legend.text_size),
-          #legend.title=element_text(size=legend.text_size)
+          # Legend Text Size of the Legend box
+          legend.text=element_text(size=legend.text_size),
+          legend.title=element_text(size=legend.text_size+1)
 
     )
   if(!is.null(key.height)){

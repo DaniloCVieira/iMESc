@@ -5514,7 +5514,7 @@ min-width: 200px
 
       numericInput(ns("cv"), uiOutput(ns('label_cv')), value = 5),
       numericInput(ns("repeats"),span("Repeat",tipright("the number of complete sets of folds to compute")), value = 1),
-      numericInput(ns("pleaves"), span( "Percentage:",tipright('the training percentage')), value = 10),
+      numericInput(ns("pleaves"), span( "Percentage:",tipright('the training percentage')), value = 75),
       numericInput(ns("seed"), span("Seed",tipright(textseed())), value = NA),
 
 
@@ -5698,7 +5698,7 @@ sl_validation$server<-function(id,vals){
                       span(
                         "Seed:",
                         tipright(
-                          "Random seed used to make the size evaluation reproducible."
+                          "Random seed used to make the assignment of the blocks to the folds reproducible."
                         )
                       ),
                       value = cvsp_params$seed,
@@ -8547,6 +8547,10 @@ model_results$server<-function(id,vals){
       req(model)
       model
     })
+    output$cv_details_btn<-renderUI({
+      req(!is.null(attr(model(),"cvsp")))
+      actionButton(ns("cv_details"),"See spatial CV Details", style="padding: 2px; font-size: 12px")
+    })
 
 
 
@@ -10208,7 +10212,7 @@ model_results$server<-function(id,vals){
       }
       if(model()$method%in%c('monmlp')){
         insertTab('tab2',
-                  tabPanel("2.8 Gam.Syte",value="msp_monmlp",
+                  tabPanel("2.8 monmlp",value="msp_monmlp",
                            msp_monmlp$ui(ns("monmlp"),vals),
                            uiOutput(ns("monmlp_plot"))
                   ))
@@ -10351,7 +10355,7 @@ model_results$server<-function(id,vals){
                               tip=tipright("Displays the default print of the trained model."),
                               div(id=ns('box7_content'),class="hei300",
                                   uiOutput(ns('model_print')),
-                                  actionButton(ns("cv_details"),"See spatial CV Details", style="padding: 2px; font-size: 12px")
+                                  uiOutput(ns("cv_details_btn"))
                               )),
                     box_caret(ns('8'),click=F,
                               title="Model content",
@@ -11837,8 +11841,9 @@ model_predic$server<-function(id,vals){
           newdata= get_new_data()
           req(newdata)
 
+          model_tag<-attr(m,"model_tag")
           models<-lapply(model_names,function(name){
-            attr(data,"rf")[[name]][[1]]
+            attr(data,model_tag)[[name]][[1]]
           })
 
           preds_list<-list()
@@ -13099,6 +13104,17 @@ sl_module$server<-function(id,vals){
                 selectionFunction =args_r$selfinal
 
               )
+              if(args_r$method=='spat_cv'){
+                validate(need(!is.null(vals$cvsp),"Spatial CV scheme not found!"))
+                req(!is.null(vals$cvsp))
+                caret_folds<-vals$cvsp
+                trControl_list$method<-"cv"
+                trControl_list$number<-attr(caret_folds,"params")$k
+                trControl_list$repeats<-NULL
+                trControl_list$p<-NULL
+                trControl_list$index <-caret_folds$index
+                trControl_list$indexOut <- caret_folds$indexOut
+              }
               if(args_r$method=='time_cv'){
                 validate(need(!is.null(vals$cvt),"Temporal CV scheme not found!"))
                 req(!is.null(vals$cvt))
@@ -13190,6 +13206,9 @@ sl_module$server<-function(id,vals){
 
               time1<-Sys.time()
               req(!inherits(m,"try-error"))
+              if(args_r$method=='spat_cv'){
+                attr(m,"cvsp")<-attr(vals$cvsp,"params")
+              }
               if(args_r$method=='time_cv'){
                 attr(m,"cvt")<-attr(vals$cvt,"params")
                 if(identical(attr(vals$cvt,"params")$horizon_eval,"recursive")){

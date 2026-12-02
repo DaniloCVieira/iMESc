@@ -180,7 +180,7 @@ diversity_tool$ui<-function(id){
                            pickerInput(ns("omi_X"),NULL, choices=NULL)),
                        div(style="text-align: center",
                            div(strong("~")),
-                           div(actionLink(ns("rev_rda"),icon("arrow-right-arrow-left"),style=""))
+                           div(actionLink(ns("rev_omi"),icon("arrow-right-arrow-left"),style=""))
                        ),
                        div(style="display: flex;",
                            div(tiphelp_icon(inline(tags$div("Environment",class="trailab")),"Environmental data: the variables measured in the same observations (matched by ID). A PCA of these variables defines the environmental space where the niches are measured.")),
@@ -786,6 +786,9 @@ cursor: move;
         withProgress(min=NA,max=NA,message="Running...",{
           args<-list(
             data=comm,hc=y,npic=5,func=input$isp_func,nperm=input$isp_nperm,duleg=input$duleg,
+            # min.order and max.order of the Options box (they were not passed: always 1 and 2)
+            min.order=if(isTRUE(input$min.order>=1)) input$min.order else 1,
+            max.order=if(isTRUE(input$max.order>=1)) input$max.order else 2,
             seed=input$seed
           )
 
@@ -906,7 +909,8 @@ cursor: move;
       vals$hand_down<-"generic"
       module_ui_downcenter("downcenter")
       name<-paste0("Indicators-",input$isp_X,"-",input$isp_group)
-      if(input$isp_tabs=="Table"){
+      # the Summary tab exports the summary table (the tab is called "Summary", not "Table")
+      if(input$isp_tabs=="Summary"){
         data<-get_summary_multipatt()
       } else{
         req(input$isp_get_result%in%names(get_indicator_r.g()))
@@ -1082,17 +1086,17 @@ cursor: move;
     simper_result_selected<-reactive({
       req(input$simper_contrast)
       results<-simper_summary()
+      # each contrast has its own order of the variables: the names come from that contrast (they were
+      # taken from the first one, so the rows of the other contrasts had the wrong variable names)
       results<-do.call(rbind, lapply(names(results),function(i){
-        df<-cbind(group=i,var=rownames(results[[1]]),results[[i]])
+        df<-cbind(group=i,var=rownames(results[[i]]),results[[i]])
         rownames(df)<-NULL
         df
       }))
-
-      if(input$simper_contrast%in%results$contrast){
+      # Show Contrast: one contrast (the column is 'group'), or All
+      if(input$simper_contrast%in%results$group){
         results<-subset(results,group==input$simper_contrast)
       }
-
-      reshape2::melt(results)
       results<-subset(results,var%in%df_simper_indicadoras()$var)
       results
     })
@@ -1218,7 +1222,8 @@ cursor: move;
       vals$hand_down<-"generic"
       module_ui_downcenter("downcenter")
       name<-paste0("Simper_",input$simper_X)
-      data<-simper_summary()[[input$simper_contrast]]
+      # the table shown (one contrast or All)
+      data<-simper_result_selected()
       mod_downcenter <- callModule(module_server_downcenter, "downcenter",  vals=vals, message="Simper results",data=data, name=name)
     })
     observeEvent(input$rev_omi,{

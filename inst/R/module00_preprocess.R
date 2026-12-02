@@ -3283,12 +3283,17 @@ tool2_tab3$server <- function(id, vals) {
         attr_choices<-c(attr_choices,"Temporal-Attribute" = "time")
       }
 
-      if(input$import_from_attr%in%c('coords','time')){
-        choices=c("Numeric-Attribute" = "numeric")
+      # destinations allowed for each source (the same rules of the exchange check): Coords only to
+      # Numeric; Temporal to Numeric or Factor; Factor to Numeric, Factor or Temporal
+      if(identical(input$import_from_attr,'coords')){
+        attr_choices<-c("Numeric-Attribute" = "numeric")
       }
-      if(input$import_from_attr%in%c('factor')){
-        attr_choices=c("Numeric-Attribute" = "numeric",
-                       "Factor-Attribute" = "factor")
+      if(identical(input$import_from_attr,'time')){
+        attr_choices<-c("Numeric-Attribute" = "numeric",
+                        "Factor-Attribute" = "factor")
+      }
+      if(identical(input$import_from_attr,'factor')){
+        attr_choices<-attr_choices[attr_choices!="coords"]
       }
 
       updatePickerInput(session,'import_to_attr', choices=attr_choices)
@@ -11426,6 +11431,20 @@ tool2_tab16$server <- function(id, vals) {
       "time"
     )
 
+    output$datalist_total_size <- renderUI({
+      req(length(vals$saved_data) > 0)
+      total <- sum(vapply(vals$saved_data, function(x) as.numeric(object.size(x)), numeric(1)))
+      if (length(vals$saved_ensemble) > 0) {
+        total <- total + as.numeric(object.size(vals$saved_ensemble))
+      }
+      class(total) <- "object_size"
+      div(
+        style = "margin: 4px 0",
+        paste0(length(vals$saved_data), " Datalist(s), total size: "),
+        strong(emgreen(format(total, "auto")))
+      )
+    })
+
     output$tree_gen <- shinyTree::renderTree({
 
       attrlist <- getTree_saved_data(
@@ -11785,7 +11804,7 @@ tool2_tab17$ui<-function(id){
   div(class="p10",
       div(strong("Delete Datalists")),
       div(style="display: flex",
-          div(virtualPicker(ns("deldatalist"),"Datalists(s) selected")),
+          div(virtualPicker(ns("deldatalist"),"Datalist(s) selected")),
           div(id=ns('run_deldatalist_btn'),
               actionButton(ns("run_deldatalist"),icon("trash")))
       )

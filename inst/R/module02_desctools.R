@@ -3420,7 +3420,7 @@ desctools_tab8$ui<-function(id){
                div(colourpicker::colourInput(ns('rda_biplot_color') ,"Text Color",value="blue","background")),
                div(colourpicker::colourInput(ns('rda_biplot_arrow_color') ,"Arrow Color",value="blue","background")),
 
-               numericInput(ns('rda_biplot_size') ,"Text Color",value=4)
+               numericInput(ns('rda_biplot_size') ,"Text Size",value=4)
 
              )
            )
@@ -5722,7 +5722,8 @@ desctools_tab10$ui<-function(id){
         4,class="mp0",
         box_caret(
           ns("td_setup"),
-          title="Setup",
+          # the general help of the tab (input$td_help) had no link
+          title=help_label("td_help","Setup"),
           color="#c3cc74ff",
           div(
             pickerInput_fromtop_live(ns("data_x"),tiphelp5("Datalist","Select a Datalist with a Temporal-Attribute."),choices=NULL,options=pickerOptions(liveSearch=TRUE)),

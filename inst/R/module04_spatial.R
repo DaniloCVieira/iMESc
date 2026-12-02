@@ -897,7 +897,7 @@ sptools_tab$ui<-function(id, circles=F, pie=F, radius=F,raster=F,interp=F,  shap
               uiOutput(ns("error_map"))
           ),
           box_caret(ns("boxmap"),
-                    title="Plot Engenier:",
+                    title="Plot Engine:",
                     button_title=div(
                       div(id=ns("down_btn_ll"),
                           ll_down_plot$ui(ns("save_png"))),
@@ -1512,7 +1512,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
       crete_ggrid_modal<-function(){
         if(isTRUE(interp)&&identical(vals$interp_args$interp_type,"krige")){
           return(modalDialog(title="Create Grid maps",easyClose=TRUE,footer=modalButton("Dismiss"),
-                             "Not available for krigging method"))
+                             "Not available for the kriging method"))
         }
         cur<-function(id,default){
           v<-input[[id]]
@@ -1657,7 +1657,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
             if(is.factor(x)){
               levels(x)[levels(x)%in%x]
             } else{
-              round(seq(min(x,na.rm=T),max(x,na.rm=T),len=input$nbreaks_grid),T)
+              round(seq(min(x,na.rm=T),max(x,na.rm=T),len=input$nbreaks_grid),if(isTRUE(input$round_grid>=0)) input$round_grid else 2)
             }
           })
         } else{
@@ -1666,7 +1666,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
               x<-x[,1]
               levels(x)[levels(x)%in%x]
             } else{
-              round(seq(min(x,na.rm=T),max(x,na.rm=T),len=input$nbreaks_grid),T)
+              round(seq(min(x,na.rm=T),max(x,na.rm=T),len=input$nbreaks_grid),if(isTRUE(input$round_grid>=0)) input$round_grid else 2)
             }
           })
         }
@@ -2257,7 +2257,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
           ncol=input$ncol_grid,
           padding=input$padding_grid,
           main=input$main_grid,
-          round=2,
+          round=if(isTRUE(input$round_grid>=0)) input$round_grid else 2,
           breaks_grid=input$unif_breaks_grid,
           nbreaks=input$nbreaks_grid,
           raster_resolution=input$raster_resolution,
@@ -2440,6 +2440,19 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
       myrst
     })
 
+    # GeoTiff of the Raster and Interpolation maps (it was defined only for the 3D tabs, where the
+    # raster is NULL, so the link never appeared)
+    output$save_geotiff<-renderUI({
+      req(isTRUE(raster)||isTRUE(interp))
+      req(inherits(rst(),"Raster"))
+      tiphelp_icon(downloadLink(session$ns("down_geotif"), span(icon("download"),"GeoTiff")),"Download the GeoTiff file with georeferenced raster data for GIS applications")
+    })
+    output$down_geotif<-downloadHandler(
+      filename = "raster.tif",
+      content = function(file) {
+        raster::writeRaster(rst(), file,format="GTiff")
+      }
+    )
     if(any(scatter3d,stack,surface)){
 
       surface_3d_control$server_update('surf_control')
@@ -2565,21 +2578,11 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
 
         mod_downcenter<-callModule(module_server_figs,"downfigs", vals=vals,generic=generic,message="Map", name_c="Map",fun=get_graphics_download()$fun,args_plot=get_graphics_download()$args)
       })
-      output$save_geotiff<-renderUI({
-        req(rst())
-        tiphelp_icon(downloadLink(session$ns("down_geotif"), span(icon("download"),"GeoTiff")),"Download the GeoTiff file with georeferenced raster data for GIS applications")
-      })
       output$error_map<-renderUI({
         render_message(
           vals$error_rst
         )
       })
-      output$down_geotif<-downloadHandler(
-        filename = "raster.tif",
-        content = function(file) {
-          raster::writeRaster(rst(), file,format="GTiff")
-        }
-      )
       output$plotly_validate<-renderUI({
         req(!plotly_installed())
         div(
@@ -3643,7 +3646,7 @@ sptools_extra_shape$ui<-function(id,data_map=NULL){
                            pickerInput_fromtop(ns(paste0("feat_extra",i)),
                                                paste("Label",i),choices=c("None",atributos_shp)),
                            numericInput(ns(paste0("feat_extra_size",i)),
-                                        'size',value=2,  min=0, max=1, step=0.1),
+                                        'size',value=2,  min=0, step=0.1),
                            uiOutput(ns("data_depth"))
                   )
 
@@ -3786,7 +3789,7 @@ sptools_gg_legend$ui<-function(id){
       div(
         pickerInput(ns("legend.position"),"Position",c("right","bottom","left","top","none")),
         textInput(ns("leg_title"),"Legend title",NULL),
-        numericInput(ns("legend.text_size"),label="Legend Text Size",value=13)
+        numericInput(ns("legend.text_size"),label="Legend Text Size",value=10,min=4)
       )
 
     )
@@ -4137,11 +4140,11 @@ sptools_gg_north$ui<-function(id){
         pickerInput(ns("n_location"),
                     label="North Position",
                     c("bottom-right"="br",
-                      "bottoml-left"="bl",
+                      "bottom-left"="bl",
                       "top-right"="tr",
                       "top-left"="tl",
                       "none"="none"),selected="tl"),
-        pickerInput(ns("n_which_north"),label="Wich North",c("grid","true")),
+        pickerInput(ns("n_which_north"),label="Which North",c("grid","true")),
         numericInput(ns("n_width"),label="Width",value=40,step=5),
         numericInput(ns("n_height"),label="Heigth",value=40,step=5),
         numericInput(ns("n_pad_x"),label="pad_x",value=0.1),
@@ -4334,7 +4337,7 @@ ll_interp$ui<-function(id){
   lab_resolution<-span("resolution:",tiphelp("Interpolation resolution"))
   choices=list(
 
-    'Krigging'="krige",
+    'Kriging'="krige",
     'IDW'='idw',
     'KNN'='knn',
     'svmRadial'='svmRadial',
@@ -4352,15 +4355,15 @@ ll_interp$ui<-function(id){
       ,
 
       tabsetPanel(id=ns("tabs_interp"),type="hidden",
-                  tabPanel('Krigging',value="krige",
+                  tabPanel('Kriging',value="krige",
                            ll_vgm$ui(ns("vgm"))) ,
                   tabPanel('IDW',value="idw",
                            tags$div(id=ns("interp_params"),
                                     numericInput(ns("nmax"), lab_nmax, NA, min = NA),
-                                    numericInput(ns("nmin"), lab_nmin, 3, min = 0),
+                                    numericInput(ns("nmin"), lab_nmin, 0, min = 0),
                                     numericInput(ns("omax"), lab_omax, 0, min = 0),
                                     numericInput(ns("maxdist"), lab_maxdist, NA, min = 0),
-                                    numericInput(ns("idp"), lab_idp, 4, min = 0)
+                                    numericInput(ns("idp"), lab_idp, 2, min = 0)
                            )),
                   tabPanel('KNN',value="caret",
                            tags$div(
@@ -4935,7 +4938,7 @@ sptools_colors$ui<-function(id){
         ),inline=T,width="400px"),
 
         numericInput(ns("fillOpacity"),'Fill opacity',min=0,max=1,0.8,step=0.1),
-        numericInput(ns("light"),'Lightning',min=0,max=1,0,step=0.1),
+        numericInput(ns("light"),'Lighten',min=0,max=1,0,step=0.1),
 
 
       ),

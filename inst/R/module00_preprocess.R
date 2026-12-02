@@ -2906,31 +2906,28 @@ tool2_tab2$server <- function(id, vals) {
       result <- tryCatch({
         withProgress(message = "Merging....", {
           df <- do.call(imesc_merge, args)
-
-          coords_list <- lapply(args$to_merge, function(x) attr(x, "coords"))
-          factors_list <- lapply(args$to_merge, function(x) attr(x, "factors"))
-
-          if (all(vapply(coords_list, Negate(is.null), logical(1)))) {
-            df_coords <- do.call(
-              imesc_merge,
-              list(to_merge = coords_list, mergeby = args$mergeby, fill = args$fill)
-            )
-            df_coords <- df_coords[rownames(df), 1:min(2, ncol(df_coords)), drop = FALSE]
-            attr(df, "coords") <- df_coords
+          if (is.character(df)) {
+            stop(sub("^Error: ", "", df))
           }
 
-          if (all(vapply(factors_list, Negate(is.null), logical(1)))) {
-            df_factors <- do.call(
-              imesc_merge,
-              list(to_merge = factors_list, mergeby = args$mergeby, fill = args$fill)
-            )
-            df_factors <- df_factors[rownames(df), , drop = FALSE]
+          # data_migrate copies the attributes of the first Datalist; the factors, coords and
+          # Temporal-Attribute are then replaced by the ones merged from all the Datalists
+          df <- data_migrate(args$to_merge[[1]], df)
+
+          df_factors <- imesc_merge_attr(args$to_merge, df, "factors", args$mergeby)
+          if (!is.null(df_factors)) {
             df_factors <- data.frame(lapply(df_factors, as.factor), check.names = FALSE)
             rownames(df_factors) <- rownames(df)
             attr(df, "factors") <- df_factors
           }
 
-          df <- data_migrate(args$to_merge[[1]], df)
+          df_coords <- imesc_merge_attr(args$to_merge, df, "coords", args$mergeby)
+          if (!is.null(df_coords)) {
+            df_coords <- df_coords[, 1:min(2, ncol(df_coords)), drop = FALSE]
+          }
+          attr(df, "coords") <- df_coords
+
+          attr(df, "time") <- imesc_merge_attr(args$to_merge, df, "time", args$mergeby)
           attr(df, "bag") <- "Merged"
 
           df

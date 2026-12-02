@@ -189,6 +189,48 @@ imesc_merge<-function(to_merge,mergeby="row",fill=T){
   }
 }
 
+# Merges an attribute (factors, coords, time) of the Datalists along the rows of the merged Datalist.
+# By rows: each Datalist gives the rows it contributed (the IDs made unique by imesc_row_bind, in order).
+# By columns: each row takes the values of the first Datalist that has it.
+# Rows without the attribute get NA; the column types (e.g. Date) are kept. NULL when no Datalist has it.
+imesc_merge_attr<-function(to_merge,merged,attr_name,mergeby="row"){
+  ids<-rownames(merged)
+  pieces<-list()
+  if(mergeby=="row"){
+    ends<-cumsum(vapply(to_merge,nrow,integer(1)))
+    starts<-c(1,utils::head(ends,-1)+1)
+    for(i in seq_along(to_merge)){
+      a<-attr(to_merge[[i]],attr_name)
+      if(is.null(a)||ncol(a)==0) next
+      p<-a[match(rownames(to_merge[[i]]),rownames(a)),,drop=FALSE]
+      p$imesc_id<-ids[starts[i]:ends[i]]
+      pieces[[length(pieces)+1]]<-p
+    }
+  } else{
+    done<-character(0)
+    for(i in seq_along(to_merge)){
+      a<-attr(to_merge[[i]],attr_name)
+      if(is.null(a)||ncol(a)==0) next
+      p<-a[rownames(a)%in%ids & !rownames(a)%in%done,,drop=FALSE]
+      if(nrow(p)==0) next
+      done<-c(done,rownames(p))
+      p$imesc_id<-rownames(p)
+      pieces[[length(pieces)+1]]<-p
+    }
+  }
+  if(length(pieces)==0) return(NULL)
+  all<-tryCatch(plyr::rbind.fill(pieces),error=function(e){
+    # the same column with incompatible types in different Datalists: keep it as text
+    plyr::rbind.fill(lapply(pieces,function(p){
+      p[]<-lapply(p,function(x) if(is.factor(x)) as.character(x) else if(is.numeric(x)) x else as.character(x))
+      p
+    }))
+  })
+  out<-all[match(ids,all$imesc_id),setdiff(colnames(all),"imesc_id"),drop=FALSE]
+  rownames(out)<-ids
+  out
+}
+
 
 
 imesc_data<-function(path,sheet=NULL,attr){
@@ -447,6 +489,12 @@ basic_summary2<-function(data, style_numeric="",style_factor="",style_coords="",
     dim_coords<-div(paste0(dim(coords_attr),collapse=" x "))
     name_coords<-div("Coords-Attribute:",style=style_coords)
   }
+  name_time<-dim_time<-NULL
+  time_attr<-attr(data,"time")
+  if(!is.null(time_attr)&&ncol(time_attr)>0){
+    dim_time<-div(paste0(dim(time_attr),collapse=" x "))
+    name_time<-div("Temporal-Attribute:")
+  }
 
   div(style="font-size: 11px; margin-top: 10px;display: flex",
       div(
@@ -455,6 +503,7 @@ basic_summary2<-function(data, style_numeric="",style_factor="",style_coords="",
         div(missing_name),
         div(name_fac),
         div(name_coords),
+        div(name_time),
         div(name_shapes)
       ),
       div(style="padding-left: 5px",
@@ -463,6 +512,7 @@ basic_summary2<-function(data, style_numeric="",style_factor="",style_coords="",
           div(emgreen(sum(is.na(data)))),
           div(emgreen(dim_fac)),
           div(emgreen(dim_coords)),
+          div(emgreen(dim_time)),
           div(emgreen(shapes))
 
       )

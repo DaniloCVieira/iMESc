@@ -54,9 +54,26 @@ docker run -d -p 3838:3838 vieiradc/imesc
 
 Then open <http://localhost:3838> in your browser.
 
+### Windows, macOS and Linux
+
+iMESc runs on all three systems (Options 1 and 2 need only R and RStudio; Option 3 needs only Docker).
+
+-   **Windows**: nothing else is needed; the R packages are installed as ready-made binaries.
+-   **macOS** (Intel or Apple silicon): install the R build for your processor from [CRAN](https://cran.r-project.org/bin/macosx/). If R asks to compile a package from source, install the Xcode Command Line Tools first (`xcode-select --install` in the Terminal).
+-   **Linux**: some R packages (spatial, graphics and optimisation) are compiled from source and need system libraries. On Debian/Ubuntu, iMESc checks them on start-up and, if any is missing, stops and prints the `sudo apt install` command to run. To install them in advance:
+
+    ``` bash
+    sudo apt update && sudo apt install -y build-essential gfortran cmake pkg-config \
+      libfontconfig1-dev libfreetype-dev libssl-dev libabsl-dev libnlopt-dev \
+      libgdal-dev gdal-bin libgeos-dev libproj-dev libsqlite3-dev libudunits2-dev \
+      libcurl4-openssl-dev libglpk-dev libmagick++-dev gsfonts libpng-dev zlib1g-dev pandoc
+    ```
+
+    On other distributions (Fedora, Arch, ...), install the equivalent packages (GDAL, GEOS, PROJ, udunits2, SQLite, GLPK, NLopt, ImageMagick, OpenSSL, curl, fontconfig and freetype development files).
+
 ### The first launch
 
-With Options 1 and 2, the first launch checks the R packages iMESc needs and installs the missing or outdated ones. This can take several minutes; later launches start in a few seconds. On Linux (Debian/Ubuntu), if system libraries needed by the spatial packages are missing, iMESc stops and prints the `sudo apt install` command to run. See [Setup](https://danilocvieira.github.io/iMESc_help/#setup) in the user manual for troubleshooting.
+With Options 1 and 2, the first launch checks the R packages iMESc needs and installs the missing or outdated ones. This can take several minutes (longer on Linux, where packages are compiled); later launches start in a few seconds. See [Setup](https://danilocvieira.github.io/iMESc_help/#setup) in the user manual for troubleshooting.
 
 ## How to cite
 

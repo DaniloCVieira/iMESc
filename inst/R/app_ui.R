@@ -98,10 +98,14 @@ app_ui<-ui<-function(request) {
     var el = $(this);
 
     if (!el.data('bs.tooltip')) {
+      // 'auto': Bootstrap flips the tip to the opposite side when it would leave the window
+      // (e.g. tips near the bottom of the screen open upwards)
+      var pl = el.data('placement') || 'bottom';
+      if (String(pl).indexOf('auto') < 0) pl = 'auto ' + pl;
       el.tooltip({
         container: 'body',
         trigger: 'manual',
-        placement: el.data('placement') || 'bottom',
+        placement: pl,
         delay: { show: 0, hide: 0 },
         animation: false
       });

@@ -74,7 +74,7 @@ box-shadow: 0 0px 1px grey;
 -moz-box-shadow: inset 0px 1px 5px #797979ff;
 box-shadow: inset 0px 1px 5px #797979ff;
 }
-.btn-small_GroupBtn.active{
+.btn.btn-small_GroupBtn.active{
    background: #05668D;
    color: white;
 }

@@ -1862,6 +1862,15 @@ predict_cokrige2<-function(g,newdata=NULL, crs.info="+proj=longlat +datum=WGS84 
   rst<-cut_shape_fun(rst,base_shape_args$shape,base_shape)
   rst<-raster::ratify(rst)
   raster::crs(rst)<-crs.info
+  # kriging standard error (square root of the prediction variance), shown in Model Results
+  if(ncol(result)>=4){
+    xyv<-result[c(1,2,4)]
+    xyv[,3]<-sqrt(pmax(xyv[,3],0))
+    se<-raster::rasterFromXYZ(xyv)
+    se<-cut_shape_fun(se,base_shape_args$shape,base_shape)
+    raster::crs(se)<-crs.info
+    attr(rst,"krige_se")<-se
+  }
   rst
 }
 gstat_predictions<-function(g,data,resolution, crs.info="+proj=longlat +datum=WGS84 +no_defs",base_shape_args,layer_shape_args,args_extra_shape){

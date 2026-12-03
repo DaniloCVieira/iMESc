@@ -179,6 +179,7 @@ module_server_figs<-function (input, output, session,vals,file="",datalist_name=
       "boxplot"={plot(vals$pbox_plot)},
       "mds"= {plot(vals$pmds_plot)},
       "rda"={plot(vals$rda_plot)},
+      "cca"={plot(vals$cca_plot)},
       "dp"={replayPlot(vals$plot_dp)},
       "segrda"={plot(vals$seg_rda_plot)}
     )
@@ -273,6 +274,7 @@ module_server_figs<-function (input, output, session,vals,file="",datalist_name=
                         "boxplot"={plot(vals$pbox_plot)},
                         "mds"= {plot(vals$pmds_plot)},
                         "rda"={plot(vals$rda_plot)},
+                        "cca"={plot(vals$cca_plot)},
                         "dp"={replayPlot(vals$plot_dp)},
                         "segrda"={plot(vals$seg_rda_plot)}
                       )

@@ -124,6 +124,7 @@ app_server<-server<-function(input, output, session) {
     conf_som=0,
     bmus_pred_plot=0,
     rda_plot=0,
+    cca_plot=0,
     seg_rda_plot=0,
     pbox_plot=0,
     pclus_plot=0,

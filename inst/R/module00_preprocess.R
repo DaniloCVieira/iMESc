@@ -4657,10 +4657,10 @@ tool2_tab4$ui <- function(id) {
         ns("replace_attr"),
         "Attribute:",
         choices = c(
-          "Numeric",
-          "Factors",
-          "Coords",
-          "Temporal"
+          "Numeric" = "Numeric",
+          "Factor" = "Factors",
+          "Coords" = "Coords",
+          "Temporal" = "Temporal"
         )
       )
     ),
@@ -5185,7 +5185,7 @@ tool2_tab4$server <- function(id, vals) {
             div(
               h4(
                 strong("Replace"),
-                emgreen(paste0(input$replace_attr, "-Attribute")),
+                emgreen(paste0(if (input$replace_attr == "Factors") "Factor" else input$replace_attr, "-Attribute")),
                 "in",
                 emgreen(input$replace_data),
                 strong("with the new data?")
@@ -7483,7 +7483,8 @@ tool2_tab9$ui <- function(id){
             "Quarter" = "quarter",
             "Semester" = "semester",
             "Year" = "year",
-            "Southern hemisphere season" = "season_south"
+            # short label: a longer one pushes the button over the results on the right
+            "Season (south)" = "season_south"
           ),
           selected = "year"
         ),
@@ -10758,10 +10759,11 @@ cs_tab_ui<-function(ns,p,...){
 }
 # rows of a design (factor, fixed/random, nested in) of the ANOVA (p = "an") and PERMANOVA (p = "pm") tabs
 cs_design_rows<-function(ns,p){
-  lapply(1:4,function(i) div(id=ns(paste0(p,"_row",i)),style="display: flex; gap: 4px",
-                             pickerInput_fromtop(ns(paste0(p,"_f",i)),NULL,choices=c("None"="none"),width="130px"),
-                             pickerInput_fromtop(ns(paste0(p,"_t",i)),NULL,choices=c("Fixed"="fixed","Random"="random"),width="95px"),
-                             pickerInput_fromtop(ns(paste0(p,"_n",i)),NULL,choices=c("Not nested"="none"),width="130px")))
+  # flexible widths so the row fits the Parameters box at any window size
+  lapply(1:4,function(i) div(id=ns(paste0(p,"_row",i)),style="display: flex; gap: 4px; max-width: 100%",
+                             div(style="flex: 4 1 0; min-width: 0",pickerInput_fromtop(ns(paste0(p,"_f",i)),NULL,choices=c("None"="none"),width="100%")),
+                             div(style="flex: 3 1 0; min-width: 0",pickerInput_fromtop(ns(paste0(p,"_t",i)),NULL,choices=c("Fixed"="fixed","Random"="random"),width="100%")),
+                             div(style="flex: 4 1 0; min-width: 0",pickerInput_fromtop(ns(paste0(p,"_n",i)),NULL,choices=c("Not nested"="none"),width="100%"))))
 }
 cs_design_tip<-"Up to 4 factors from the Factor-Attribute. Fixed: levels chosen on purpose (e.g. treatments, zones, seasons). Random: levels that represent a population (e.g. sites, blocks, tanks). Nested in: the levels of the factor occur only within one level of another factor (e.g. Site nested in Zone); a nested factor is random. Crossed factors (not nested) generate interactions."
 cs_multi_opts<-function(txt="variables") shinyWidgets::pickerOptions(actionsBox=TRUE,liveSearch=TRUE,selectedTextFormat="count > 3",countSelectedText=paste("{0}",txt,"selected"))
@@ -11490,7 +11492,7 @@ tool2_tab15$server<-function(id,vals){
           h<-if(is.null(r)) 400 else r$plot_height(first_or(input[[id("plot")]],r$plots),input[[id("plot_var")]])
           return(plotOutput(ns(id("plt")),height=paste0(h,"px")))
         }
-        div(style="overflow-x: auto; max-height: 520px; overflow-y: auto",tableOutput(ns(id("tbl"))))
+        div(style="overflow-x: auto; max-height: 520px; overflow-y: auto; font-size: 12px",tableOutput(ns(id("tbl"))))
       })
       observeEvent(input[[id("down_plot")]],ignoreInit=TRUE,{
         req(result())
@@ -12106,7 +12108,7 @@ tool3$ui <- function(id){
                       -webkit-box-shadow: inset 0px 0px 5px #797979ff;",
 
                       div(
-                        "Click on the Nodes ",
+                        "Expand a factor (▸) and untick the levels to remove ",
 
                         tipify_ui(
                           icon(
@@ -12114,7 +12116,7 @@ tool3$ui <- function(id){
                             name = NULL,
                             class = "fas fa-question-circle"
                           ),
-                          "Click on the nodes to expand and select the factor levels. Only available for factors with less than 100 levels"
+                          "Click the arrow next to a factor to show its levels; the checkboxes define the observations that are kept (unticking a factor removes all its levels). Only available for factors with less than 100 levels"
                         ),
 
                         uiOutput(ns("validate_tab3")),
@@ -14944,11 +14946,11 @@ tool8$server <- function(id, vals = NULL){
         br(),
 
         if (!is.null(attr(r_agg(), "coords"))) {
-          div(em("Coords-Attribute preserved."))
+          div(em("Coords-Attribute kept (mean coordinates of each group)."))
         },
 
         if (!is.null(attr(r_agg(), "time"))) {
-          div(em("Temporal-Attribute preserved."))
+          div(em("Temporal-Attribute kept (range of each group)."))
         },
 
         br(),
@@ -15254,6 +15256,7 @@ tool10$server<-function (id,vals){
               tosave$input_state<-NULL
               tosave$rid_plot<-NULL
               tosave$rda_plot <-NULL
+              tosave$cca_plot <-NULL
               tosave$smw_dp<-NULL
               tosave$segrda_model<-NULL
               tosave$mds<-NULL

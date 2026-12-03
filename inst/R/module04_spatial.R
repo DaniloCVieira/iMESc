@@ -1963,15 +1963,66 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
           vals$g_final<-vals$interp_gstat
           req(vals$g_final)
 
-          column(12,style="display: flex",
-                 renderPlot({
-                   g<-plot_variogram(TheVariogram, model)
-                   g
-                 },height=275, width=350),
-                 column(12,
-                        uiOutput(ns('cv_g_summary')),)
+          div(
+            column(12,style="display: flex",
+                   div(style="flex: 0 0 350px",
+                       renderPlot({
+                         g<-plot_variogram(TheVariogram, model)
+                         g
+                       },height=275, width=350)),
+                   div(style="flex: 1 1 auto; min-width: 0; padding-left: 30px",
+                       uiOutput(ns('cv_g_summary')))
+            ),
+            column(12,uiOutput(ns("krige_se")))
           )
         })
+
+        # standard error of the kriging prediction: where the map is least reliable
+        krige_se_df<-reactive({
+          r<-rst()
+          req(r)
+          se<-attr(r,"krige_se")
+          req(se)
+          df<-data.frame(raster::rasterToPoints(se))
+          req(nrow(df)>0)
+          colnames(df)<-c("x","y","se")
+          df
+        })
+        output$krige_se<-renderUI({
+          df<-krige_se_df()
+          ns<-session$ns
+          q<-signif(stats::quantile(df$se,c(0,0.5,1),na.rm=TRUE),3)
+          div(style="margin-top: 10px",
+              strong("Prediction standard error"),
+              tiphelp("Square root of the kriging variance, in the units of the variable. It grows with the distance to the observations (+) and depends on the variogram and on where the samples are, not on their values: high values mark the parts of the map that are least reliable."),
+              div(style="font-size: 12px; color: #555",
+                  paste0("Min ",q[1],", median ",q[2],", max ",q[3],". The map of the predictions does not show this uncertainty.")),
+              div(style="display: flex; align-items: flex-start",
+                  plotOutput(ns("krige_se_plot"),height=300,width=420),
+                  downloadLink(ns("krige_se_download"),span(icon("download"),"Download (csv)"))
+              )
+          )
+        })
+        output$krige_se_plot<-renderPlot({
+          df<-krige_se_df()
+          pts<-data.frame(attr(vals$data_map,"coords"))
+          g<-ggplot()+geom_raster(data=df,aes(x=x,y=y,fill=se))+
+            scale_fill_viridis_c(name="SE",option="magma",direction=-1)+
+            coord_quickmap()+xlab("Longitude")+ylab("Latitude")+theme_bw()
+          if(ncol(pts)>=2){
+            colnames(pts)[1:2]<-c("x","y")
+            g<-g+geom_point(data=pts,aes(x=x,y=y),shape=3,size=1.5)
+          }
+          g
+        })
+        output$krige_se_download<-downloadHandler(
+          filename=function() paste0("kriging_se_",colnames(vals$data_map)[1],".csv"),
+          content=function(file){
+            df<-krige_se_df()
+            colnames(df)<-c("x","y","standard_error")
+            utils::write.csv(df,file,row.names=FALSE)
+          }
+        )
 
         output$caret_summary<-renderUI({
           req(isTRUE(interp))

@@ -8804,6 +8804,19 @@ model_results$server<-function(id,vals){
             if(hz$gap>0) paste0(", with a gap of ",hz$gap," blocks after each origin") else "",
             ". All horizons use the same origins, so they are directly comparable."
           )),
+          # the model against the naive baselines, at the first horizon
+          if(!is.null(hz$baselines)&&"Skill_persistence_mean"%in%names(hz$summary)){
+            s1<-hz$summary[1,]
+            pct<-function(v) if(is.na(v)) "n/a" else paste0(abs(round(100*v)),"% ",if(v>=0) "lower" else "higher")
+            sp<-s1$Skill_persistence_mean
+            sc<-s1$Skill_climatology_mean
+            beats<-isTRUE(sp>0)&&isTRUE(sc>0)
+            div(style=paste0("margin-top: 4px; color: ",if(beats) "#2f6f3e" else "brown"),
+                icon(if(beats) "circle-check" else "triangle-exclamation")," ",
+                paste0("At ",s1$Window,", the RMSE of the model is ",pct(sp)," than persistence and ",pct(sc)," than climatology (mean across folds).",
+                       if(!beats) " A model that does not beat a naive baseline adds no predictive value over it." else "",
+                       if(!isTRUE(hz$baselines$month)) " Without dates, the climatology is the mean of each location." else ""))
+          },
           if(identical(hz$mode,"recursive")){
             div(style="color: #2f6f3e; margin-top: 4px",icon("circle-check")," ",
                 paste0("Recursive forecasts: from each origin, ",paste(head(rec$features,3),collapse=", "),if(length(rec$features)>3) ", ..." else "",
@@ -10577,8 +10590,19 @@ model_results$server<-function(id,vals){
       # y label with the resampling actually used (caret labels spatial, temporal and
       # spatiotemporal block CV as "Cross-Validation", since it receives them as method "cv")
       ylab_train<-tryCatch(paste(m$metric[1],resampling_label(m,numbers=FALSE)),error=function(e) NULL)
-      p<-if(length(ylab_train)==1&&nzchar(ylab_train)) plot(model(),ylab=ylab_train) else plot(model())
+      # models without tuning parameters (e.g. glm), or tuned on a single value, have no
+      # tuning curve: caret's plot stops with an error, which is not a problem of the model
+      no_tuning<-identical(as.character(m$modelInfo$parameters$parameter),"parameter")
+      p<-if(no_tuning) NULL else tryCatch(
+        if(length(ylab_train)==1&&nzchar(ylab_train)) plot(model(),ylab=ylab_train) else plot(model()),
+        error=function(e) NULL)
       plot_train(p)
+      if(is.null(p)){
+        return(div(style="padding: 10px; font-size: 12px; color: #555555",
+                   icon("circle-info")," ",
+                   em(if(no_tuning) "This model has no tuning parameters, so there is no tuning curve to plot. The resampling performance is in Model Print and in 2.2. Performance." else
+                     "There is no tuning curve to plot: a single combination of tuning parameters was evaluated. The resampling performance is in Model Print and in 2.2. Performance.")))
+      }
       div(
         renderPlot({
           p

@@ -1116,35 +1116,111 @@ horizon_curve_data<-function(m,window="cumulative"){
   if(!nrow(pred)) return(NULL)
   # position inside the test window (1 = first block after the gap)
   pred$lead<-pred$lead-gap
-  metrics<-function(p,o) suppressWarnings(caret::postResample(p,o))
+  # regression: the forecasts of two naive baselines for the same test rows
+  pred<-sl_naive_baselines(m,pred)
+  has_bl<-"persistence"%in%names(pred)
+  rmse<-function(p,o){k<-!is.na(p)&!is.na(o); if(!any(k)) NA_real_ else sqrt(mean((p[k]-o[k])^2))}
+  mae<-function(p,o){k<-!is.na(p)&!is.na(o); if(!any(k)) NA_real_ else mean(abs(p[k]-o[k]))}
+  metrics<-function(p,o,s=NULL){
+    out<-suppressWarnings(caret::postResample(p,o))
+    if(has_bl&&!is.null(s)){
+      r<-rmse(p,o)
+      rp<-rmse(s$persistence,o)
+      rc<-rmse(s$climatology,o)
+      mp<-mae(s$persistence,o)
+      out<-c(out,
+             Skill_persistence=1-r/rp,
+             Skill_climatology=1-r/rc,
+             MASE=mae(p,o)/mp,
+             RMSE_persistence=rp,RMSE_climatology=rc,
+             MAE_persistence=mp,MAE_climatology=mae(s$climatology,o))
+      out[!is.finite(out)]<-NA_real_
+    }
+    out
+  }
   in_window<-function(lead,h) if(identical(window,"exact")) lead==h else lead<=h
 
   by_fold<-do.call(rbind,lapply(horizons,function(h){
     do.call(rbind,lapply(sort(unique(pred$Resample)),function(f){
       sub<-pred[pred$Resample==f&in_window(pred$lead,h),,drop=FALSE]
       if(!nrow(sub)) return(NULL)
-      data.frame(Horizon=h,Fold=f,n=nrow(sub),t(metrics(sub$pred,sub$obs)),check.names=FALSE)
+      data.frame(Horizon=h,Fold=f,n=nrow(sub),t(metrics(sub$pred,sub$obs,sub)),check.names=FALSE)
     }))
   }))
   if(is.null(by_fold)) return(NULL)
-  metric_names<-setdiff(colnames(by_fold),c("Horizon","Fold","n"))
+  all_metrics<-setdiff(colnames(by_fold),c("Horizon","Fold","n"))
+  # the errors of the baselines are drawn with RMSE and MAE, not offered as metrics
+  metric_names<-all_metrics[!grepl("^(RMSE|MAE)_(persistence|climatology)$",all_metrics)]
   h_valid<-if(identical(mode,"observed")&&length(cvt$leak$h_valid)&&is.finite(cvt$leak$h_valid)) cvt$leak$h_valid else NULL
 
   summary<-do.call(rbind,lapply(horizons,function(h){
     bf<-by_fold[by_fold$Horizon==h,,drop=FALSE]
     pooled_rows<-pred[in_window(pred$lead,h),,drop=FALSE]
-    pooled<-metrics(pooled_rows$pred,pooled_rows$obs)
-    out<-data.frame(Horizon=h,Window=if(identical(window,"exact")) paste0("t+",gap+h) else paste0("t+",gap+1,"...t+",gap+h),
+    pooled<-metrics(pooled_rows$pred,pooled_rows$obs,pooled_rows)
+    out<-data.frame(Horizon=h,Window=if(identical(window,"exact")||h==1) paste0("t+",gap+h) else paste0("t+",gap+1,"...t+",gap+h),
                     Folds=nrow(bf),Predictions=nrow(pooled_rows),check.names=FALSE)
     if(!is.null(h_valid)) out$Leakage<-if(h>h_valid) "yes" else "no"
-    for(mt in metric_names){
+    for(mt in all_metrics){
       out[[paste0(mt,"_mean")]]<-mean(bf[[mt]],na.rm=TRUE)
       out[[paste0(mt,"_sd")]]<-stats::sd(bf[[mt]],na.rm=TRUE)
       out[[paste0(mt,"_pooled")]]<-unname(pooled[mt])
     }
     out
   }))
-  list(summary=summary,by_fold=by_fold,metrics=metric_names,horizons=horizons,gap=gap,mode=mode,window=window,h_valid=h_valid)
+  list(summary=summary,by_fold=by_fold,metrics=metric_names,horizons=horizons,gap=gap,mode=mode,window=window,h_valid=h_valid,
+       baselines=if(has_bl) attr(pred,"baselines") else NULL)
+}
+
+# Naive forecasts for the test rows of a temporal validation, built from the training rows of
+# the same fold (values known at the origin):
+# - persistence: the last training value at the same location (the mean of the training
+#   values at the last training time when the location has no training rows);
+# - climatology: the mean of the training values at the same location and calendar month
+#   (dates only; otherwise the location mean), then the location mean, then the training mean.
+# Regression only; returns pred unchanged when the times or locations cannot be recovered.
+#' @export
+sl_naive_baselines<-function(m,pred){
+  y<-m$trainingData$.outcome
+  if(!is.numeric(y)||!all(c("Resample","rowIndex")%in%names(pred))) return(pred)
+  cvt<-attr(m,"cvt")
+  if(is.null(cvt$stcv$data)) cvt<-attr(m,"cvst")
+  dat<-cvt$stcv$data
+  rows<-dat$.rowid_original
+  n<-length(y)
+  if(is.null(dat)||is.null(rows)||!all(c("Lon","Lat","Tempo")%in%names(dat))||max(rows)>n) return(pred)
+  idx<-match(seq_len(n),rows)
+  time<-dat$Tempo[idx]
+  loc<-paste(dat$Lon[idx],dat$Lat[idx])
+  is_date<-inherits(time,c("Date","POSIXt"))
+  month<-if(is_date) format(time,"%m") else rep("",n)
+  tnum<-as.numeric(time)
+  pred$persistence<-NA_real_
+  pred$climatology<-NA_real_
+  for(f in unique(pred$Resample)){
+    tr<-m$control$index[[f]]
+    if(is.null(tr)) next
+    tr<-tr[!is.na(tnum[tr])&!is.na(y[tr])]
+    if(!length(tr)) next
+    k<-which(pred$Resample==f)
+    te<-pred$rowIndex[k]
+    # persistence
+    last_t<-tapply(tnum[tr],loc[tr],max)
+    at_last<-tr[tnum[tr]==last_t[loc[tr]]]
+    last_y<-tapply(y[at_last],loc[at_last],mean)
+    global_last<-mean(y[tr][tnum[tr]==max(tnum[tr])])
+    p<-unname(last_y[loc[te]])
+    p[is.na(p)]<-global_last
+    # climatology
+    lm_mean<-tapply(y[tr],paste(loc[tr],month[tr]),mean)
+    l_mean<-tapply(y[tr],loc[tr],mean)
+    cl<-unname(lm_mean[paste(loc[te],month[te])])
+    cl[is.na(cl)]<-unname(l_mean[loc[te]])[is.na(cl)]
+    cl[is.na(cl)]<-mean(y[tr])
+    pred$persistence[k]<-p
+    pred$climatology[k]<-cl
+  }
+  attr(pred,"baselines")<-list(month=is_date,locations=length(unique(loc)))
+  pred
 }
 
 #' @export
@@ -1154,6 +1230,18 @@ gg_horizon_curve<-function(hz,metric,show_sd=TRUE,show_pooled=FALSE,color="#0566
   df$sd<-df[[paste0(metric,"_sd")]]
   df$pooled<-df[[paste0(metric,"_pooled")]]
   p<-ggplot2::ggplot(df,ggplot2::aes(x=Horizon,y=mean))
+  # naive baselines: their errors next to RMSE/MAE; reference lines for the skill scores and MASE
+  bl_cols<-paste0(metric,c("_persistence_mean","_climatology_mean"))
+  show_bl<-metric%in%c("RMSE","MAE")&&all(bl_cols%in%names(df))
+  if(show_bl){
+    bl<-rbind(data.frame(Horizon=df$Horizon,value=df[[bl_cols[1]]],Baseline="Persistence"),
+              data.frame(Horizon=df$Horizon,value=df[[bl_cols[2]]],Baseline="Climatology"))
+    p<-p+ggplot2::geom_line(data=bl,ggplot2::aes(x=Horizon,y=value,linetype=Baseline),color="gray40",na.rm=TRUE)+
+      ggplot2::geom_point(data=bl,ggplot2::aes(x=Horizon,y=value),color="gray40",size=1.5,na.rm=TRUE)+
+      ggplot2::scale_linetype_manual(values=c(Persistence="dashed",Climatology="dotted"),name="Naive baseline")
+  }
+  if(grepl("^Skill_",metric)) p<-p+ggplot2::geom_hline(yintercept=0,linetype=2,color="gray50")
+  if(identical(metric,"MASE")) p<-p+ggplot2::geom_hline(yintercept=1,linetype=2,color="gray50")
   if(isTRUE(show_sd)){
     p<-p+ggplot2::geom_errorbar(ggplot2::aes(ymin=mean-sd,ymax=mean+sd),width=0.15,color=color,na.rm=TRUE)
   }
@@ -1168,9 +1256,12 @@ gg_horizon_curve<-function(hz,metric,show_sd=TRUE,show_pooled=FALSE,color="#0566
   gap<-if(is.null(hz$gap)) 0L else hz$gap
   exact<-identical(hz$window,"exact")
   cap<-c(if(identical(hz$mode,"recursive")) "Recursive forecasts from each origin (predicted response values feed the lags and windows of the response).",
+         if(show_bl) "Gray: naive baselines. Persistence: last training value at the location.\nClimatology: training mean of the location and calendar month.",
+         if(grepl("^Skill_",metric)) "Skill = 1 - RMSE(model)/RMSE(baseline): above 0, the model beats the baseline.",
+         if(identical(metric,"MASE")) "MASE = MAE(model)/MAE(persistence): below 1, the model beats persistence.",
          if(leaky) "Red: horizons with data leakage (the predictors derived from the response use values observed after the origin).",
          if(isTRUE(show_pooled)) "x = pooled over all test predictions")
-  p+ggplot2::scale_x_continuous(breaks=df$Horizon,labels=paste0("t+",gap+df$Horizon))+
+  p<-p+ggplot2::scale_x_continuous(breaks=df$Horizon,labels=paste0("t+",gap+df$Horizon))+
     ggplot2::labs(
       x=if(exact) paste0("Forecast horizon (test block t+h",if(gap>0) paste0("; gap = ",gap," blocks") else "",")") else
         if(gap>0) paste0("Forecast horizon (cumulative test window t+",gap+1,"...t+h; gap = ",gap," blocks)") else "Forecast horizon (cumulative test window t+1...t+h)",
@@ -1179,6 +1270,8 @@ gg_horizon_curve<-function(hz,metric,show_sd=TRUE,show_pooled=FALSE,color="#0566
       caption=if(length(cap)) paste(cap,collapse="\n") else NULL
     )+
     ggplot2::theme_bw(base_size=base_size)
+  if(show_bl) p<-p+ggplot2::theme(legend.position="bottom")
+  p
 }
 
 # ---- Recursive (iterated) horizon evaluation ---------------------------------------------

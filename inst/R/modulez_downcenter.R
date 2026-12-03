@@ -82,6 +82,7 @@ module_server_downcenter<-function (input, output, session,vals, name=NULL,messa
            "Niche results"=data.frame(vals$niche_result),
            "screeplot"=vals$screeplot_results,
            "rda"={data.frame(vals$rda_summary)},
+           "cca"={data.frame(vals$cca_summary)},
            "segRDA"={data.frame(vals$segrda_summary)},
            "DP smw"={data.frame(vals$dp_smw)},
            "PCA result"=vals$pca_out,

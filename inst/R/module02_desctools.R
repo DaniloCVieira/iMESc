@@ -107,21 +107,28 @@ desctools$ui<-function(id){
 
             ),
             tabPanel(
-              '10. Temporal Descriptives',
+              '10. CCA',
+              value="tab_cca",
+
+              uiOutput(ns("desc_tab_cca"))
+
+            ),
+            tabPanel(
+              '11. Temporal Descriptives',
               value="tab10",
 
               uiOutput(ns("desc_tab10"))
 
             ),
             tabPanel(
-              '11. Scatter plot',
+              '12. Scatter plot',
               value="tab11",
 
               uiOutput(ns("desc_tab11"))
 
             ),
             tabPanel(
-              '12. Histogram',
+              '13. Histogram',
               value="tab12",
 
               uiOutput(ns("desc_tab12"))
@@ -149,6 +156,7 @@ desctools$server<-function (id,vals ){
 
     vals$rid_plot<-NULL
     vals$rda_plot <-NULL
+    vals$cca_plot <-NULL
     vals$smw_dp<-NULL
     vals$segrda_model<-NULL
     vals$mds<-NULL
@@ -262,6 +270,18 @@ desctools$server<-function (id,vals ){
       NULL
     })
 
+    # CCA: same module as the RDA, run with vegan::cca
+    output$desc_tab_cca<-renderUI({
+      div(
+        desctools_tab8$ui(ns("cca"),method="cca"),
+        uiOutput(ns('cca_server'))
+      )
+    })
+    output$cca_server<-renderUI({
+      desctools_tab8$server("cca",vals,method="cca")
+      NULL
+    })
+
     output$desc_tab10<-renderUI({
       div(
         desctools_tab10$ui(ns("temporal_descriptives")),
@@ -298,7 +318,7 @@ desctools$server<-function (id,vals ){
 
 
     observe({
-      shinyjs::toggle('box_data_descX',condition=!input$desc_options%in%c('tab9','tab8','tab10','tab11','tab12',"tab_omi",'tab2'))
+      shinyjs::toggle('box_data_descX',condition=!input$desc_options%in%c('tab9','tab8','tab_cca','tab10','tab11','tab12',"tab_omi",'tab2'))
     })
     getdata_descX<-reactive({
       req(input$data_descX)
@@ -2608,6 +2628,19 @@ desctools_tab6$ui<-function(id){
                         div(checkboxInput(ns('mds_text') ,strong("Scores - Text"),F),
                             uiOutput(ns("mds_text_out")),
                         )
+                      ),
+                      box_caret(
+                        ns("box_6h"),title="Fitted vectors (envfit)",
+                        color="#c3cc74ff",
+                        div(checkboxInput(ns('mds_envfit'),tiphelp5(strong("Show vectors"),"Fit the numeric variables of another Datalist (e.g. environment) onto the MDS configuration (vegan::envfit) and draw them as arrows. Each arrow points to where the variable increases; its length is proportional to the correlation with the configuration (r). Significance is tested by permutation."),value=F),
+                            div(id=ns("mds_envfit_out"),
+                                pickerInput_fromtop(ns("mds_envfit_data"),tiphelp5("Datalist","Datalist with the variables to fit, matched to the MDS observations by ID."),choices=NULL,options=shinyWidgets::pickerOptions(liveSearch=T)),
+                                pickerInput_fromtop(ns("mds_envfit_vars"),"Variables:",choices=NULL,multiple=TRUE,options=shinyWidgets::pickerOptions(actionsBox=TRUE,liveSearch=TRUE,selectedTextFormat="count > 3")),
+                                numericInput(ns("mds_envfit_perm"),tiphelp5("Permutations","Number of permutations of the significance test."),value=999,min=99,step=100),
+                                numericInput(ns("mds_envfit_p"),tiphelp5("Max p","Only the variables with a permutation p-value up to this value are drawn (1 draws all)."),value=0.05,min=0,max=1,step=0.01),
+                                colourpicker::colourInput(ns("mds_envfit_color"),"Colour:",value="blue",showColour="background"),
+                                numericInput(ns("mds_envfit_size"),"Text size:",value=4,min=1,step=0.5))
+                        )
                       )
 
 
@@ -2619,7 +2652,7 @@ desctools_tab6$ui<-function(id){
                       ns("box_6f"),title="Options",
                       color="#c3cc74ff",
                       div(
-                        pickerInput_fromtop(ns("show_mds_results"),"Show Scores:", list("Sites"="sites","Species"="species"))
+                        pickerInput_fromtop(ns("show_mds_results"),"Show Scores:", list("Sites"="sites","Species"="species","Fitted vectors (envfit)"="envfit"))
                       )
                     )
                   )
@@ -2681,7 +2714,8 @@ desctools_tab6$server<-function(id,vals){
         h4("Options"),
         tags$ul(
           tags$li(strong("Distance: "),"bray (abundances), jaccard (the quantitative Jaccard of vegan; the classic Jaccard when the data are presence/absence) or euclidean (standardised continuous variables)."),
-          tags$li("metaMDS tries several random starting configurations and keeps the best. With large abundance values it may also transform the data (square root and Wisconsin standardisation) before computing the dissimilarities.")
+          tags$li("metaMDS tries several random starting configurations and keeps the best. With large abundance values it may also transform the data (square root and Wisconsin standardisation) before computing the dissimilarities."),
+          tags$li(strong("Fitted vectors (envfit): "),"fits the numeric variables of another Datalist (e.g. environment) onto the finished MDS (vegan::envfit). Each variable is drawn as an arrow pointing to where it increases, with a length proportional to its correlation with the configuration (r); its significance is tested by permutation, and only variables up to Max p are drawn. Unlike an RDA or CCA, the variables do not shape the ordination: they are only used to interpret it afterwards. The table (r2, p) is in Summary > Fitted vectors (envfit).")
         )
       )
     })
@@ -2721,10 +2755,82 @@ desctools_tab6$server<-function(id,vals){
 
     output$summary_mds<-renderUI({
       req(!is.null(vals$mds))
-      vals$mmds_summaryvals$mds_results<-data.frame(vegan::scores(vals$mds,input$show_mds_results))
+      if(identical(input$show_mds_results,"envfit")){
+        ef<-mds_envfit()
+        validate(need(!is.null(ef),"Check Show vectors in Fitted vectors (envfit) and choose a Datalist and variables."))
+        validate(need(!inherits(ef,"error"),if(inherits(ef,"error")) conditionMessage(ef) else ""))
+        res<-envfit_table(ef)
+      } else {
+        res<-data.frame(vegan::scores(vals$mds,input$show_mds_results))
+      }
+      vals$mmds_summaryvals$mds_results<-res
       div(class="half-drop-inline",
           fixed_dt(vals$mmds_summaryvals$mds_results)
       )
+    })
+    # envfit: numeric variables of another Datalist fitted onto the MDS configuration
+    box_caret_server("box_6h")
+    observe({
+      shinyjs::toggle("mds_envfit_out",condition=isTRUE(input$mds_envfit))
+    })
+    observeEvent(vals$saved_data,{
+      choices<-names(vals$saved_data)
+      sel<-get_selected_from_choices(isolate(input$mds_envfit_data),choices)
+      if(is.null(sel)||!length(sel)) sel<-choices[min(2,length(choices))]
+      updatePickerInput(session,"mds_envfit_data",choices=choices,selected=sel)
+    })
+    observeEvent(input$mds_envfit_data,{
+      d<-vals$saved_data[[input$mds_envfit_data]]
+      req(d)
+      ch<-colnames(d)[vapply(d,is.numeric,logical(1))]
+      updatePickerInput(session,"mds_envfit_vars",choices=ch,selected=ch)
+    })
+    mds_envfit<-reactive({
+      if(!isTRUE(input$mds_envfit)||is.null(vals$mds)) return(NULL)
+      req(input$mds_envfit_data%in%names(vals$saved_data))
+      vars<-input$mds_envfit_vars
+      if(!length(vars)) return(NULL)
+      tryCatch({
+        ids<-rownames(getdata_descX())
+        env<-vals$saved_data[[input$mds_envfit_data]]
+        miss<-setdiff(ids,rownames(env))
+        if(length(miss)) stop(paste0(length(miss)," MDS observation(s) are missing in ",input$mds_envfit_data,", e.g. ",miss[1],". The Datalists must share the observation IDs."))
+        env<-env[ids,intersect(vars,colnames(env)),drop=FALSE]
+        if(anyNA(env)) stop(paste("The variables of",input$mds_envfit_data,"have missing values."))
+        vegan::envfit(vals$mds,env,permutations=max(99,input$mds_envfit_perm%||%999))
+      },error=function(e) e)
+    })
+    envfit_table<-function(ef){
+      v<-ef$vectors
+      data.frame(round(v$arrows,4),r2=round(v$r,4),p=v$pvals,check.names=FALSE)
+    }
+    # arrows of the significant variables, scaled to the spread of the observation scores
+    envfit_layers<-function(ef){
+      if(is.null(ef)||inherits(ef,"error")) return(NULL)
+      v<-ef$vectors
+      keep<-v$pvals<=(input$mds_envfit_p%||%0.05)
+      if(!any(keep)) return(NULL)
+      xy<-v$arrows[keep,1:2,drop=FALSE]*sqrt(v$r[keep])
+      sites<-vegan::scores(vals$mds,display="sites")[,1:2,drop=FALSE]
+      mult<-0.8*min(max(abs(sites[,1]))/max(abs(xy[,1])),max(abs(sites[,2]))/max(abs(xy[,2])),na.rm=TRUE)
+      if(!is.finite(mult)) mult<-1
+      df<-data.frame(x=xy[,1]*mult,y=xy[,2]*mult,label=rownames(xy))
+      col<-input$mds_envfit_color%||%"blue"
+      list(
+        ggplot2::geom_segment(data=df,ggplot2::aes(x=0,y=0,xend=x,yend=y),inherit.aes=FALSE,color=col,
+                              arrow=grid::arrow(length=grid::unit(0.2,"cm"))),
+        ggplot2::geom_text(data=df,ggplot2::aes(x=x*1.08,y=y*1.08,label=label),inherit.aes=FALSE,color=col,size=input$mds_envfit_size%||%4)
+      )
+    }
+    output$mds_envfit_note<-renderUI({
+      ef<-mds_envfit()
+      if(is.null(ef)) return(NULL)
+      if(inherits(ef,"error")) return(div(style="font-size: 12px; color: #a94442; padding: 2px 5px",icon("triangle-exclamation")," envfit: ",conditionMessage(ef)))
+      v<-ef$vectors
+      pmax<-input$mds_envfit_p%||%0.05
+      n<-sum(v$pvals<=pmax)
+      div(style="font-size: 11px; color: #555555; padding: 2px 5px",icon("circle-info")," ",
+          paste0(n," of ",length(v$r)," variables drawn (permutation p ≤ ",pmax,"). Arrow length is proportional to the correlation with the configuration (r). The vectors are fitted after the MDS and do not change it. The table is in Summary > Fitted vectors (envfit)."))
     })
     observe({
       shinyjs::toggle("mds_points_out",condition = isTRUE(input$mds_points))
@@ -2808,9 +2914,10 @@ desctools_tab6$server<-function(id,vals){
     output$plot_mds<-renderUI({
       validate(need(!anyNA(getdata_descX()), "This functionality does not support missing values; Please use the transformation tool to the handle missing values."))
 
-      renderPlot({
-        plot_mds()
-      })
+      div(uiOutput(ns("mds_envfit_note")),
+          renderPlot({
+            plot_mds()
+          }))
     })
 
     observeEvent(list(getdata_descX(),input$mds_distance),ignoreInit = T,{
@@ -2822,7 +2929,10 @@ desctools_tab6$server<-function(id,vals){
         return(NULL)
       }
       args<-get_mds_ggplot()
-      do.call(ggmds,args)
+      p<-do.call(ggmds,args)
+      ly<-envfit_layers(mds_envfit())
+      if(!is.null(ly)&&inherits(p,"ggplot")) p<-p+ly
+      p
     })
 
     observeEvent(ignoreInit = T,input$mds_downp,{
@@ -3341,8 +3451,11 @@ desctools_tab7$server<-function(id,vals){
 
 ## Logic for tab 8 - RDA
 desctools_tab8<-list()
-desctools_tab8$ui<-function(id){
+# method = "rda" (tab 8: RDA or dbRDA, chosen in Method) or "cca" (tab 10: CCA)
+desctools_tab8$ui<-function(id,method="rda"){
   ns<-NS(id)
+  is_cca<-identical(method,"cca")
+  ax_lab<-if(is_cca) "CCA" else "RDA"
   div(div(class="model_setup",
 
           box_caret(ns("box_setup3"),inline=F,
@@ -3370,9 +3483,18 @@ desctools_tab8$ui<-function(id){
 
                       ),
                       uiOutput(ns("rda_xy_check")),
-                      div(
-                        style="",
-                        checkboxInput(ns("rda_scale"),span("Scale variables",tiphelp("Scale the response variables to unit variance (correlation-based RDA). Use it when they have different units; leave it unchecked for species abundances on the same scale.")), value=F))
+                      if(is_cca){
+                        div(style="font-size: 12px; color: #555555",
+                            em("The response Datalist (left) must have non-negative values (e.g. species abundances), with no observation or variable summing to zero."))
+                      } else {
+                        div(style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap",
+                            pickerInput_fromtop(ns("rda_method"),span("Method",tiphelp("RDA: Euclidean distance among the observations (linear relationships). dbRDA (distance-based RDA): the RDA is computed on a principal coordinate analysis of the chosen distance (vegan::dbrda), e.g. Bray-Curtis for species abundances.")),
+                                                choices=c("RDA"="rda","dbRDA"="dbrda"),width="110px"),
+                            div(id=ns("rda_dist_box"),
+                                pickerInput_fromtop(ns("rda_dist"),"Distance:",choices=c("Bray-Curtis"="bray","Euclidean"="euclidean","Jaccard (presence/absence)"="jaccard","Manhattan"="manhattan","Gower"="gower","Canberra"="canberra","Kulczynski"="kulczynski"),width="190px")),
+                            div(id=ns("rda_scale_box"),
+                                checkboxInput(ns("rda_scale"),span("Scale variables",tiphelp("Scale the response variables to unit variance (correlation-based RDA). Use it when they have different units; leave it unchecked for species abundances on the same scale.")), value=F)))
+                      }
 
                     )
           )
@@ -3386,7 +3508,7 @@ desctools_tab8$ui<-function(id){
 
              numericInput(ns('rda_base_size') ,"Base size:",value=12),
              pickerInput_fromtop(ns('rda_theme') ,"Theme:",choices=c('theme_bw','theme_grey','theme_linedraw','theme_light','theme_minimal','theme_classic'),selected='theme_bw'),
-             textInput(ns('rda_title') ,"Title:",value="Redundancy analysis")
+             textInput(ns('rda_title') ,"Title:",value=if(is_cca) "Canonical correspondence analysis" else "Redundancy analysis")
 
 
 
@@ -3399,8 +3521,8 @@ desctools_tab8$ui<-function(id){
                      numericInput(ns("rda_expandX"),"Expand X Axis",value=0.1,step=0.05),
                      numericInput(ns("rda_expandY"),"Expand Y Axis",value=0.1,step=0.05),
                      checkboxInput(ns('rda_show_intercept') ,"Intercepts",value=T),
-                     textInput(ns("xlab"), "xlab:", "RDA I"),
-                     textInput(ns("ylab"), "ylab:", "RDA II"),
+                     textInput(ns("xlab"), "xlab:", paste(ax_lab,"I")),
+                     textInput(ns("ylab"), "ylab:", paste(ax_lab,"II")),
                      checkboxInput(ns("show_axis_explain"),"Show Explained Variance",T),
                      checkboxInput(ns("rda_constr"),"Constrained",TRUE)
 
@@ -3556,8 +3678,26 @@ desctools_tab8$ui<-function(id){
 
   )
 }
-desctools_tab8$server<-function(id,vals){
+desctools_tab8$server<-function(id,vals,method="rda"){
   moduleServer(id,function(input,output,session){
+    is_cca<-identical(method,"cca")
+    # keys in vals (rda_X, rda_plot... or cca_X, cca_plot...) so that the RDA and CCA tabs keep their own state
+    vk<-if(is_cca) "cca" else "rda"
+    key<-function(x) paste0(vk,x)
+    # method actually fitted: rda, dbrda or cca
+    cur_method<-reactive({
+      if(is_cca) "cca" else if(identical(input$rda_method,"dbrda")) "dbrda" else "rda"
+    })
+    method_label<-function(m) switch(m,rda="RDA",dbrda="dbRDA",cca="CCA")
+    observe({
+      shinyjs::toggle("rda_dist_box",condition=identical(input$rda_method,"dbrda"))
+      shinyjs::toggle("rda_scale_box",condition=!identical(input$rda_method,"dbrda"))
+    })
+    observeEvent(input$rda_method,ignoreInit=TRUE,{
+      lab<-method_label(cur_method())
+      updateTextInput(session,"xlab",value=paste(lab,"I"))
+      updateTextInput(session,"ylab",value=paste(lab,"II"))
+    })
     observeEvent(input$rda_results,{
       updateTabsetPanel(session,'rda_view',selected=input$rda_results)
     })
@@ -3576,6 +3716,22 @@ desctools_tab8$server<-function(id,vals){
                             div(style="line-height: 1.45; font-size: 13px;",...)))
     }
     observeEvent(input$rda_help,{
+      if(is_cca){
+        return(desc_help(
+          "CCA (canonical correspondence analysis)",
+          p("CCA is the constrained form of correspondence analysis: it finds the gradients of the ",strong("response variables")," (Y, left, e.g. species abundances) that are best explained by the ",strong("explanatory variables"),
+            " (X, right, e.g. environment) (vegan::cca). It uses chi-square distances and assumes unimodal responses (each species has an optimum along the gradient), so it suits long ecological gradients with many zeros."),
+          p("The response values must be non-negative (counts, abundances or presence/absence), and no observation or variable may sum to zero. Observations are matched by ID."),
+          p(strong("Rare species: "),"chi-square distances give a large weight to species with low totals, which can dominate the ordination. Consider removing rare species (Pre-processing > Filter variables) before the CCA. For abundance data, a dbRDA with Bray-Curtis (tab 8. RDA, Method = dbRDA) is a common alternative."),
+          h4("Reading the results"),
+          tags$ul(
+            tags$li(strong("Importance (constrained): "),"the inertia explained by X, split among the CCA axes; the remaining (unconstrained) inertia is summarised by the CA axes."),
+            tags$li(strong("Biplot: "),"arrows of the explanatory variables. Species lie near the conditions of their optimum (weighted averages), and observations near the species they contain."),
+            tags$li(strong("Observation scores and Linear constraints: "),"the position of each observation computed from its species (weighted averages), and the position predicted from its explanatory variables."),
+            tags$li(strong("R²: "),"the adjusted R² of a CCA is estimated by permutation (199 permutations), so it can change slightly between runs.")
+          )
+        ))
+      }
       desc_help(
         "RDA (redundancy analysis)",
         p("RDA is a PCA of the part of the ",strong("response variables")," (Y, left, e.g. species) that is explained by the ",strong("explanatory variables"),
@@ -3588,7 +3744,8 @@ desctools_tab8$server<-function(id,vals){
           tags$li(strong("Observation scores and Linear constraints: "),"the position of each observation computed from its responses, and the position predicted from its explanatory variables."),
           tags$li(strong("Variable scores: "),"the positions of the response variables.")
         ),
-        p(strong("Scale variables: "),"scales the response variables to unit variance (correlation-based RDA); use it when they have different units.")
+        p(strong("Scale variables: "),"scales the response variables to unit variance (correlation-based RDA); use it when they have different units."),
+        p(strong("Method = dbRDA: "),"distance-based RDA (vegan::dbrda). The chosen distance (e.g. Bray-Curtis) among the observations is turned into principal coordinates, and the RDA is computed on them, so the analysis respects that distance instead of the Euclidean one. Non-Euclidean distances (e.g. Bray-Curtis) can produce negative eigenvalues, reported by vegan as imaginary variation. The response scores are the projections of the response variables on the observation scores (vegan::sppscores) and are only a guide to which variables are associated with each axis. CCA, the third constrained method, is in tab 10.")
       )
     })
 
@@ -3673,28 +3830,46 @@ desctools_tab8$server<-function(id,vals){
       print(paste0("X",input$rda_X))
       print(paste0("Y",input$rda_Y))
 
+      m<-cur_method()
       model<-try({
         data<-vals$saved_data[[input$rda_X]]
         x<-as.matrix(data)
         colnames(x)<-colnames(data)
-        if(length(input$rda_Y)>0){
-          y<-na.omit(vals$saved_data[[input$rda_Y]][rownames(x),,drop=F])
-          colnames(y)<-colnames(vals$saved_data[[input$rda_Y]])
-          x<-na.omit(x[rownames(y),,drop=F])
-          dim(data.frame(y))
-          dim(x)
-          vegan::rda(x~.,data=data.frame(y) ,scale=input$rda_scale)
-        } else{ vegan::rda(x,scale=input$rda_scale)}
-      })
+        y<-na.omit(vals$saved_data[[input$rda_Y]][rownames(x),,drop=F])
+        colnames(y)<-colnames(vals$saved_data[[input$rda_Y]])
+        x<-na.omit(x[rownames(y),,drop=F])
+        y<-data.frame(y)
+        switch(m,
+               rda=vegan::rda(x~.,data=y,scale=isTRUE(input$rda_scale)),
+               cca=vegan::cca(x~.,data=y),
+               dbrda={
+                 dist<-input$rda_dist
+                 if(is.null(dist)) dist<-"bray"
+                 fit<-vegan::dbrda(x~.,data=y,distance=dist,binary=identical(dist,"jaccard"))
+                 # response scores projected on the observation scores (dbrda has none of its own)
+                 vegan::sppscores(fit)<-x
+                 fit
+               })
+      },silent=TRUE)
+      if(inherits(model,"try-error")){
+        showNotification(paste(method_label(m),"failed:",attr(model,"condition")$message),type="error",duration=10)
+      }
       req(!inherits(model,"try-error"))
-
+      attr(model,"imesc_method")<-m
       model
     })
     rda_model<-reactiveVal()
-    observeEvent(rda_model(),{
+    # adjusted R2; for CCA it is estimated by permutation
+    rda_r2<-reactive({
       req(rda_model())
-      r2<-data.frame(vegan::RsquareAdj(rda_model()))[1]
-      updateTextInput(session,"rda_title",value=paste0("RDA(R²=",round(r2,3),")"))
+      r<-tryCatch(if(is_cca) vegan::RsquareAdj(rda_model(),permutations=199) else vegan::RsquareAdj(rda_model()),error=function(e) NULL)
+      req(r)
+      data.frame(r)
+    })
+    observeEvent(rda_r2(),{
+      r2<-rda_r2()[1]
+      lab<-method_label(attr(rda_model(),"imesc_method"))
+      updateTextInput(session,"rda_title",value=paste0(lab,"(R²=",round(r2,3),")"))
     })
 
 
@@ -3761,10 +3936,11 @@ desctools_tab8$server<-function(id,vals){
       args<-rda_args()
 
       req(length(args$model)>0)
-      vals$rda_plot<-do.call(ggrda,args)
+      p<-tryCatch(do.call(ggrda,args),error=function(e) e)
+      validate(need(!inherits(p,"error"),if(inherits(p,"error")) paste("The plot could not be drawn:",conditionMessage(p)) else ""))
+      vals[[key("_plot")]]<-p
       renderPlot({
-
-        vals$rda_plot
+        p
       })
     })
     output$rda_print<-renderUI({
@@ -3772,7 +3948,7 @@ desctools_tab8$server<-function(id,vals){
       div(
         div(
 
-          renderPrint(data.frame(vegan::RsquareAdj(rda_model()))),
+          renderPrint(rda_r2()),
         ),
         renderPrint(rda_summary())
       )
@@ -3781,20 +3957,26 @@ desctools_tab8$server<-function(id,vals){
     rda_summary<-reactive({
       req(input$disp_rda_summ)
       req(rda_model())
-
-      res<-summary(rda_model())
-      res<-switch(input$disp_rda_summ,
-                  "Variable scores"=res$species,
-                  "Observation scores"=res$sites,
-                  "Linear constraints"=res$constraints,
-                  "Biplot"=res$biplot,
-
-                  "Importance (unconstrained)"=res$cont$importance,
-                  "Importance (constrained)"=res$concont$importance
-
-      )
-      vals$rda_summary<-res[,1:input$rda_axes]
-      vals$rda_summary
+      m<-rda_model()
+      axes<-max(1,input$rda_axes%||%2)
+      # scores are taken with vegan::scores (vegan >= 2.7 no longer returns them in summary())
+      sc<-function(display){
+        n<-switch(display,species=,sites=,lc=,bp=m$CCA$rank)
+        if(display%in%c("species","sites")) n<-m$CCA$rank+m$CA$rank
+        vegan::scores(m,choices=seq_len(max(1,min(axes,n))),display=display)
+      }
+      res<-tryCatch(switch(input$disp_rda_summ,
+                  "Variable scores"=sc("species"),
+                  "Observation scores"=sc("sites"),
+                  "Linear constraints"=sc("lc"),
+                  "Biplot"=sc("bp"),
+                  "Importance (unconstrained)"=summary(m)$cont$importance,
+                  "Importance (constrained)"=summary(m)$concont$importance
+      ),error=function(e) NULL)
+      validate(need(!is.null(res)&&length(dim(res))==2,"Not available for this model."))
+      res<-res[,seq_len(min(axes,ncol(res))),drop=FALSE]
+      vals[[key("_summary")]]<-res
+      res
 
     })
     get_rdaX<-reactive({
@@ -3805,7 +3987,7 @@ desctools_tab8$server<-function(id,vals){
       updateNumericInput(session,'rda_species_n',   value=ncol(get_rdaX()))
     })
     observeEvent(ignoreInit = T,input$downcenter_rda,{
-      vals$hand_down<-"rda"
+      vals$hand_down<-vk
       module_ui_downcenter("downcenter")
       mod_downcenter<-callModule(module_server_downcenter, "downcenter",  vals=vals)
 
@@ -3815,7 +3997,7 @@ desctools_tab8$server<-function(id,vals){
     observeEvent(ignoreInit = T,input$rda_view,
                  vals$rda_view<-input$rda_view)
     observeEvent(ignoreInit = T,input$rda_downp,{
-      vals$hand_plot<-"rda"
+      vals$hand_plot<-vk
       module_ui_figs("downfigs")
       datalist_name=attr(get_rdaX(),"datalist")
       mod_downcenter<-callModule(module_server_figs, "downfigs",  vals=vals,datalist_name=datalist_name)
@@ -3832,30 +4014,30 @@ desctools_tab8$server<-function(id,vals){
       updatePickerInput(session,"rda_X",selected=input$rda_Y)
     })
     observe({
-      if(is.null(vals$rda_Y)){
+      if(is.null(vals[[key("_Y")]])){
         if(length(vals$saved_data)>1){
-          vals$rda_Y<-names(vals$saved_data)[2]
+          vals[[key("_Y")]]<-names(vals$saved_data)[2]
         } else{
-          vals$rda_Y<-names(vals$saved_data)[1]
+          vals[[key("_Y")]]<-names(vals$saved_data)[1]
         }
       }
-      if(is.null(vals$rda_X)){
-        vals$rda_X<-names(vals$saved_data)[1]
+      if(is.null(vals[[key("_X")]])){
+        vals[[key("_X")]]<-names(vals$saved_data)[1]
       }
 
     })
     observeEvent(vals$saved_data,{
       choices=names(vals$saved_data)
-      selected_y=get_selected_from_choices(vals$rda_Y,choices)
-      selected_x=get_selected_from_choices(vals$rda_X,choices)
+      selected_y=get_selected_from_choices(vals[[key("_Y")]],choices)
+      selected_x=get_selected_from_choices(vals[[key("_X")]],choices)
       updatePickerInput(session,'rda_Y',choices=choices,selected=selected_y)
       updatePickerInput(session,'rda_X',choices=choices,selected=selected_x)
     })
     observeEvent(input$rda_Y,{
-      vals$rda_Y<-input$rda_Y
+      vals[[key("_Y")]]<-input$rda_Y
     })
     observeEvent(input$rda_X,{
-      vals$rda_X<-input$rda_X
+      vals[[key("_X")]]<-input$rda_X
     })
     # response (rda_X) and explanatory (rda_Y) Datalists must be compatible
     rda_xy<-reactive({
@@ -3867,8 +4049,18 @@ desctools_tab8$server<-function(id,vals){
     })
     observeEvent(input$run_rda,{
       if(length(rda_xy()$block)){
-        showNotification(paste("RDA was not run.",paste(rda_xy()$block,collapse=" ")),type="error",duration=10)
+        showNotification(paste(method_label(cur_method()),"was not run.",paste(rda_xy()$block,collapse=" ")),type="error",duration=10)
         return(NULL)
+      }
+      if(is_cca){
+        xx<-vals$saved_data[[input$rda_X]]
+        bad<-c(if(any(xx<0,na.rm=TRUE)) "has negative values",
+               if(any(rowSums(xx,na.rm=TRUE)==0)) "has observations summing to zero",
+               if(any(colSums(xx,na.rm=TRUE)==0)) "has variables summing to zero")
+        if(length(bad)){
+          showNotification(paste0("CCA was not run: the response Datalist (",input$rda_X,") ",paste(bad,collapse=" and "),". CCA requires non-negative values (e.g. abundances) with no zero totals."),type="error",duration=12)
+          return(NULL)
+        }
       }
       validate(need(length(vals$saved_data)>1, "This functionality requires at least two datalist as explanatory and response data."))
       validate(need(!anyNA(vals$saved_data[[input$rda_X]]), "Missing values (Datalist Y) not allowed"))
@@ -3881,7 +4073,9 @@ desctools_tab8$server<-function(id,vals){
     })
     observeEvent(list(input$rda_X,
                       input$rda_Y,
-                      input$rda_scale),ignoreInit = T,{
+                      input$rda_scale,
+                      input$rda_method,
+                      input$rda_dist),ignoreInit = T,{
 
                         runval$rda<-"save_changes_nice"
                       })
@@ -5841,7 +6035,7 @@ desctools_tab10$ui<-function(id){
             pickerInput_fromtop(
               ns("analysis"),
               help_label("analysis_help","Analysis"),
-              choices=c("Time series"="series","Period summary"="period","Autocorrelation"="acf","Trend"="trend","Decomposition"="decomp","Change"="change"),
+              choices=c("Time series"="series","Period summary"="period","Autocorrelation"="acf","Cross-correlation"="ccf","Trend"="trend","Decomposition"="decomp","Change"="change"),
               selected="series"
             ),
             conditionalPanel(
@@ -5873,6 +6067,11 @@ desctools_tab10$ui<-function(id){
             conditionalPanel(
               condition=sprintf("input['%s'] == 'acf'", ns("analysis")),
               numericInput(ns("acf_lag"),tiphelp5("Max lag","Maximum lag used by the autocorrelation function."),value=12,min=1,step=1)
+            ),
+            conditionalPanel(
+              condition=sprintf("input['%s'] == 'ccf'", ns("analysis")),
+              uiOutput(ns("ccf_ref_ui")),
+              numericInput(ns("ccf_lag"),tiphelp5("Max lag","Largest lag (in time steps), tested in both directions."),value=12,min=1,step=1)
             )
 
           )
@@ -5882,7 +6081,7 @@ desctools_tab10$ui<-function(id){
           ns("td_plot_options"),
           title="Plot options",
           color="#c3cc74ff",
-          div(style="height: 200px; overflow-y: scroll",
+          div(style="max-height: 320px; overflow-y: auto; overflow-x: hidden",
               pickerInput(
                 ns("theme"),
                 "Theme:",
@@ -5905,9 +6104,11 @@ desctools_tab10$ui<-function(id){
               ),
               checkboxInput(ns("facet_vars"),tiphelp5("Facet variables","When more than one numeric variable is selected, draw each variable in its own panel."),value=TRUE),
               checkboxInput(ns("free_y"),tiphelp5("Free Y scales","Allow each variable panel to use its own Y axis. Useful when variables use different units."),value=TRUE),
-              numericInput(ns("facet_ncol"),"Facet columns:",value=1,min=1,step=1,width="130px"),
-              numericInput(ns("x_angle"),tiphelp5("X labels angle","Rotation angle for X-axis labels, in degrees. Use 0 for horizontal labels, 45 for diagonal labels, or 90 for vertical labels."),value=0,min=0,max=90,step=5,width="140px"),
-              numericInput(ns("plot_height"),"Height:",value=480,min=250,step=20,width="105px"),
+              div(style="display:flex; gap: 8px; flex-wrap: wrap",
+                  numericInput(ns("facet_ncol"),"Columns:",value=1,min=1,step=1,width="120px"),
+                  numericInput(ns("x_angle"),tiphelp5("X angle","Rotation angle for X-axis labels, in degrees. Use 0 for horizontal labels, 45 for diagonal labels, or 90 for vertical labels."),value=0,min=0,max=90,step=5,width="125px"),
+                  numericInput(ns("plot_height"),"Height:",value=480,min=250,step=20,width="120px")
+              )
           )
         )
       ),
@@ -5966,6 +6167,7 @@ desctools_tab10$server<-function(id,vals){
         p(strong("Time series:"), " a direct plot of values through time. Use it to see peaks, dips, cycles, gaps, and broad changes."),
         p(strong("Period summary:"), " groups observations by calendar periods such as month, year, or season. It is useful for seasonal comparisons."),
         p(strong("Autocorrelation:"), " measures whether observations separated by a lag are similar. High positive autocorrelation means nearby time steps tend to have similar values."),
+        p(strong("Cross-correlation:"), " the correlation between each selected variable and a Reference variable shifted by a lag (stats::ccf), using the means per time step. A peak at a positive lag k means the reference leads: the variable at time t + k follows the reference at time t (e.g. chlorophyll responding to river discharge k months later); a peak at a negative lag means the variable leads. The dashed lines are approximate 95% limits for independent series (±1.96/√n). Autocorrelated series, especially with a shared seasonal cycle, produce broad peaks beyond these limits even without a causal link: compare with the Autocorrelation of each series, and treat the lag of the peak as a hypothesis, not as proof. Time steps must be regular."),
         p(strong("Trend:"), " fits a straight line through time (OLS) and the non-parametric Mann-Kendall test with the Sen slope (median of all pairwise slopes, robust to outliers). Consecutive time steps are rarely independent: the table gives the lag-1 autocorrelation of the residuals and a p-value computed with the effective number of independent time steps (P_value_adj). With a seasonal cycle, choose Remove seasonal cycle to fit the trend on anomalies."),
         p(strong("Decomposition:"), " STL (Seasonal-Trend decomposition by Loess) of the series of means per time step into Trend + Seasonal + Remainder. The strengths (0-1) compare the variance of the remainder with that of trend + remainder and seasonal + remainder. It needs regular time steps without gaps, covering at least two cycles."),
         p(strong("Change:"), " calculates the difference from one ordered time step to the next. It helps identify abrupt increases or decreases.")
@@ -6199,6 +6401,15 @@ desctools_tab10$server<-function(id,vals){
         r<-tryCatch(decomp_results(),error=function(e) NULL)
         if(!is.null(r)&&length(r$notes)) notes<-c(notes,paste0("Not decomposed: ",paste(r$notes,collapse=" ")))
       }
+      if(analysis=="ccf"){
+        cc<-tryCatch(ccf_table(),error=function(e) NULL)
+        if(!is.null(cc)){
+          pk<-do.call(rbind,lapply(split(cc,list(cc$Variable,cc$Group),drop=TRUE),function(x) x[which.max(abs(x$CCF)),,drop=FALSE]))
+          notes<-c(notes,paste0("Strongest: ",paste0(pk$Variable,if(length(unique(cc$Group))>1) paste0(" (",pk$Group,")") else "",
+                                                     " at lag ",pk$Lag," (r = ",round(pk$CCF,2),")",collapse="; "),
+                                ". Positive lag: the reference leads. Dashed lines: approximate 95% limits for independent series; autocorrelated or seasonal series exceed them easily, so a peak is a hypothesis, not a proof."))
+        }
+      }
       if(!length(notes)) return(NULL)
       div(style="font-size: 11px; color: #8a6d3b; padding: 2px 5px",icon("circle-info")," ",paste(notes,collapse=" "))
     })
@@ -6213,6 +6424,40 @@ desctools_tab10$server<-function(id,vals){
         data.frame(Variable=as.character(x$variable[1]),Group=as.character(x$group[1]),Lag=as.integer(ac$lag[,1,1]),ACF=as.numeric(ac$acf[,1,1]))
       })
       do.call(rbind,res)
+    })
+    output$ccf_ref_ui<-renderUI({
+      choices<-numeric_vars()
+      sel<-get_selected_from_choices(isolate(input$ccf_ref),choices)
+      if(is.null(sel)||!length(sel)) sel<-choices[1]
+      pickerInput_fromtop_live(session$ns("ccf_ref"),tiphelp5("Reference","Variable of the same Datalist correlated with each selected variable at each lag (e.g. a driver such as river discharge)."),choices=choices,selected=sel,options=pickerOptions(liveSearch=TRUE))
+    })
+    # cross-correlation of each selected variable with the reference (means per time step and group);
+    # value at lag k = cor(variable[t+k], reference[t]): positive k = the reference leads
+    ccf_table<-reactive({
+      df<-temporal_df()
+      ref<-input$ccf_ref
+      validate(need(length(ref)==1&&ref%in%colnames(data_x()),"Choose a Reference variable."))
+      base<-unique(df[,c("id","time","time_num","group")])
+      base$value<-data_x()[base$id,ref,drop=TRUE]
+      base<-base[!is.na(base$value),,drop=FALSE]
+      refagg<-stats::aggregate(value~group+time_num,base,mean)
+      names(refagg)[names(refagg)=="value"]<-"ref"
+      agg<-aggregate_series(df)
+      agg<-agg[as.character(agg$variable)!=ref,,drop=FALSE]
+      validate(need(nrow(agg)>0,"Select at least one numeric variable different from the Reference."))
+      keys<-split(agg,list(agg$variable,agg$group),drop=TRUE)
+      res<-lapply(keys,function(x){
+        m<-merge(x,refagg,by=c("group","time_num"))
+        m<-m[order(m$time_num),,drop=FALSE]
+        n<-sum(stats::complete.cases(m$value,m$ref))
+        if(n<4) return(NULL)
+        cc<-stats::ccf(m$value,m$ref,lag.max=min(input$ccf_lag%||%12,n-2),plot=FALSE,na.action=stats::na.pass)
+        data.frame(Variable=as.character(x$variable[1]),Reference=ref,Group=as.character(x$group[1]),Lag=as.integer(cc$lag[,1,1]),CCF=as.numeric(cc$acf[,1,1]),n=n,Limit_95=1.96/sqrt(n))
+      })
+      res<-do.call(rbind,res)
+      validate(need(!is.null(res)&&nrow(res)>0,"Not enough common time steps (at least 4) between the variables and the Reference."))
+      rownames(res)<-NULL
+      res
     })
     change_table<-reactive({
       df<-aggregate_series(temporal_df())
@@ -6232,6 +6477,7 @@ desctools_tab10$server<-function(id,vals){
       if(analysis=="trend") return(trend_table())
       if(analysis=="decomp") return(decomp_results()$tab)
       if(analysis=="acf") return(acf_table())
+      if(analysis=="ccf") return(ccf_table())
       if(analysis=="change") return(change_table())
       series_summary()
     })
@@ -6319,6 +6565,21 @@ desctools_tab10$server<-function(id,vals){
           geom_point(size=input$point_size%||%2)+
           labs(x="Lag",y="Autocorrelation",title="Autocorrelation",color=color_lab)+color_scale
         p<-finish_plot(p,vars)
+        vals$temporal_desc_plot<-p
+        return(p)
+      }
+      if(analysis=="ccf"){
+        cc<-ccf_table()
+        cc$variable<-factor(cc$Variable,levels=vars)
+        p<-ggplot(cc,aes(x=Lag,y=CCF,color=Group,group=interaction(Variable,Group)))+
+          geom_hline(yintercept=0,color="gray45")+
+          geom_line(aes(y=Limit_95),linetype=2,color="gray45")+
+          geom_line(aes(y=-Limit_95),linetype=2,color="gray45")+
+          geom_vline(xintercept=0,color="gray80")+
+          geom_segment(aes(xend=Lag,y=0,yend=CCF),linewidth=input$line_width%||%.7)+
+          geom_point(size=input$point_size%||%2)+
+          labs(x=paste0("Lag (time steps; positive: ",cc$Reference[1]," leads)"),y="Cross-correlation",title=paste("Cross-correlation with",cc$Reference[1]),color=color_lab)+color_scale
+        p<-finish_plot(p,levels(droplevels(cc$variable)))
         vals$temporal_desc_plot<-p
         return(p)
       }

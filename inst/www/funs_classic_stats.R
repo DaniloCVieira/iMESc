@@ -489,7 +489,7 @@ cs_anova<-function(d,vars,dsg,factors,method="anova",ss="I",exclude=NULL,posthoc
       ssres<-tb$SS[nt+1]
       tabs[[v]]<-data.frame(Variable=v,Term=tb$Source,Df=tb$df,`Sum Sq`=tb$SS,`Mean Sq`=tb$MS,F=c(Fv,NA,NA),`Den df`=c(dendf,NA,NA),
                             Denominator=c(core$ems$Denominator[seq_len(nt)],"",""),p=c(p,NA,NA),
-                            `Partial eta squared`=c(tb$SS[seq_len(nt)]/(tb$SS[seq_len(nt)]+ssres),NA,NA),check.names=FALSE)
+                            `Partial eta2`=c(tb$SS[seq_len(nt)]/(tb$SS[seq_len(nt)]+ssres),NA,NA),check.names=FALSE)
       ems[[v]]<-cbind(Variable=v,core$ems)
       comps[[v]]<-cbind(Variable=v,core$components)
       rr<-as.vector(yy-core$H%*%yy)

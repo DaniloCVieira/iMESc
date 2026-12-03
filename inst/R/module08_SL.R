@@ -12403,7 +12403,9 @@ sl_module$ui<-function(id){
 
   ns<-NS(id)
   div(
-    h4("Supervised Algorithms", class="imesc_title"),
+    h4("Supervised Algorithms",
+       tiphelp_icon(actionLink(ns("sl_overview_help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 14px"),"Click for more details","right"),
+       class="imesc_title"),
 
 
 
@@ -12656,7 +12658,7 @@ sl_module$server<-function(id,vals){
           if(lib!="NULL")
             p(tiphelp("R package"),strong('Library:'),style="white-space: normal;",
               strong_forest(paste0(lib,collapse=", ")),
-              tiphelp_icon(actionLink(ns("model_help"),icon('fas fa-question-circle')),"Access the R documentation of the model","right"),
+              tiphelp_icon(actionLink(ns("model_help"),icon('fas fa-question-circle')),"About the algorithm and its R documentation","right"),
 
             ),
         if(vals$cmodel!='glm')
@@ -12850,31 +12852,45 @@ sl_module$server<-function(id,vals){
     observeEvent(input$wei_var,{
       vals$cur_caret_wei<-input$wei_var
     })
+    observeEvent(input$sl_overview_help,{
+      addResourcePath("imesc_www","inst/www")
+      showModal(modalDialog(
+        title="Supervised Algorithms",easyClose=TRUE,footer=modalButton("Close"),size="l",
+        sl_overview_help()
+      ))
+    })
+    # model help: the picker lists the algorithms of the Model selector; tab 1 explains the algorithm
+    # (sl_algorithm_page, funs_sl_help.R), tab 2 shows its R documentation
     observeEvent(input$model_help,{
+      addResourcePath("imesc_www","inst/www")
       selected<-vals$cmodel
-      if(grepl("knn",selected)){
-        selected='knn_class'
-      }
+      if(isTRUE(grepl("knn",selected))) selected<-"knn"
+      if(!isTRUE(selected%in%sl_help_models)) selected<-sl_help_models[1]
       showModal(
         modalDialog(
-          easyClose = T,
+          title="Model help",easyClose = T,footer=modalButton("Close"),size="l",
           div(class="help_page",
-              h4(model_library[[vals$cmodel]]),
               pickerInput_fromtop(ns("sel_help_model"),"Model",
-                                  choices =names(train_functions2),
+                                  choices =sl_help_models,
                                   selected=selected,
-
-                                  choicesOpt =list(subtext =model_labels3),
-                                  options=shinyWidgets::pickerOptions(windowPadding="top", options=shinyWidgets::pickerOptions(liveSearch =T))
+                                  choicesOpt =list(subtext =unname(vapply(sl_help_models,function(m) sl_algorithms_help[[m]]$name,character(1)))),
+                                  options=shinyWidgets::pickerOptions(windowPadding="top",liveSearch =T)
               ),
-              div(style="white-space: normal",
-
-                  htmlOutput(ns("model_help_page"))
+              tabsetPanel(
+                id=ns("model_help_tabs"),
+                tabPanel("About the algorithm",value="about",
+                         div(style="padding-top: 8px",uiOutput(ns("model_about_page")))),
+                tabPanel("R documentation",value="doc",
+                         div(style="white-space: normal; padding-top: 8px",htmlOutput(ns("model_help_page"))))
               )
           )
-
         )
       )
+    })
+    output$model_about_page<-renderUI({
+      m<-input$sel_help_model
+      req(m)
+      sl_algorithm_page(m,varimp=length(model_varImp[[m]])>0,library=model_library[[m]])
     })
     observeEvent(input$sel_help_model,{
       selected<-input$sel_help_model

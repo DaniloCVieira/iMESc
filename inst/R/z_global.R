@@ -47,6 +47,21 @@ local({
 
 version<-"1.0.4"
 SL_models<-readRDS("inst/www/SL_models.rds")
+# kernlab::predict fails for a gausspr classifier when newdata has more rows than the training data
+# ("subscript logical too long" in votematrix): predict the classes in blocks of at most n_train rows.
+# Models trained with SL_models$gaussprRadial carry this function in their modelInfo.
+gausspr_predict_blocks<-function(modelFit,newdata,submodels=NULL){
+  newdata<-as.matrix(newdata)
+  n_train<-tryCatch(nrow(kernlab::xmatrix(modelFit)),error=function(e) 100)
+  blocks<-split(seq_len(nrow(newdata)),ceiling(seq_len(nrow(newdata))/max(1,n_train)))
+  out<-lapply(blocks,function(i){
+    p<-kernlab::predict(modelFit,newdata[i,,drop=FALSE])
+    if(is.matrix(p)) p<-p[,1]
+    p
+  })
+  if(is.factor(out[[1]])) factor(unlist(lapply(out,as.character),use.names=FALSE),levels=levels(out[[1]])) else unlist(out,use.names=FALSE)
+}
+SL_models$gaussprRadial$predict<-gausspr_predict_blocks
 sl_tips<-readRDS("inst/www/sl_tips.rds")
 sl_formals<-readRDS("inst/www/sl_formals.rds")
 sl_ctl_formals<-readRDS("inst/www/sl_ctl_formals.rds")
@@ -163,6 +178,7 @@ source("inst/www/funs_toolbar.R")
 source("inst/www/funs_models.R")
 source("inst/www/funs_mananger.R")
 source("inst/www/funs_SL.R")
+source("inst/www/funs_sl_help.R")
 source("inst/www/fun_gg_rst.R")
 source("inst/www/funs_leaflet.R")
 source("inst/www/sankey.R")

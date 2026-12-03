@@ -133,7 +133,7 @@ k_means_module$ui<-function(id){
 
                 box_caret(
                   ns("box4_a"),
-                  title="Background",
+                  title="Neurons",
                   color="#c3cc74ff",
                   div(
 

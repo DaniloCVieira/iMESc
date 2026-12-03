@@ -12630,7 +12630,7 @@ sl_module$server<-function(id,vals){
 
       div(div(
         class="inline_pickers ",
-        tipright('Final number of interactions excluding resampling:'),strong("Nº Interactions:"),
+        tipright('Number of tuning-parameter combinations evaluated (each one is fitted in every resample):'),strong("Nº Combinations:"),
         strong(n_comb)
 
       ))

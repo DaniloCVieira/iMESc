@@ -8528,7 +8528,8 @@ tool2_tab10$server<-function(id,vals){
         ok<-!is.na(date_val)
         res$month[ok]<-as.numeric(format(date_val[ok],"%m"))
         res$doy[ok]<-as.numeric(format(date_val[ok],"%j"))
-        res$week[ok]<-as.numeric(format(date_val[ok],"%U"))
+        # ISO week (1-53, weeks starting on Monday), as the Week of Edit Temporal-Attribute
+        res$week[ok]<-as.numeric(format(date_val[ok],"%V"))
         res$year[ok]<-as.numeric(format(date_val[ok],"%Y"))
         res
       }
@@ -8548,7 +8549,7 @@ tool2_tab10$server<-function(id,vals){
           res$month<-tt_num
         }else if(all(is_int&(is.na(tt_num)|(tt_num>=1&tt_num<=366)))){
           res$doy<-tt_num
-          res$week<-floor((tt_num-1)/7)
+          res$week<-floor((tt_num-1)/7)+1
         }else if(all(is_int&(is.na(tt_num)|(tt_num>=100001&tt_num<=999912&(tt_num%%100)%in%1:12)))){
           res$year<-floor(tt_num/100)
           res$month<-tt_num%%100

@@ -2218,9 +2218,11 @@ stcv_fixed_blocks<-function(d,unit="month",width=1){
   lt<-as.POSIXlt(d)
   year<-lt$year+1900L
   month<-lt$mon+1L
+  # calendar weeks start on Monday, as the Week of Edit Temporal-Attribute and Temporal Features
+  monday<-d-(as.integer(format(d,"%u"))-1L)
   key<-switch(unit,
               day=as.integer(d-min(d,na.rm=TRUE)),
-              week=as.integer(d-min(d,na.rm=TRUE))%/%7L,
+              week=as.integer(monday-min(monday,na.rm=TRUE))%/%7L,
               month=year*12L+month,
               quarter=year*4L+((month-1L)%/%3L+1L),
               year=year,

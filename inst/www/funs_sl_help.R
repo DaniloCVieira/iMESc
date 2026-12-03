@@ -1,6 +1,7 @@
 # Help of the Supervised Algorithms module: the module overview (link next to the title) and one page per
 # algorithm (tab "About the algorithm" of the model help). The figures are made by
-# iMESc_help/source/figures_src/fig_sl_algorithms.R: every algorithm trained with caret on the same toy data.
+# iMESc_help/source/figures_src/fig_sl_algorithms.R: every algorithm trained with caret on the same toy data;
+# above it, a schematic of the algorithm (sl_schematic_captions).
 
 sl_algorithms_help<-list(
   rf=list(
@@ -30,7 +31,7 @@ sl_algorithms_help<-list(
                "Cannot extrapolate beyond the training range.")),
   cforest=list(
     name="Conditional Inference Random Forest",
-    how="A random forest made of conditional inference trees: at each node, a permutation test chooses the predictor most associated with the response, and the split is made only if the association is significant. This avoids the preference of ordinary trees for predictors with many possible split points.",
+    how="A random forest made of conditional inference trees: at each node, a permutation test chooses the predictor most associated with the response, and the split is made only if the association passes a criterion (with the caret defaults, a test statistic above qnorm(0.9) = 1.28, the mincriterion of party). This avoids the preference of ordinary trees for predictors with many possible split points. Each tree uses a bootstrap sample.",
     params=c(mtry="number of predictors drawn at random as candidates at each split."),
     figure="The boundary is similar to a random forest: a mosaic of steps following the curved classes.",
     strengths=c("Less biased variable selection and importance when predictors differ in scale or number of categories.",
@@ -199,6 +200,30 @@ sl_algorithms_help<-list(
                "Requires standardised predictors; no model-specific importance."))
 )
 
+# schematic of each algorithm (inst/www/sl-schematics/<model>.png, made by
+# iMESc_help/source/figures_src/fig_sl_schematics.py) and its caption
+sl_schematic_captions<-c(
+  rf="Random forest: each tree grows on a bootstrap sample, trying a random subset of predictors (mtry) at each split; the trees vote (classes) or are averaged (regression).",
+  gbm="Boosting: small trees are added one at a time, each fitted to the current residuals of a random half of the data and scaled by the shrinkage, so the residuals shrink step by step.",
+  cforest="Conditional inference forest: at each node a permutation test measures how each candidate predictor is associated with the response; the strongest one is split if it passes the criterion, and many such trees are combined.",
+  rpart="CART: recursive binary splits divide the predictor space into rectangles, equivalent to a tree; pruning by cp keeps only the splits that improve the fit enough (chosen by cross-validated error).",
+  evtree="Evolutionary tree: a population of whole trees is changed by mutation and crossover and selected by cost (error + \u03b1 \u00d7 size) until the best tree stops improving. Trees and costs are illustrative.",
+  nb="Naive Bayes: one density per predictor and class, multiplied with the class prior to give the posterior; predictors are assumed independent within each class.",
+  knn="k-nearest neighbours: a new observation takes the majority class (or mean response) of its k closest training observations; k = 1 and k = 7 can disagree.",
+  xyf="Supervised SOM: X and Y layers share one grid; training finds the best-matching neuron with both layers, weighted (1 \u2212 w, w) by user.weights; prediction uses X only and reads the Y codebook.",
+  glm="GLM: a linear predictor \u03b7 is turned into a probability by the logit link (two classes) or used directly as the prediction (identity link, regression).",
+  gaussprRadial="Gaussian process: a radial kernel sets how similarity decays with distance; predictions combine nearby responses into a smooth function whose uncertainty grows away from the data (caret returns only the mean).",
+  svmLinear="Linear SVM: the boundary with the widest margin, defined by the support vectors; C sets how many margin violations are tolerated; for regression, errors inside an \u03b5-tube are ignored.",
+  svmRadial="Radial SVM: a kernel adds dimensions in which the classes become linearly separable; \u03c3 sets how local the boundary is and C how closely it fits the training data.",
+  svmRadialCost="Radial SVM (cost only): the same model as svmRadial, but \u03c3 is estimated from the data (sigest) and kept fixed; only C is tuned.",
+  dnn="Stacked autoencoder network: each hidden layer is first pre-trained to reconstruct its input, then the stacked layers and a new output layer are fine-tuned by back-propagation, with dropout.",
+  avNNet="Model-averaged network: several single-hidden-layer networks from different random seeds (optionally on bootstrap samples) are averaged.",
+  nnet="Neural network: inputs feed one layer of sigmoid hidden units, then the output; weight decay penalises large weights and smooths the fit.",
+  pcaNNet="PCA + network: predictors are replaced by the principal components that reach 99% of the variance, and a single-hidden-layer network is fitted to them.",
+  monmlp="Monotone MLP: an ensemble of networks from random starts is averaged; a monotone (only increasing) constraint is possible but not set in iMESc.",
+  mlpML="Multi-layer perceptron: one to three hidden layers (layer1-layer3; 0 = unused), trained by back-propagation of the prediction error."
+)
+
 # models listed in the help picker: those offered in the Model selector (rfGA has its own section)
 sl_help_models<-names(sl_algorithms_help)
 
@@ -238,6 +263,11 @@ sl_algorithm_page<-function(model,params=NULL,varimp=FALSE,library=NULL){
   div(style="line-height: 1.45;",
       h4(h$name," ",tags$span(style="color: #5f6b75; font-size: 14px;",paste0("(",model,if(length(library)&&!identical(library,"NULL")) paste0("; package ",paste(library,collapse=", ")),")"))),
       p(h$how),
+      if(model%in%names(sl_schematic_captions))
+        div(style="text-align: center; margin: 6px 0 4px 0;",
+            tags$img(src=paste0("imesc_www/sl-schematics/",model,".png"),style="max-width: 100%; height: auto;"),
+            p(em(sl_schematic_captions[[model]]),style="font-size: 12px; color: #5f6b75; text-align: center; margin-top: 4px;")),
+      h4("On the toy data"),
       div(style="text-align: center; margin: 6px 0 4px 0;",
           tags$img(src=paste0("imesc_www/sl-algorithms/",model,".png"),style="max-width: 100%; height: auto;")),
       p(em(h$figure," Toy data, the same for all algorithms (caret, 5-fold CV, tuneLength = 3, standardised predictors), so the figures can be compared."),style="font-size: 12px; color: #5f6b75; text-align: center;"),

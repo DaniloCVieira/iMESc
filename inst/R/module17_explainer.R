@@ -235,7 +235,7 @@ rf_explainer$ui<-function(id){
                   ),
                   numericInput(ns('rfinter_k'),span(tipright("Number of most important variables (lowest mean minimal depth, most trees) used as the first variable of the interactions."),'k'),value=5,step=1),
                   selectInput(ns('rfinter_mean_sample'),span(tipright("Trees used for the conditional mean minimal depth (the bars); same options as in 1. Measures."),'mean_sample'),choices=c("all_trees", "top_trees", "relevant_trees"),selected='top_trees'),
-                  selectInput(ns('uncond_mean_sample'),span(tipright("Trees used for the unconditional mean minimal depth (the points); same options as in 1. Measures."),'unc_mean_sample'),choices=c("all_trees", "top_trees", "relevant_trees"),selected='mean_sample'),
+                  selectInput(ns('uncond_mean_sample'),span(tipright("Trees used for the unconditional mean minimal depth (the points); same options as in 1. Measures."),'unc_mean_sample'),choices=c("all_trees", "top_trees", "relevant_trees"),selected='top_trees'),
                   numericInput(ns('rfinter_k2'),span(tipright("Number of most frequent interactions plotted (empty = all)."),'N inter'),value=30,step=1),
                   div(tiphelp_icon(actionLink(ns('create_rfinter'),span("Create Datalist",icon("fas fa-file-signature"))),"Create a datalist with the variables included in the N most frequent interactions in the RF","right"))
                 )

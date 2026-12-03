@@ -454,19 +454,17 @@ topology<-function(df,dist="BrayCurtis",topo=T) {
   {
     df=scale(df)
   }
+  # Map size and shape after Vesanto et al. (2000), as summarised by Clark et al. (2020):
+  # M = 5*sqrt(n) units; side ratio = sqrt(lambda1/lambda2), the ratio of the standard deviations
+  # along the first two principal components (as in the SOM Toolbox); product of the sides close to M
   N=floor(5*sqrt(nrow(df)))
-  pr<-prcomp(df)
-  ratio_y<-pr$x[order(pr$x, decreasing = T)[2]]/abs(pr$x[order(pr$x, decreasing = T)[1]])
-  ratio_x<-pr$x[order(pr$x, decreasing = T)[1]]/pr$x[order(pr$x, decreasing = T)[2]]
-  y=floor(sqrt(N/ratio_y))
-  x=ceiling(sqrt(N/ratio_x))
-  res<-c(units=N,x=y,y=x)
-  input<-res
-  units<-input[1]
-  gridtopo=input[2:3]
-  Ydoble<-input[3]*2
-  names(gridtopo)<-NULL
-  prop<-gridtopo[1]/gridtopo[2]
+  ev<-prcomp(df)$sdev^2
+  ratio<-if(length(ev)<2||!is.finite(ev[2])||ev[2]<=0) 1 else sqrt(ev[1]/ev[2])
+  short_side<-max(1,round(sqrt(N/ratio)))
+  long_side<-max(1,round(N/short_side))
+  while(long_side>1&&long_side*short_side>nrow(df)) long_side<-long_side-1
+  # x = xdim (long side, horizontal), y = ydim (short side)
+  res<-c(units=N,x=long_side,y=short_side)
   res
 }
 

@@ -4476,7 +4476,14 @@ model_cluster_save_module$server<-function(input, output, session, vals, getdata
   observeEvent(ignoreInit = T,input$data_hc,{
     vals$show_mapcode_errors<-c("Within Sum of Squares","Dendrogram Height")
   })
+  # the same help opens from the module title and from "HC function"
+  observeEvent(ignoreInit = T,input$hc_title_help, {
+    show_hc_help()
+  })
   observeEvent(ignoreInit = T,input$help_hc_fun, {
+    show_hc_help()
+  })
+  show_hc_help<-function(){
     addResourcePath("imesc_www","inst/www")
     showModal(modalDialog(
       title="Hierarchical clustering",easyClose=TRUE,footer=modalButton("Close"),size="l",
@@ -4497,7 +4504,7 @@ model_cluster_save_module$server<-function(input, output, session, vals, getdata
             actionLink(ns("hclust_help"),"hclust"),", ",actionLink(ns("agnes_help"),"agnes"),", ",actionLink(ns("diana_help"),"diana"),".")
       )
     ))
-  })
+  }
   observeEvent(ignoreInit = T,input$diana_help,{
     modal_help("diana")
   })
@@ -4612,7 +4619,9 @@ hc_module$ui<-function(id){
 
                          ")),
 
-         h4("Hierarchical Clustering", class="imesc_title"),
+         h4("Hierarchical Clustering",
+            tiphelp_icon(actionLink(ns("hc_title_help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 14px"),"Click for more details","right"),
+            class="imesc_title"),
 
          #actionLink(ns('save_bug'),"save_bug"),
          box_caret(

@@ -49,6 +49,47 @@
 # - Use partitions effectively to validate the SOM model on unseen data.
 # - Experiment with grid sizes and topologies to optimize results based on data complexity.
 
+# Frame player for help modals (same as the help site): steps through base01.png ... baseNN.png with
+# buttons, a slider, the arrow keys or Play (each frame shown for its duration in ms).
+imesc_frameplayer<-function(id,base,n,durations){
+  btn<-"border: 1px solid #05668D; background: #fff; color: #05668D; border-radius: 4px; padding: 3px 9px; font-size: 13px;"
+  div(id=id,tabindex="0",style="max-width: 760px; margin: 6px auto 0; border: 1px solid #d5dde3; border-radius: 8px; padding: 8px 8px 6px; background: #fff; outline: none;",
+      tags$img(class="fp-img",src=paste0(base,"01.png"),style="display: block; width: 100%; height: auto;"),
+      div(style="display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap;",
+          tags$button(type="button",class="fp-first",title="First frame",style=btn,icon("backward-step")),
+          tags$button(type="button",class="fp-prev",title="Previous frame (left arrow)",style=btn,icon("chevron-left")),
+          tags$button(type="button",class="fp-play",title="Play / pause",style=paste(btn,"background: #05668D; color: #fff; min-width: 84px;"),icon("play")," Play"),
+          tags$button(type="button",class="fp-next",title="Next frame (right arrow)",style=btn,icon("chevron-right")),
+          tags$input(type="range",class="fp-range",min="1",max=n,value="1",style="flex: 1 1 160px; min-width: 120px; accent-color: #05668D; margin: 0 4px;"),
+          tags$span(class="fp-count",style="font-size: 12.5px; color: #5f6b75; min-width: 52px; text-align: right;")
+      ),
+      tags$script(HTML(paste0("(function(){
+  var box=document.getElementById('",id,"'); if(!box) return;
+  var img=box.querySelector('.fp-img'), n=",n,", base='",base,"';
+  var dur=[",paste(durations,collapse=","),"];
+  var src=function(k){return base+(k<10?'0':'')+k+'.png';};
+  for(var k=1;k<=n;k++){(new Image()).src=src(k);}
+  var range=box.querySelector('.fp-range'), count=box.querySelector('.fp-count'), play=box.querySelector('.fp-play');
+  var cur=1, timer=null;
+  var playHTML=play.innerHTML, pauseHTML='<i class=\"fas fa-pause\"></i> Pause';
+  function show(k){cur=Math.max(1,Math.min(n,k)); img.src=src(cur); range.value=cur; count.textContent=cur+' / '+n;}
+  function stop(){clearTimeout(timer); timer=null; play.innerHTML=playHTML;}
+  function tick(){ if(cur>=n){stop(); return;} show(cur+1); timer=setTimeout(tick,dur[cur-1]||600); }
+  play.addEventListener('click',function(){ if(timer){stop(); return;} if(cur>=n) show(1); play.innerHTML=pauseHTML; timer=setTimeout(tick,dur[cur-1]||600); });
+  box.querySelector('.fp-first').addEventListener('click',function(){stop(); show(1);});
+  box.querySelector('.fp-prev').addEventListener('click',function(){stop(); show(cur-1);});
+  box.querySelector('.fp-next').addEventListener('click',function(){stop(); show(cur+1);});
+  range.addEventListener('input',function(){stop(); show(parseInt(range.value,10));});
+  box.addEventListener('keydown',function(e){
+    if(e.key==='ArrowRight'){stop(); show(cur+1); e.preventDefault();}
+    if(e.key==='ArrowLeft'){stop(); show(cur-1); e.preventDefault();}
+  });
+  $(box).closest('.modal').one('hidden.bs.modal',stop);
+  show(1);
+})();")))
+  )
+}
+
 # Help text of the variable factor map (SOM, HC and k-means modules). cluster = TRUE adds the
 # "Cluster" option, available when the neurons are clustered.
 imesc_text_vfm<-function(cluster=FALSE){
@@ -85,7 +126,9 @@ imesc_supersom$ui<-function(id, vals){
   ns<-NS(id)
   div(
 
-    h4("Self-Organizing Maps", class="imesc_title"),
+    h4("Self-Organizing Maps",
+       tiphelp_icon(actionLink(ns("som_overview_help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 14px"),"Click for more details","right"),
+       class="imesc_title"),
 
     div(   tags$style(HTML("
                            .inline_pickers2 .dropdown .btn{
@@ -583,7 +626,7 @@ imesc_supersom$server<-function (id,vals ){
       div(style="line-height: 1.45;",
           p("The map is a grid of ",strong("neurons")," (units). Each neuron holds a codebook vector: a prototype with one value per variable. Neighbouring neurons learn together during training, so after training they hold similar prototypes and the grid works as a 2-D map of the data."),
           tags$ul(
-            tags$li(strong("xdim, ydim:")," number of neurons along each side. More neurons give a finer map but fewer observations per neuron; the grid cannot have more neurons than training observations. With ",em("suggested topology")," checked, iMESc sets them from the data (about 5 x sqrt(n) neurons)."),
+            tags$li(strong("xdim, ydim:")," number of neurons along each side. More neurons give a finer map but fewer observations per neuron; the grid cannot have more neurons than training observations. With ",em("suggested topology")," checked, iMESc sets them from the data (about 5 x sqrt(n) neurons, with the side ratio taken from the first two principal components)."),
             tags$li(strong("Topology:")," hexagonal (6 neighbours per neuron, usually preferred: all neighbours at the same distance) or rectangular (4 neighbours)."),
             tags$li(strong("neigh.fct:")," how the update spreads from the best-matching unit (BMU) to the other neurons. Gaussian: all neurons move, less the farther they are from the BMU; bubble: only the neurons within the radius move, all by the same amount."),
             tags$li(strong("toroidal:")," joins opposite edges of the grid, so the map has no borders. Use it for cyclic data.")
@@ -595,7 +638,8 @@ imesc_supersom$server<-function (id,vals ){
     output$textvarfacmap<-renderUI({
       imesc_text_vfm(cluster=FALSE)
     })
-    output$textsupersom<-renderUI({
+    # general help of the module (link next to the title): what a SOM is and how it is trained
+    output$textsomoverview<-renderUI({
       div(style="line-height: 1.45;",
           p("A self-organizing map (SOM) summarises many observations with a small grid of neurons. Each neuron holds a ",strong("codebook vector"),", a prototype with one value per variable. After training, similar observations fall on the same or on nearby neurons, so the grid is a 2-D map of the multivariate data: it can be coloured by each variable, clustered (hierarchical clustering, k-means, DBSCAN) and used to map new data. With two or more layers (superSOM), data sets measured on the same observations are combined, each with its own distance and weight."),
           h4("How the map is trained"),
@@ -605,17 +649,38 @@ imesc_supersom$server<-function (id,vals ){
             tags$li("Each codebook vector moves towards the observation by ",strong("alpha x h"),", where h is the neighbourhood weight: 1 at the BMU and smaller for neurons farther from it on the grid (radius and neigh.fct)."),
             tags$li("One iteration draws n observations at random, with replacement; training runs ",strong("rlen")," iterations. Alpha and radius decrease linearly: early on, the large neighbourhood arranges the whole map; at the end, the small neighbourhood fine-tunes each neuron.")
           ),
-          div(style="text-align: center; margin: 6px 0 14px 0;",
-              tags$img(src="imesc_www/som-training-step.png",style="max-width: 100%; height: auto;"),
-              p(em("One update (step 3): the BMU gets h = 1, the other neurons get smaller weights (numbers on the map), and every codebook vector moves towards the observation (orange arrows). Replay your own model in 2.4. Network plot."),style="font-size: 12px; color: #5f6b75; margin-top: 4px;")),
+          div(style="margin: 6px 0 14px 0;",
+              imesc_frameplayer(ns("som_training_player"),"imesc_www/som-training/f",34,
+                                c(2700,1800,1800,2700,2700,rep(1800,5),rep(500,23),5400)),
+              p(em("Training of a 7 x 5 hexagonal SOM on two variables (online mode, rlen = 60, gaussian neighbourhood). Step through the frames with the arrows (or the arrow keys) or click Play. Frames 1 to 5 show the first update (step 3: the BMU gets h = 1, the other neurons smaller weights, and every codebook vector moves towards the observation; movements enlarged); frames 6 to 9 show the network after 5 to 140 draws of the first iteration, and the next frames after whole iterations. Replay your own model in 2.4. Network plot."),style="font-size: 12px; color: #5f6b75; margin-top: 4px; text-align: center;")),
           p("In ",strong("batch")," mode (Fine tuning), each iteration assigns all observations to their BMUs and replaces every codebook vector by the neighbourhood-weighted mean of the observations; alpha is not used."),
-          h4("Practical choices"),
+          h4("Workflow"),
           tags$ul(
-            tags$li(strong("rlen:")," enough iterations for the curve in 2.2. Changes & Counting to level off."),
-            tags$li(strong("dist.fcts:")," euclidean for continuous variables on comparable scales; BrayCurtis for abundances."),
-            tags$li(strong("seed:")," fix it to reproduce a map; different seeds give maps that may be rotated or mirrored but should tell the same story.")
+            tags$li(strong("1. Training:")," choose the layers (1.0), the training/test partition, the grid (1.1) and the training parameters (1.2), then click ",em("train SOM"),"."),
+            tags$li(strong("2. Results:")," training progress, counts per neuron, quality measures, codebook and BMU plots; the neurons can be clustered in the clustering modules."),
+            tags$li(strong("3. Predict:")," map new or test observations onto the trained grid.")
           ),
-          p("Training uses ",code("kohonen::supersom")," (",actionLink(ns("kohonen"),"package"),"); see its ",actionLink(ns("supersomh"),"help page")," for all arguments."),
+          p("Training uses ",code("kohonen::supersom"),"; the package and function help pages are linked in the help of 1.2. Set the training parameters.")
+      )
+    })
+    # help of box 1.2: the parameters in the box
+    output$textsupersom<-renderUI({
+      div(style="line-height: 1.45;",
+          p("The parameters of the training itself. The grid (size, topology, neighbourhood function) is set in 1.1; the general idea of the training is in the help next to the module title."),
+          tags$ul(
+            tags$li(strong("dist.fcts:")," distance between an observation and each codebook vector, used to find the BMU. Euclidean for continuous variables on comparable scales; BrayCurtis for abundances; manhattan is less sensitive to large differences in a single variable; tanimoto for binary data. With several layers, each layer has its own distance."),
+            tags$li(strong("normalizeLayers:")," TRUE rescales the distances of each layer to a comparable size before the layer weights are applied, so that a layer with larger values does not dominate. Matters only with two or more layers."),
+            tags$li(strong("rlen:")," number of iterations. Use enough for the curve in 2.2. Changes & Counting to level off; increase it if the curve is still falling at the end."),
+            tags$li(strong("seed:")," fixes the random start and the order of the observations, so the same settings give the same map. Empty: a seed is drawn and stored with the model. Different seeds give maps that may be rotated or mirrored but should tell the same story.")
+          ),
+          h4("Fine tuning*"),
+          tags$ul(
+            tags$li(strong("Alpha (start, end):")," learning rate, decreasing linearly; at each update a codebook vector moves alpha x h of the way towards the observation. Not used in batch mode."),
+            tags$li(strong("Radius (start, end):")," neighbourhood radius in grid units, decreasing linearly. The start is reset to 2/3 of the distances between neurons when the grid changes. A large start lets the whole map organise; a small end fine-tunes each neuron."),
+            tags$li(strong("mode:")," online updates after each observation (uses alpha); batch replaces every codebook vector by the neighbourhood-weighted mean of the observations at each iteration (no alpha, usually faster and deterministic given the start); pbatch is batch in parallel."),
+            tags$li(strong("maxNA.fraction:")," observations with a larger fraction of missing values are removed before training. Not applicable to BrayCurtis.")
+          ),
+          p("All arguments are passed to ",code("kohonen::supersom")," (",actionLink(ns("kohonen"),"package"),"); see its ",actionLink(ns("supersomh"),"help page"),"."),
           htmlOutput(ns("supersom_fun_help"))
       )
     })
@@ -806,13 +871,23 @@ imesc_supersom$server<-function (id,vals ){
     observeEvent(ignoreInit = T,input$som_res,{
       vals$som_res<-input$som_res
     })
+    observeEvent(ignoreInit = T,input$som_overview_help, {
+      addResourcePath("imesc_www","inst/www")
+      showModal(modalDialog(
+        uiOutput(ns("textsomoverview")),
+        title = "Self-Organizing Maps",
+        footer = modalButton("close"),
+        size = "l",
+        easyClose = TRUE
+      ))
+    })
     observeEvent(ignoreInit = T,input$supersomhelp, {
       addResourcePath("imesc_www","inst/www")
       showModal( modalDialog(
         div(
           uiOutput(ns("textsupersom")))
         ,
-        title = "Self-Organizing Maps",
+        title = "1.2. Set the training parameters",
         footer = modalButton("close"),
         size = "l",
         easyClose = TRUE
@@ -1207,12 +1282,17 @@ imesc_supersom$server<-function (id,vals ){
       output$textsugtopohelp<-renderUI({
 
         div(style="line-height: 1.45;",
-            p("When checked, xdim and ydim are set from the training data with the heuristic of Vesanto (2000):"),
+            p("When checked, xdim and ydim are set from the training data with the heuristic of Vesanto et al. (2000), as reviewed by Clark et al. (2020):"),
             tags$ol(
               tags$li("Number of neurons: about ",strong("5 x sqrt(n)"),", where n is the number of training observations (e.g. n = 100 gives about 50 neurons)."),
-              tags$li("Side lengths: taken from a principal component analysis of the scaled training data, so that xdim x ydim is close to that number. In practice the suggested grid is close to square.")
+              tags$li("Map shape: a principal component analysis of the scaled training data gives the variances (eigenvalues) along the first two components. The ratio of the sides is set to sqrt(eigenvalue 1 / eigenvalue 2), the ratio of the spreads along those components, so the grid is elongated when the data are elongated and close to square when they are not."),
+              tags$li("Side lengths: scaled so that xdim x ydim is close to the number of neurons; xdim is the longer side.")
             ),
-            p("It is a starting point, not a rule. A larger map shows more detail but leaves many neurons with few or no observations (see Counting in the results); a smaller map gives more general prototypes. Uncheck it to set xdim and ydim by hand.")
+            p("It is a starting point, not a rule. A larger map shows more detail but leaves many neurons with few or no observations (see Counting in the results); a smaller map gives more general prototypes. Uncheck it to set xdim and ydim by hand."),
+            hr(),
+            h5(strong("References")),
+            tags$p(style="font-size: 12px;","Clark, S., Sisson, S. A., & Sharma, A. (2020). Tools for enhancing the application of self-organizing maps in water resources research and engineering. ",em("Advances in Water Resources"),", 143, 103676. ",tags$a(href="https://doi.org/10.1016/j.advwatres.2020.103676",target="_blank","https://doi.org/10.1016/j.advwatres.2020.103676")),
+            tags$p(style="font-size: 12px;","Vesanto, J., Himberg, J., Alhoniemi, E., & Parhankangas, J. (2000). ",em("SOM Toolbox for Matlab 5")," (Report A57). Helsinki University of Technology.")
         )
 
       })

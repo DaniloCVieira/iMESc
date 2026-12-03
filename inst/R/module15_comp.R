@@ -504,7 +504,7 @@ compare_models$server<-function(id,vals){
           control_number=model$control$number
           control_repeats<-model$control$repeats
           model_name<-model_name
-          cvname<-gsub("Cross-Validated|\\(","",resampName(model))
+          cvname<-gsub("Cross-Validated|\\(","",resampling_label(model))
           df<-data.frame(
             id=id,
             model_name,model_type,control_method,control_number,control_repeats,

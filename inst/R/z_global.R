@@ -129,7 +129,7 @@ transf_df<-list(
   list(label = "Total", value = "total", tooltip = "divide by the line (observation) total"),
   list(label = "Max", value = "max", tooltip = "divide by column (variable) maximum"),
   list(label = "Frequency", value = "frequency", tooltip = "divide by column (variable) total and multiply by the number of non-zero items, so that the average of non-zero entries is one"),
-  list(label = "Range", value = "range", tooltip = "standardize column (variable) values into range 0 ... 1. If all values are constant, they will be transformed to 0"),
+  list(label = "Range", value = "range", tooltip = "standardize column (variable) values into range 0 ... 1. Constant columns (max = min) become NaN: remove them first"),
   list(label = "Presence/Absence", value = "pa", tooltip = "scale x to presence/absence scale (0/1)"),
   list(label = "Chi.square", value = "chi.square", tooltip = "divide by row sums and square root of column sums, and adjust for square root of matrix total"),
   list(label = "Hellinger", value = "hellinger", tooltip = "square root of method = total"),

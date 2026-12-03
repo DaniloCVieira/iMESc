@@ -168,7 +168,7 @@ diversity_tool$ui<-function(id){
       tabPanel('2. Niche Analysis',value="tab_omi",
 
                box_caret(
-                 ns("box3"),inline=F,
+                 ns("box3_omi"),inline=F,
                  color="#374061ff",
                  title=span("Model Setup",actionLink(ns("niche_help"),icon("fas fa-question-circle"))),
                  div(
@@ -237,7 +237,7 @@ diversity_tool$ui<-function(id){
       tabPanel('3. Simper Analysis',value="tab_simper",
 
                box_caret(
-                 ns("box3"),inline=F,
+                 ns("box3_simper"),inline=F,
                  color="#374061ff",
                  title=span("Model Setup",actionLink(ns("simper_help"),icon("fas fa-question-circle"))),
                  div(
@@ -307,7 +307,7 @@ diversity_tool$ui<-function(id){
                ),
                div(id=ns("isp_on"),
                    box_caret(
-                     ns("box3"),inline=F,
+                     ns("box3_isp"),inline=F,
                      color="#374061ff",
                      title="Model Setup",
                      div(

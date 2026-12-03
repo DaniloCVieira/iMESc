@@ -532,9 +532,10 @@ shp_help<-function(){
       div(HTML(paste0(strong(".shx --")," The index file that stores the index of the feature geometry; required."))),
 
       div(HTML(paste0(strong(".dbf --")," The dBASE table that stores the attribute information of features; required."))),
+      div(HTML(paste0(strong(".prj --")," The coordinate reference system (CRS) of the shapes; strongly recommended. Without it the shapes have no CRS and cannot be matched with the coordinates of the Datalist."))),
       div(HTML(paste0(hr()))),
       div(HTML(paste0(em(
-        "Each file must have the same prefix, for example, basin.shp, basin.shx, and basin.dbf"
+        "Each file must have the same prefix, for example, basin.shp, basin.shx, basin.dbf and basin.prj"
       ))))))
 }
 

@@ -6351,7 +6351,7 @@ tool2_tab8$ui<-function(id){
                       4,class="mp0",
 
                       div(
-                        numericInput(ns("st_simplify"),span("Simplify:",tipright('Tolerance used to simplify the shapes in the plot, for faster drawing (in metres for longitude/latitude shapes). It affects only the plot: the saved shape is not simplified.')),value=NA,step=0.01),
+                        numericInput(ns("st_simplify"),span("Simplify:",tipright('Tolerance used to simplify the shapes in the plot, for faster drawing: in metres for longitude/latitude shapes, in the units of the CRS otherwise. The default is 0.05% of the diagonal of the shape extent. It affects only the plot: the saved shape is not simplified.')),value=NA,step=0.01),
                         uiOutput(ns('filter_features')),
                         pickerInput(
                           ns("crop_shapes"),
@@ -7158,22 +7158,19 @@ tool2_tab8$server<-function(id,vals){
       res<-rbind(res,new_shape_limts)
       res
     })
-    get_tolerance <- function(shp, fraction = 50) {
-      # Verificar se a unidade do sistema de coordenadas é adequada
-
-
-      # Obter as dimensões do bounding box do shapefile em metros
-      bbox <- st_bbox(shp)
-      width <- bbox$xmax - bbox$xmin
-      height <- bbox$ymax - bbox$ymin
-
-      # Calcular a área do bounding box
-      area <- width * height
-
-      # Calcular a tolerância como uma fração da área
-      tolerance <- sqrt(area) * fraction
-
-      return(tolerance)
+    # Default tolerance for st_simplify: a fraction of the bounding-box diagonal, in the unit that
+    # st_simplify uses: metres for longitude/latitude shapes (s2 on), the CRS unit otherwise.
+    # The degree extent is converted to metres (111.32 km per degree, longitude scaled by cos(latitude)).
+    get_tolerance <- function(shp, fraction = 1/2000) {
+      bbox <- sf::st_bbox(shp)
+      width <- as.numeric(bbox["xmax"] - bbox["xmin"])
+      height <- as.numeric(bbox["ymax"] - bbox["ymin"])
+      if (isTRUE(sf::st_is_longlat(shp))) {
+        lat <- mean(as.numeric(bbox[c("ymin","ymax")]))
+        width <- width * 111320 * cos(lat * pi / 180)
+        height <- height * 111320
+      }
+      sqrt(width^2 + height^2) * fraction
     }
 
     plot_shp_rect<-function(p,data,lims){
@@ -9217,7 +9214,7 @@ tool2_tab11$ui<-function(id){
                            value="nearest",
                            div(class="st-nav",
                                leak_warning("Leakage risk: nearest-neighbor values should only be used when neighboring values are available at prediction time. Distance-only features are safe.", tiphelp_icon(icon("plus"),"neighbor values can make model validation overly optimistic if they use values from observations that would not be known at prediction time, especially from the test set or future samples. Use them only when neighbor values are truly available. Distance-only features are safe because they use geometry only","right")),
-                               numericInput(ns("nearest_k"),tiphelp5("Neighbor rank","Use 1 for the closest neighbor, 2 for the second closest, and so on."),value=1,min=1,step=1),
+                               numericInput(ns("nearest_k"),tiphelp5("Neighbor rank","Use 1 for the closest site, 2 for the second closest, and so on. Ranks count distinct locations: a site sampled at several dates counts once, and its value is the mean of its observations. Empty when there are fewer other sites than the rank."),value=1,min=1,step=1),
                                checkboxInput(ns("nearest_value"),tiphelp5("Value","Create the selected variable value observed at the nearest neighbor. Avoid using this for response variables or unavailable predictors."),value=TRUE),
                                checkboxInput(ns("nearest_distance"),tiphelp5("Distance","Create distance to the nearest neighbor."),value=TRUE),
                                div(class="feature-actions save_changes",actionButton(ns("add_nearest"),span("Add",icon("plus"))))
@@ -9237,7 +9234,7 @@ tool2_tab11$ui<-function(id){
                                ),
                                radioButtons(ns("spatial_mode"),tiphelp5("Neighbors","Use k nearest neighbors or all neighbors inside a distance radius."),choices=c("k nearest"="knn","radius"="radius"),selected="knn",inline=TRUE),
                                div(id=ns("spatial_k_box"),
-                                   numericInput(ns("spatial_k"),tiphelp5("k","Number of nearest neighbors."),value=5,min=1,step=1)
+                                   numericInput(ns("spatial_k"),tiphelp5("k","Number of nearest sites (distinct locations). All observations of these sites enter the summary; with same time, only those of the same time step."),value=5,min=1,step=1)
                                ),
                                div(id=ns("spatial_radius_box"),
                                    numericInput(ns("spatial_radius"),tiphelp5("Radius","Distance radius, in the units of the coordinates (degrees for longitude/latitude)."),value=1,min=0,step=.1)
@@ -9261,7 +9258,7 @@ tool2_tab11$ui<-function(id){
                                ),
                                radioButtons(ns("anom_mode"),tiphelp5("Neighbors","Use k nearest neighbors or all neighbors inside a distance radius."),choices=c("k nearest"="knn","radius"="radius"),selected="knn",inline=TRUE),
                                div(id=ns("anom_k_box"),
-                                   numericInput(ns("anom_k"),tiphelp5("k","Number of nearest neighbors."),value=5,min=1,step=1)
+                                   numericInput(ns("anom_k"),tiphelp5("k","Number of nearest sites (distinct locations). All observations of these sites enter the summary."),value=5,min=1,step=1)
                                ),
                                div(id=ns("anom_radius_box"),
                                    numericInput(ns("anom_radius"),tiphelp5("Radius","Distance radius, in the units of the coordinates (degrees for longitude/latitude)."),value=1,min=0,step=.1)
@@ -9519,7 +9516,10 @@ tool2_tab11$server<-function(id,vals){
     # other_sites: spatial neighbours are other locations; observations at the same coordinates
     # (the same site at other times, or replicates) are not neighbours. The space-time lag keeps
     # them (other_sites=FALSE): the past of the site itself is part of its past neighbourhood.
-    neighbor_index<-function(i,dmat,mode="knn",k=5,radius=1,candidates=NULL,other_sites=TRUE){
+    # site: site id of each observation (site_ids()). With site ids, k counts distinct locations:
+    # all observations of the k nearest sites are returned, ordered by distance, so a site sampled at
+    # several dates counts once.
+    neighbor_index<-function(i,dmat,mode="knn",k=5,radius=1,candidates=NULL,other_sites=TRUE,site=NULL){
       idx<-seq_len(nrow(dmat))
       if(!is.null(candidates)) idx<-intersect(idx,candidates)
       idx<-setdiff(idx,i)
@@ -9533,7 +9533,18 @@ tool2_tab11$server<-function(id,vals){
       if(mode=="radius"){
         return(idx[dd<=radius])
       }
-      idx[order(dd)][seq_len(min(k,length(idx)))]
+      idx<-idx[order(dd)]
+      if(isTRUE(other_sites)&&!is.null(site)){
+        near_sites<-unique(site[idx])
+        near_sites<-near_sites[seq_len(min(k,length(near_sites)))]
+        return(idx[site[idx]%in%near_sites])
+      }
+      idx[seq_len(min(k,length(idx)))]
+    }
+
+    site_ids<-function(coords){
+      key<-paste(coords[,1],coords[,2])
+      match(key,unique(key))
     }
 
     summarize_neighbors<-function(x,idx,stat){
@@ -9551,13 +9562,14 @@ tool2_tab11$server<-function(id,vals){
       coords<-coords_matrix(dat)
       if(is.null(coords)) return(NULL)
       dmat<-dist_matrix(coords)
+      site<-site_ids(coords)
       tt<-if(isTRUE(same_time)) time_vector(dat) else NULL
       out<-setNames(vector("list",length(stats)),stats)
       for(stat in stats) out[[stat]]<-rep(NA_real_,nrow(dat))
       for(i in seq_len(nrow(dat))){
         candidates<-NULL
         if(!is.null(tt)) candidates<-which(tt==tt[i])
-        idx<-neighbor_index(i,dmat,mode,k,radius,candidates)
+        idx<-neighbor_index(i,dmat,mode,k,radius,candidates,site=site)
         for(stat in stats) out[[stat]][i]<-summarize_neighbors(x,idx,stat)
       }
       out
@@ -9567,13 +9579,17 @@ tool2_tab11$server<-function(id,vals){
       coords<-coords_matrix(dat)
       if(is.null(coords)) return(NULL)
       dmat<-dist_matrix(coords)
+      site<-site_ids(coords)
       val<-dist<-rep(NA_real_,nrow(dat))
       for(i in seq_len(nrow(dat))){
-        idx<-neighbor_index(i,dmat,"knn",k,1)
-        if(length(idx)){
-          idx1<-idx[length(idx)]
-          val[i]<-x[idx1]
-          dist[i]<-dmat[i,idx1]
+        idx<-neighbor_index(i,dmat,"knn",k,1,site=site)
+        # the k-th nearest site; NA when fewer than k other sites exist. A site with several
+        # observations (other dates or replicates) gives the mean of its values.
+        if(length(idx)&&length(unique(site[idx]))>=k){
+          idx_k<-idx[site[idx]==site[idx[length(idx)]]]
+          v<-x[idx_k]
+          val[i]<-if(all(is.na(v))) NA_real_ else mean(v,na.rm=TRUE)
+          dist[i]<-dmat[i,idx_k[1]]
         }
       }
       list(value=val,distance=dist)
@@ -13020,8 +13036,8 @@ tool4$ui<-function(id){
                          )
                      ),
                      div(style="display: flex",
-                         numericInput(ns("freqCut"),span("+ freqCut",tiphelp("Flag when the count of the most common value divided by the count of the second most common value is above this cutoff (default 95/5 = 19).","right")),value =95/5,min=0.1,max=1,step=.1),
-                         numericInput(ns("uniqueCut"),span("+ uniqueCut",tiphelp("Second condition: the percentage of distinct values (out of the number of observations) is below this cutoff (default 10). A variable is flagged when both conditions hold.","right")),value =10,min=0.1,max=1,step=.1),
+                         numericInput(ns("freqCut"),span("+ freqCut",tiphelp("Flag when the count of the most common value divided by the count of the second most common value is above this cutoff (default 95/5 = 19).","right")),value =95/5,min=1,step=1),
+                         numericInput(ns("uniqueCut"),span("+ uniqueCut",tiphelp("Second condition: the percentage of distinct values (out of the number of observations) is below this cutoff (default 10). A variable is flagged when both conditions hold.","right")),value =10,min=0,max=100,step=1),
                          div(id=ns('cut_nvz_btn'),class="save_changes",style="padding-top: 30px; padding-left: 5px",
                              actionButton(ns("cut_nvz"),"Cut >>")
                          )),

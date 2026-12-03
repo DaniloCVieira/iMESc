@@ -197,7 +197,25 @@ sl_algorithms_help<-list(
     figure="With the default caret settings the fit is close to linear on the toy data: the network underfits unless trained longer or with more units.",
     strengths=c("Allows deeper architectures than nnet."),
     cautions=c("Needs more data and training than single-layer networks; may underfit with the defaults, as in the figure.",
-               "Requires standardised predictors; no model-specific importance."))
+               "Requires standardised predictors; no model-specific importance.")),
+  rfGA=list(
+    name="Feature Selection using randomForest Genetic Algorithm",
+    library=c("caret","randomForest"),
+    how="Not a prediction model but a search for the subset of predictors that predicts best (caret::gafs with the rfGA functions). Each candidate subset is a string of 0/1, one per predictor. A population of subsets is evaluated by fitting a random forest to each one (fitness: out-of-bag accuracy, or RMSE for regression); the next generation is made by selection (fitter subsets are more often parents), crossover and mutation. To avoid an optimistic result, the whole search runs inside each resample: the left-out data give an external estimate that chooses the number of generations, and a final search on all the training data gives the selected predictors. Create Datalist keeps only these columns, to train any model with them.",
+    params=c(ntree="number of trees of each random forest.",
+             iters="number of generations of the search.",
+             popSize="number of subsets evaluated in each generation.",
+             pcrossover="probability that two parents exchange part of their predictors.",
+             pmutation="probability that a subset has one predictor switched on or off.",
+             elite="number of best subsets copied unchanged to the next generation.",
+             Resampling="cv, repeatedcv or boot, with the number of folds (or resamples) and repeats; each resample runs a complete search."),
+    strengths=c("Searches combinations of predictors, not one predictor at a time, so interacting predictors can be kept together.",
+                "The external resampling gives an honest estimate of the performance of the selected subset.",
+                "The result is a smaller Datalist that any algorithm can use."),
+    cautions=c("Slow: popSize x iters random forests in each resample, plus the final search. Start with small values.",
+               "With few generations the result depends on the random start; set a seed and compare runs.",
+               "The selected subset is optimal for random forests; other algorithms may prefer other predictors."),
+    varimp="the result is the selected subset itself; the random forest of the final subset gives the importance of its predictors.")
 )
 
 # schematic of each algorithm (inst/www/sl-schematics/<model>.png, made by
@@ -221,10 +239,11 @@ sl_schematic_captions<-c(
   nnet="Neural network: inputs feed one layer of sigmoid hidden units, then the output; weight decay penalises large weights and smooths the fit.",
   pcaNNet="PCA + network: predictors are replaced by the principal components that reach 99% of the variance, and a single-hidden-layer network is fitted to them.",
   monmlp="Monotone MLP: an ensemble of networks from random starts is averaged; a monotone (only increasing) constraint is possible but not set in iMESc.",
-  mlpML="Multi-layer perceptron: one to three hidden layers (layer1-layer3; 0 = unused), trained by back-propagation of the prediction error."
+  mlpML="Multi-layer perceptron: one to three hidden layers (layer1-layer3; 0 = unused), trained by back-propagation of the prediction error.",
+  rfGA="Genetic algorithm feature selection: subsets of predictors (0/1 strings) are scored by the out-of-bag performance of a random forest; selection, crossover and mutation produce the next generation, and the best subset is kept."
 )
 
-# models listed in the help picker: those offered in the Model selector (rfGA has its own section)
+# models listed in the help picker: those offered in the Model selector
 sl_help_models<-names(sl_algorithms_help)
 
 sl_overview_help<-function(){
@@ -258,6 +277,7 @@ sl_overview_help<-function(){
 sl_algorithm_page<-function(model,params=NULL,varimp=FALSE,library=NULL){
   h<-sl_algorithms_help[[model]]
   if(is.null(h)) return(div(em("No description available for this model.")))
+  if(!is.null(h$library)) library<-h$library
   par_items<-if(length(h$params)) lapply(names(h$params),function(p) tags$li(strong(p,":"),h$params[[p]])) else
     list(tags$li("No tuning parameters: the model is fitted once."))
   div(style="line-height: 1.45;",
@@ -267,18 +287,19 @@ sl_algorithm_page<-function(model,params=NULL,varimp=FALSE,library=NULL){
         div(style="text-align: center; margin: 6px 0 4px 0;",
             tags$img(src=paste0("imesc_www/sl-schematics/",model,".png"),style="max-width: 100%; height: auto;"),
             p(em(sl_schematic_captions[[model]]),style="font-size: 12px; color: #5f6b75; text-align: center; margin-top: 4px;")),
-      h4("On the toy data"),
-      div(style="text-align: center; margin: 6px 0 4px 0;",
-          tags$img(src=paste0("imesc_www/sl-algorithms/",model,".png"),style="max-width: 100%; height: auto;")),
-      p(em(h$figure," Toy data, the same for all algorithms (caret, 5-fold CV, tuneLength = 3, standardised predictors), so the figures can be compared."),style="font-size: 12px; color: #5f6b75; text-align: center;"),
-      h4("Tuning parameters"),
+      if(!is.null(h$figure)) tagList(
+        h4("On the toy data"),
+        div(style="text-align: center; margin: 6px 0 4px 0;",
+            tags$img(src=paste0("imesc_www/sl-algorithms/",model,".png"),style="max-width: 100%; height: auto;")),
+        p(em(h$figure," Toy data, the same for all algorithms (caret, 5-fold CV, tuneLength = 3, standardised predictors), so the figures can be compared."),style="font-size: 12px; color: #5f6b75; text-align: center;")),
+      h4(if(is.null(h$figure)) "Parameters" else "Tuning parameters"),
       tags$ul(par_items),
       h4("Strengths"),
       tags$ul(lapply(h$strengths,tags$li)),
       h4("Watch out"),
       tags$ul(lapply(h$cautions,tags$li)),
       p(strong("Variable importance: "),
-        if(isTRUE(varimp)) "the model has its own importance measure (Use Model in 2.4.1)." else
+        if(!is.null(h$varimp)) h$varimp else if(isTRUE(varimp)) "the model has its own importance measure (Use Model in 2.4.1)." else
           "no model-specific measure; 2.4.1 uses a model-independent measure, and the permutation importance (2.4.2) works for any model.")
   )
 }

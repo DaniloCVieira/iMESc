@@ -12083,7 +12083,7 @@ box_title<-function(...){
   div(...,class="box_title")
 }
 fs<-list()
-fs$ui <- function(id) {
+fs$ui <- function(id,help_id=NULL) {
   lab_resamling<-span(
     class="tip_html150",
     strong("Method:"),
@@ -12146,6 +12146,8 @@ fs$ui <- function(id) {
                ns('box_control1'),
                color="#c3cc74ff",
                title="Model Parameters",
+               # help_id: the model help of the parent module (About the algorithm / R documentation)
+               button_title=if(!is.null(help_id)) tiphelp_icon(actionLink(help_id,icon('fas fa-question-circle')),"About rfGA and its R documentation","right"),
                div(
 
 
@@ -13528,7 +13530,7 @@ sl_module$server<-function(id,vals){
     sl_validation$server('sl_validation',vals)
     output$fsga_ui<-renderUI({
       req(identical(vals$cmodel,"rfGA"))
-      fs$ui(ns("fsga"))
+      fs$ui(ns("fsga"),help_id=ns("model_help"))
     })
     fs_started<-reactiveVal(FALSE)
     observeEvent(vals$cmodel,{

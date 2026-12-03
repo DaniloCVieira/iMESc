@@ -99,6 +99,8 @@ model_varImp=SL_models$model_varImp
 models=SL_models$models
 train_functions=SL_models$train_functions
 train_functions2=SL_models$train_functions2
+# R documentation of rfGA in the model help: caret::gafs
+train_functions2$rfGA<-list(package="caret",topic="gafs")
 available_models<-SL_models$models
 
 jscode_screen<-'var dimension = [0, 0];

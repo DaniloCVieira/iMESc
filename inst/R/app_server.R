@@ -575,9 +575,7 @@ app_server<-server<-function(input, output, session) {
                             p(strong("Last update:"),last_update)
 
                           ),
-                          div(h5(strong("Technical Development Specifications:")),
-                              uiOutput("sys_info")
-                          ),
+                          uiOutput("sys_info"),
                           div(em("developed by Danilo C Vieira"))
 
 
@@ -586,7 +584,7 @@ app_server<-server<-function(input, output, session) {
           tabPanel(
             "Documentation",value="intro5",
             column(6, style="background: white",
-                   div("Access the complete documentation at",actionLink('imesc_help_link',HTML("iMESc<sup>help!</sup>")),"for detailed guides and support. It provides everything needed to effectively utilize iMESc."),
+                   div("Access the complete documentation at",tags$a(href="https://danilocvieira.github.io/iMESc_help",target="_blank",HTML("iMESc<sup>help!</sup>")),"for detailed guides and support. It provides everything needed to effectively utilize iMESc."),
                    #HTML("Access the complete documentation at <a href='https://danilocvieira.github.io/iMESc_help' target='_blank'>iMESc<sup>help!</sup></a> for detailed guides and support. It provides everything needed to effectively utilize iMESc."),
             )),
           tabPanel(
@@ -608,7 +606,9 @@ app_server<-server<-function(input, output, session) {
                     "Self-Organizing Maps"="video6",
                     "Hierarchical Clustering"="video7",
                     "K-Means"="video8",
+                    "Density-based clustering"="video13",
                     "Supervised Algorithms"="video9",
+                    "Validation schemes"="video14",
                     "Compare Models"="video10",
                     "Exchange Attributes"="video11",
                     "SHP toolbox"="video12"
@@ -1110,7 +1110,9 @@ app_server<-server<-function(input, output, session) {
            "video9"={'https://danilocvieira.github.io/iMESc_help/images/module08-supervised-algorithms.mp4'},
            "video10"={'https://danilocvieira.github.io/iMESc_help/images/module09-compare-models.mp4'},
            "video11"={'https://danilocvieira.github.io/iMESc_help/images/options-exchange-factors-variables.mp4'},
-           "video12"={'https://danilocvieira.github.io/iMESc_help/images/options-shp-toolbox.mp4'})
+           "video12"={'https://danilocvieira.github.io/iMESc_help/images/options-shp-toolbox.mp4'},
+           "video13"={'https://danilocvieira.github.io/iMESc_help/images/module06b-density-based-clustering.mp4'},
+           "video14"={'https://danilocvieira.github.io/iMESc_help/images/module08b-supervised-validation.mp4'})
   })
 
   output$videos<-renderUI({
@@ -1143,16 +1145,27 @@ app_server<-server<-function(input, output, session) {
                   p("The software may contain links to other websites or resources. The authors are not responsible for the availability of such external sites or resources, and do not endorse and are not responsible or liable for any content, advertising, products, or other materials on or available from such sites or resources.")
            ))
   })
+  # Home > Version: the environment iMESc is tested with (tested_with, z_global.R) and that of this
+  # session, read when the tab is shown (useful in bug reports)
   output$sys_info<-renderUI({
-    print(getwd())
-    sys_info<-readRDS('inst/www/sys_info.rds')
-    do.call('div',args=list(sys_info))
-  })
-  observeEvent(input$imesc_help_link_side,{
-    browseURL("https://danilocvieira.github.io/iMESc_help")
-  })
-  observeEvent(input$imesc_help_link,{
-    browseURL("https://danilocvieira.github.io/iMESc_help")
+    row<-function(label,value){
+      div(style="display: table-row",
+          div(style="display: table-cell; padding-right: 5px; text-align: right",strong(label)),
+          div(style="display: table-cell; color: #05668D;",value))
+    }
+    os<-utils::osVersion
+    if(is.null(os)) os<-R.version$os
+    div(
+      h5(strong("Developed and tested with:")),
+      div(style="display: table",
+          lapply(names(tested_with),function(i) row(paste0(i,":"),tested_with[[i]]))),
+      h5(strong("This session:"),style="margin-top: 15px"),
+      div(style="display: table",
+          row("R version:",paste(R.version$major,R.version$minor,sep=".")),
+          row("Operating system:",os),
+          row("Platform:",R.version$platform),
+          row("shiny:",as.character(utils::packageVersion("shiny"))))
+    )
   })
 
   validate_datatalist<-reactive({
@@ -1384,32 +1397,6 @@ output$module_sl_server<-renderUI({
   t1<-Sys.time()
   #print(t1-t0)
 
-  observeEvent(input$imesc_desktop_git,{
-    browseURL("https://github.com/DaniloCVieira/iMESc-Desktop")
-  })
-
-  observe({
-    req(grepl("iMESc-Desktop",getwd()))
-    # one request (FALSE when offline or when there is no newer release)
-    result<-check_version()
-    req(isTRUE(result))
-    current_version<-attr(result,"current")
-    latest_version<-attr(result,"latest")
-    showModal(
-      modalDialog(
-        title="iMESc ",
-        div(
-
-
-          div("A newer version of iMESc-Desktop is available:", embrown(latest_version)),
-          div("Downlod the new version in",
-              actionLink('imesc_desktop_git', "https://github.com/DaniloCVieira/iMESc-Desktop"),
-          ),
-        )
-      )
-    )
-
-  })
 
 
 

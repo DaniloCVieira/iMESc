@@ -186,7 +186,6 @@ install_imesc <- function(
     readxl = "1.4.3",
     vegan = "2.6.8",
     plot3D = "1.4.1",
-    httr = "1.4.7",
     gridExtra = "2.3",
     gplots = "3.2.0",
     NeuralNetTools = "1.5.3",

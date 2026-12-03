@@ -12372,12 +12372,17 @@ tool3$server <- function(id, vals = NULL){
         rng <- range(x, na.rm = TRUE)
 
         return(
+          # fixed width (the inline layout squeezed it), no thousands separator (years read 2,019)
+          # and unit steps when the values are whole numbers, e.g. years
           sliderInput(
             session$ns("time_numeric_range"),
             "Range:",
             min = rng[1],
             max = rng[2],
-            value = rng
+            value = rng,
+            step = if (all(x == round(x), na.rm = TRUE)) 1 else NULL,
+            sep = "",
+            width = "250px"
           )
         )
       }
@@ -13598,7 +13603,7 @@ tool5$server<-function(id,vals){
 
 
     observe({
-      shinyjs::toggle("transf_out",condition=isTRUE(input$scale)|input$transf!="None")
+      shinyjs::toggle("transf_out",condition=isTRUE(input$scale)||isTRUE(input$transf!="None"))
     })
     observe({
       shinyjs::toggle('tranf_ord_btn', condition=length(cur_transfs())==2)
@@ -13675,14 +13680,14 @@ tool5$server<-function(id,vals){
     observeEvent(list(input$scale,input$center),ignoreInit = T,{
 
       res<-if(isTRUE(input$scale)){
-        if(input$transf!="None"){
+        if(isTRUE(input$transf!="None")){
           c("Transf","Scale")
         } else{
           "Scale"
         }
 
       } else{
-        if(input$transf!="None"){
+        if(isTRUE(input$transf!="None")){
           c("Transf")
         } else{
           character(0)
@@ -13817,7 +13822,11 @@ tool5$server<-function(id,vals){
 
     })
     result_v5<-reactive({
-      if(isFALSE(input$scale)&input$transf=="None"){
+      # the picker can be empty while it is updated: treat it as "None" (an empty value made if() fail)
+      tr<-input$transf
+      req(length(tr)<=1)
+      if(!length(tr)||!nzchar(tr)) tr<-"None"
+      if(!isTRUE(input$scale)&&identical(tr,"None")){
         return(data())
       }
 

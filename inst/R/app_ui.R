@@ -252,7 +252,11 @@ app_ui<-ui<-function(request) {
 
               )
           )
-        )
+        ),
+        # link to the help site at the foot of the sidebar, written as in its title (Alata, "help!" as
+        # superscript); a plain link opens it in the user's browser (browseURL would open it on the server)
+        tags$a(class="imesc-help-side",href="https://danilocvieira.github.io/iMESc_help",target="_blank",
+               title="Open the iMESc help (user guide)",HTML("iMESc<sup>help!</sup>"))
       ),
       shinydashboard::dashboardBody(
 
@@ -484,10 +488,8 @@ Shiny.onInputChange('shiny_height',myHeight)
         ) ),
       footer=shinydashboardPlus::dashboardFooter(
         left=div(style="display: flex",
-                 div(style="width: 17%; display: inline-block; text-align: center",
-                     #HTML("<a href='https://danilocvieira.github.io/iMESc_help' target='_blank'>iMESc<sup>help!</sup></a>"),
-                     actionLink('imesc_help_link_side',HTML("iMESc<sup>help!</sup>"))
-                 ),
+                 # below the sidebar (its help link, .imesc-help-side, sits over this part of the footer)
+                 div(style="width: 17%; display: inline-block"),
 
                  div(style="width: 80%; display: inline-block; text-align: center",span(em("Version:"),paste0(version,';'),em("Last update:"),last_update)),
                  # footer buttons and the contact (fixed at the right end, see .footer_buttons)

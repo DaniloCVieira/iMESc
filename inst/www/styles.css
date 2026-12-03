@@ -1361,6 +1361,31 @@ padding-bottom: 2px;
 footer.main-footer a {
 color: white;
 }
+/* iMESc help link at the foot of the sidebar, centred on its width (17%); inside the sidebar, so it is not
+   covered by it (the sidebar is drawn over the left end of the footer) */
+.main-sidebar a.imesc-help-side {
+position: fixed;
+left: 8.5%;
+transform: translateX(-50%);
+bottom: 1px;
+z-index: 10;
+font-family: 'Alata', sans-serif;
+font-size: 16px;
+color: white;
+white-space: nowrap;
+}
+.main-sidebar a.imesc-help-side sup {
+font-size: 60%;
+top: -0.7em;
+color: #cfe8f2;
+}
+.main-sidebar a.imesc-help-side:hover {
+text-decoration: none;
+color: #cfe8f2;
+}
+.sidebar-mini.sidebar-collapse .main-sidebar a.imesc-help-side {
+display: none;
+}
 .footer_buttons {
 font-size: 12px;
 position: fixed;

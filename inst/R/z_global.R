@@ -46,6 +46,8 @@ local({
 
 
 version<-"1.0.4"
+# environment where iMESc is developed and tested (Home > Version); update it with R
+tested_with<-c("R version"="4.6.1","Operating system"="Windows 11 x64")
 SL_models<-readRDS("inst/www/SL_models.rds")
 # kernlab::predict fails for a gausspr classifier when newdata has more rows than the training data
 # ("subscript logical too long" in votematrix): predict the classes in blocks of at most n_train rows.
@@ -162,7 +164,6 @@ transf_df<-list(
 mytips<-paste0(do.call(paste0,args=list("'",lapply(transf_df,function(x) x$tooltip), sep="'")),collapse=",")
 
 
-source("inst/www/check_version_desktop.R")
 source("inst/www/funs_ordination_plot.R")
 source('inst/www/funs_texts.R')
 source("inst/www/funs_pre_treat.R")

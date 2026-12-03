@@ -211,7 +211,9 @@ nadata<-function(data,na_method,k=NULL, data_old=NULL,data_name=NULL,attr="Numer
     attr(pred,"group_info")<-list(group=group_name,mode=group_mode,ref_level=ref_level)
   }
   rownames(pred)<-rownames(data)
-  attr(pred,"xy")<-data.frame(cbind(x,y))
+  # positions (row name, column name) of the imputed cells
+  na_pos<-which(as.matrix(fi),arr.ind=TRUE)
+  attr(pred,"xy")<-data.frame(x=rownames(data)[na_pos[,1]],y=colnames(data)[na_pos[,2]])
   attr(pred,"data0")<-data
 
 

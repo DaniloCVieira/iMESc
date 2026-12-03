@@ -2482,7 +2482,7 @@ tool1$server <- function(id, vals) {
 #  6 Edit model names        12 Outlier Handling
 tool2_menu_tabs<-function(){
   tip<-function(name,title){
-    span(name,icon("fas fa-question-circle",class="text-info",`data-toggle`="tooltip",`data-placement`="right",title=title))
+    span(name,tiphelp(title,"right"))
   }
   tabs<-append(tool2_tabs,list(tip("Spatio-temporal Features","Create spatial and spatio-temporal predictors from Numeric-, Coords-, and Temporal-Attributes.")),after=10)
   tabs<-append(tabs,list(tip("Outlier Handling","Detect, inspect and treat outliers (univariate, temporal and multivariate methods).")),after=11)
@@ -14087,9 +14087,10 @@ tool6$server<-function(id,vals){
       df<-r_imp
       xy<-attr(r_imp,"xy")
       df<-data.frame(df)
-      df<-df[xy$x,xy$y]
-      y<-which(colnames(df)%in%xy$y)+1
-      x<-which(rownames(df)%in%xy$x)
+      # rows and columns with imputed cells, in the order of the data; one highlighted cell per imputed value
+      df<-df[rownames(df)%in%xy$x,colnames(df)%in%xy$y,drop=FALSE]
+      x<-match(xy$x,rownames(df))
+      y<-match(xy$y,colnames(df))+1
 
       res<-div(
         uiOutput(session$ns("data_was_inputed")),

@@ -111,12 +111,10 @@ option_names<-{
     "Delete Datalist"
   )
 }
+# help-tip tooltips are attached to the body: inside the scrolling Options menu a Bootstrap
+# tooltip made the scroll bar appear and disappear, so it never stayed open
 get_tips<-function(tips){
-  lapply(tips,function(title){
-    span(icon("fas fa-question-circle", class="text-info", `data-toggle`="tooltip", `data-placement`="right", title=title)
-    )
-
-  })
+  lapply(tips,function(title) tiphelp(title,"right"))
 }
 option_tips<-get_tips(option_tips)
 

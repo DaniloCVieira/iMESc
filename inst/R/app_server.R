@@ -710,6 +710,63 @@ app_server<-server<-function(input, output, session) {
               style="padding: 10px; font-size: 12px",
               div(
                 class = "news-card news-card-green",
+                div(class = "news-date", "3 December 2026"),
+                h4(icon("book-open"), " Help for each supervised algorithm"),
+                div("The help of ", strong("Supervised Algorithms"), " has an overview of the module and one page per algorithm: how it works, a schematic, its result on the same toy data, the tuning parameters, strengths, cautions and a link to its R documentation (including rfGA)."),
+                div("The SOM has an overview help next to the module title, and its suggested grid size now follows Vesanto et al. (2000): the ratio of the sides comes from the PCA eigenvalues of the training data.")
+              ),
+              div(
+                class = "news-card news-card-blue",
+                div(class = "news-date", "2 December 2026"),
+                h4(icon("circle-question"), " Revised in-app help"),
+                div("The help windows of the pre-processing tools, supervised validation, SOM, hierarchical clustering, k-means, density-based clustering, spatial tools, diversity, descriptive tools and Compare Models were rewritten, starting from the concepts and with explanatory figures.")
+              ),
+              div(
+                class = "news-card news-card-orange",
+                div(class = "news-date", "2 December 2026"),
+                h4(icon("object-group"), " Merge Datalists keeps every attribute"),
+                div("Merge Datalists now merges the Temporal-Attribute and keeps the factors and coordinates of every merged Datalist (before, those of the first Datalist were used).")
+              ),
+              div(
+                class = "news-card news-card-green",
+                div(class = "news-date", "30 November 2026"),
+                h4(icon("calculator"), " Classic Statistics"),
+                div("A new tool, ", strong("Options > 15. Classic Statistics",.noWS="after"), ", runs classic tests on the Numeric- and Factor-Attributes of a Datalist, with tables, plots and an interpretation of the results."),
+                div("Parametric: assumptions, t tests, ANOVA, correlation, regression and GLM. Non-parametric: two groups, several groups, rank correlation and contingency tables. Multivariate: PERMANOVA, ANOSIM and Mantel.")
+              ),
+              div(
+                class = "news-card news-card-blue",
+                div(class = "news-date", "30 November 2026"),
+                h4(icon("map"), " Time filter and Grid Maps panels"),
+                div("In Spatial Tools, maps can be filtered by a date range of the Temporal-Attribute, and ", strong("Grid Maps"), " builds its panels from the levels of a factor or from time periods (e.g. seasons), with editable subtitles, the same colours in every map and a layout preview.")
+              ),
+              div(
+                class = "news-card news-card-orange",
+                div(class = "news-date", "24-30 November 2026"),
+                h4(icon("timeline"), " Reuse of validation folds"),
+                div("Spatial (24 November), temporal and spatiotemporal (30 November) folds can be saved in the Factor-Attribute and used again in other models, so that models trained on the same Datalist are compared with the same splits.")
+              ),
+              div(
+                class = "news-card news-card-green",
+                div(class = "news-date", "24 November 2026"),
+                h4(icon("map-location-dot"), " Spatial autocorrelation"),
+                div("Spatial Tools has a new ", strong("Autocorrelation"), " tab: global Moran's I, Local Moran (LISA) cluster maps and correlograms, with the spatial weights chosen by the user.")
+              ),
+              div(
+                class = "news-card news-card-blue",
+                div(class = "news-date", "24 November 2026"),
+                h4(icon("draw-polygon"), " Shapefiles as Base and Layer shapes"),
+                div("Base and Layer shapes accept the files of a shapefile as well as .rds files, in Create Datalist and in the Data Bank.")
+              ),
+              div(
+                class = "news-card news-card-orange",
+                div(class = "news-date", "23-24 November 2026"),
+                h4(icon("image"), " Figure downloads"),
+                div("Figure downloads show a preview, remember the size, scale text, points and lines of every plot with the point size, and offer JPEG. Map downloads include the background tiles."),
+                div("The SOM network plot now replays the real training of the model, from the starting codebook.")
+              ),
+              div(
+                class = "news-card news-card-green",
 
                 div(
                   class = "news-date",
@@ -725,7 +782,7 @@ app_server<-server<-function(input, output, session) {
                   "A new ",
                   strong("Density-based clustering"),
                   " module was added to ",
-                  strong("Unsupervised Algorithms"),
+                  strong("Unsupervised Algorithms",.noWS="after"),
                   ". It finds groups separated by low-density regions, without setting the number of clusters, and marks isolated points as noise."
                 ),
 
@@ -831,6 +888,12 @@ app_server<-server<-function(input, output, session) {
                 class = "news-card",
 
                 div(
+                class = "news-card news-card-green",
+                div(class = "news-date", "8 October 2026"),
+                h4(icon("fill-drip"), " Imputation by group and Exchange Attributes"),
+                div("Data imputation can impute by group, with the grouping factor taken from the same or from another Datalist, and ", strong("Exchange Attributes"), " moves columns between the Numeric- and the Factor-Attribute.")
+              ),
+              div(
                   class = "news-date",
                   "3 September 2026"
                 ),
@@ -890,7 +953,7 @@ app_server<-server<-function(input, output, session) {
 
                 div(
                   "The example data menu now includes ",
-                  strong("FZA satellite temporal data"),
+                  strong("FZA satellite temporal data",.noWS="after"),
                   ", a temporal dataset from the Foz do Amazonas region."
                 ),
 
@@ -935,9 +998,9 @@ app_server<-server<-function(input, output, session) {
 
                 div(
                   "New preprocessing tools can create temporal and spatio-temporal predictors from ",
-                  strong("Numeric-Attribute"),
+                  strong("Numeric-Attribute",.noWS="after"),
                   ", ",
-                  strong("Coords-Attribute"),
+                  strong("Coords-Attribute",.noWS="after"),
                   ", and ",
                   strong("Temporal-Attribute"),
                   " information."
@@ -988,7 +1051,7 @@ app_server<-server<-function(input, output, session) {
 
                 div(
                   "Spatial block cross-validation was implemented in the ",
-                  strong("Unsupervised Algorithms"),
+                  strong("Supervised Algorithms"),
                   " menu, inside the ",
                   strong("Resampling"),
                   " box."

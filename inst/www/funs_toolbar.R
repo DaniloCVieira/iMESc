@@ -72,7 +72,7 @@ rowCallback_colored <- function(df, coords) {
   })
   # Collapse the JavaScript snippets into a single string
   jsCodeStr <- paste(jsCode, collapse = "\n    ")
-  rowCallback=JS(sprintf("function(row, data, index) {\n    %s\n  }", jsCodeStr))
+  rowCallback=DT::JS(sprintf("function(row, data, index) {\n    %s\n  }", jsCodeStr))
   rowCallback
 }
 

@@ -65,7 +65,7 @@ tool2_tab12$ui<-function(id){
       column(8,class="mp0",
              box_caret(ns("out_results"),title="Results",
                        button_title=span(actionLink(ns("down_plot"),span("Download plot",icon("fas fa-download"))),
-                                         actionLink(ns("down_table"),span("Download table",icon("fas fa-table")),style="margin-left: 10px")),
+                                         actionLink(ns("down_table"),span("Download table",icon("fas fa-table")))),
                        button_title2=radioGroupButtons(ns("view"),NULL,c("Summary"="summary","Plots"="plots","Flagged values"="flags","Preview"="preview")),
                        div(
                          uiOutput(ns("status")),
@@ -74,7 +74,7 @@ tool2_tab12$ui<-function(id){
                              div(id=ns("plot_vars_box"),
                                  pickerInput_fromtop(ns("plot_vars"),"Variables:",choices=NULL,multiple=TRUE,width="220px",
                                                      options=shinyWidgets::pickerOptions(actionsBox=TRUE,liveSearch=TRUE,selectedTextFormat="count > 2"))),
-                             numericInput(ns("base_size"),"Base size:",value=12,min=6,step=1,width="90px")),
+                             div(style="flex: none; width: 160px",numericInput(ns("base_size"),"Base size:",value=12,min=6,step=1,width="160px"))),
                          uiOutput(ns("results_ui"))
                        ))
       )
@@ -336,6 +336,9 @@ tool2_tab12$server<-function(id,vals){
     })
     observe({
       shinyjs::toggle("plot_opts",condition=identical(input$view,"plots"))
+      # one download link at a time (both do not fit in the title bar): plot in Plots, table in the other views
+      shinyjs::toggle("down_plot",condition=identical(input$view,"plots"))
+      shinyjs::toggle("down_table",condition=!identical(input$view,"plots"))
       r<-result()
       shinyjs::toggle("plot_vars_box",condition=!is.null(r)&&identical(r$type,"univariate")&&!isTRUE(input$plot_type%in%c("count","heat")))
     })
@@ -9152,7 +9155,7 @@ tool2_tab11<-list()
 tool2_tab11$ui<-function(id){
   ns<-NS(id)
   nav_tip<-function(label, help){
-    span(label,span(style="margin-left:4px; font-size:12px;",tiphelp(help,"right")))
+    span(style="white-space: nowrap;",label,span(style="margin-left:4px; font-size:12px;",tiphelp(help,"right")))
   }
   leak_warning<-function(text,...){
     div(
@@ -9167,7 +9170,7 @@ tool2_tab11$ui<-function(id){
         div(style="position: fixed; right: 80vw;top: 50px ",
             actionButton(ns("exit_tool11"), label = NULL, icon = icon("times"), style = "padding: 0px; font-size: 15px; width: 20px; height: 20px;background: Brown; color: white; border: 0px;")),
         tags$style(HTML("
-          .tool2_tab11 .st-nav { background: whitesmoke; padding: 8px; overflow-y: scroll; height: 200px; }
+          .tool2_tab11 .st-nav { background: whitesmoke; padding: 8px; overflow-y: scroll; overflow-x: hidden; height: 200px; }
           .tool2_tab11 .feature-subtitle { font-weight: 700; margin: 4px 0 6px 0; }
         ")),
         div(class="tool2_tab11",
@@ -9207,7 +9210,7 @@ tool2_tab11$ui<-function(id){
                      color="#c3cc74ff",
                      div(
                        navlistPanel(
-                         widths=c(3,9),
+                         widths=c(4,8),
                          well=FALSE,
                          selected="nearest",
                          tabPanel(

@@ -4,6 +4,14 @@
 
 # Application server
 app_server<-server<-function(input, output, session) {
+  # anonymous usage statistics (funs_usage_stats.R): one count per run, sent after the page is
+  # shown (a slow or absent connection never delays the app); turned off in Home > Version
+  session$onFlushed(function(){
+    if(is.null(usage_stats_done$sent)){
+      usage_stats_done$sent<-TRUE
+      usage_stats_send()
+    }
+  },once=TRUE)
 # Load required packages and update the loading message to indicate progress.
 
   session$sendCustomMessage("update_loading_message", "initializing packages...")
@@ -1164,8 +1172,24 @@ app_server<-server<-function(input, output, session) {
           row("R version:",paste(R.version$major,R.version$minor,sep=".")),
           row("Operating system:",os),
           row("Platform:",R.version$platform),
-          row("shiny:",as.character(utils::packageVersion("shiny"))))
+          row("shiny:",as.character(utils::packageVersion("shiny")))),
+      h5(strong("Usage statistics:"),style="margin-top: 15px"),
+      uiOutput("usage_stats_status")
     )
+  })
+  output$usage_stats_status<-renderUI({
+    vals$usage_stats_choice
+    if(usage_stats_disabled()) return(div(em("Not sent from this copy (git clone, server, Docker or IMESC_NO_STATS).")))
+    on<-!isFALSE(usage_stats_read()$consent)
+    div(
+      span(style="color: #05668D;",if(on) "on" else "off"),
+      actionLink("usage_stats_toggle",if(on) "turn off" else "turn on",style="margin-left: 8px"),
+      div(em(usage_stats_text),style="max-width: 600px; font-size: 12px; color: #555555")
+    )
+  })
+  observeEvent(input$usage_stats_toggle,{
+    usage_stats_set_consent(isFALSE(usage_stats_read()$consent))
+    vals$usage_stats_choice<-Sys.time()
   })
 
   validate_datatalist<-reactive({

@@ -34,7 +34,7 @@ tool2_tab12$ui<-function(id){
                          pickerInput_fromtop(ns("method"),
                                              span("Method:",tiphelp_icon(actionLink(ns("method_help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 5px; font-size: 13px;"),"Click for more details","right")),
                                              choices=out_method_choices,selected="mad"),
-                         uiOutput(ns("method_help")),
+                         uiOutput(ns("method_help_text")),
                          div(id=ns("k_box"),numericInput(ns("k"),"k:",value=3.5,min=0,step=0.5)),
                          div(id=ns("q_box"),style="display: flex; gap: 8px",
                              numericInput(ns("q1"),tiphelp5("Lower quartile:","Use 0.25 and 0.75 for the classical Tukey fences."),value=0.25,min=0,max=1,step=0.05,width="120px"),
@@ -204,7 +204,8 @@ tool2_tab12$server<-function(id,vals){
       shinyjs::toggle("maha_box",condition=m%in%out_multivariate)
       shinyjs::toggle("direction_box",condition=!m%in%out_multivariate)
     })
-    output$method_help<-renderUI({
+    # not output$method_help: that is the id of the help link of Method
+    output$method_help_text<-renderUI({
       txt<-switch(input$method%||%"mad",
                   iqr="Flags values below Q1 - k IQR or above Q3 + k IQR. k = 1.5: mild outliers; k = 3: extreme outliers.",
                   z="Flags values more than k standard deviations from the mean. Assumes approximate normality.",
@@ -1363,10 +1364,11 @@ tool1$server <- function(id, vals) {
         name = "drivers_fza",
         paired_name = "chl_fza",
         datalist_label = "drivers_fza/chl_fza",
-        numeric_label = "environmental drivers and chlorophyll-a (CHL) from Foz do Amazonas, Brazil",
-        factor_label = "season, rainfall period, Amazon discharge phase and shelf zone, for both Datalists",
-        coords_label = "satellite pixel coordinates from Foz do Amazonas, for both Datalists",
-        time_label = "temporal attribute for the satellite time series, for both Datalists",
+        # one line each (the boxes have a fixed height; a second line overlapped the next label)
+        numeric_label = "drivers and chlorophyll-a from Foz do Amazonas, Brazil",
+        factor_label = "season, rainfall, discharge phase and shelf zone",
+        coords_label = "satellite pixel coordinates for both Datalists",
+        time_label = "monthly dates (Date) for both Datalists",
         base_shape_label = "base shape of Foz do Amazonas, for both Datalists",
         layer_shape_label = "layer shape of Foz do Amazonas, for both Datalists",
         numeric_path = "inst/www/drivers_fza.csv",
@@ -6268,7 +6270,7 @@ tool2_tab8$ui<-function(id){
   div(class="tool_box8",
       # actionLink(ns("save_bug"),"save bug"),
       div(
-        div(class="needed",id="fade",
+        div(class="needed",id="fade_shp",
             div(
               div(style="position: fixed; right: 80vw;top: 50px ",
                   actionButton(ns("exit_tool8"), label = NULL, icon = icon("times"), style = "padding: 0px; font-size: 15px; width: 20px; height: 20px;background: Brown; color: white; border: 0px;"))
@@ -10931,7 +10933,7 @@ tool2_tab15$ui<-function(id){
                            div(
                                pickerInput_fromtop(ns("pm_disp"),tiphelp5("PERMDISP:","Test of the homogeneity of multivariate dispersions among the levels of a factor (Anderson 2006). PERMANOVA is sensitive to differences in dispersion, especially in unbalanced designs."),choices=c("None"="none")),
                                pickerInput_fromtop(ns("pm_disp_type"),"Deviations from:",choices=c("Centroid"="centroid","Spatial median"="median"))),
-                           checkboxInput(ns("pm_f2"),tiphelp5("Pseudo-F2 (heterogeneous dispersions)","Modified pseudo-F of Anderson et al. (2017) that tests the centroids allowing different dispersions (one fixed factor)."),value=FALSE))),
+                           checkboxInput(ns("pm_pseudo_f2"),tiphelp5("Pseudo-F2 (heterogeneous dispersions)","Modified pseudo-F of Anderson et al. (2017) that tests the centroids allowing different dispersions (one fixed factor)."),value=FALSE))),
                        tabPanel("2. ANOSIM",value="ao",
                                 cs_tab_ui(ns,"ao",
                                           pickerInput_fromtop(ns("ao_vars"),tiphelp5("Variables:","Numeric-Attribute variables of the Datalist (e.g. species abundances) used to compute the distances."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
@@ -11380,7 +11382,7 @@ tool2_tab15$server<-function(id,vals){
       withProgress(message="Running PERMANOVA...",value=0.5,{
         run("pm",cs_permanova(d[,v,drop=FALSE],dsg,factors,cov,input$pm_dist%||%"bray",input$pm_transf%||%"none",input$pm_ss%||%"III",
                               input$pm_method%||%"reduced",max(99,round(input$pm_perm%||%999)),input$pm_seed,isTRUE(input$pm_mc),
-                              isTRUE(input$pm_sumzero),pair,within,disp,input$pm_disp_type%||%"centroid",isTRUE(input$pm_f2),alpha(),
+                              isTRUE(input$pm_sumzero),pair,within,disp,input$pm_disp_type%||%"centroid",isTRUE(input$pm_pseudo_f2),alpha(),
                               exclude=input$pm_excl))
       })
     })
@@ -15469,7 +15471,7 @@ pp_data$ui<-function(id){
       div(
         div(class="half-drop",
             div(style="display: flex",
-                uiOutput(ns('data_upload'))
+                uiOutput(ns('data_upload_ui'))
             )
         ),
 
@@ -15485,7 +15487,8 @@ pp_data$ui<-function(id){
 pp_data$server<-function(id,vals){
   moduleServer(id,function(input, output,session){
 
-    output$data_upload<-renderUI({
+    # the output is data_upload_ui: data_upload is the id of the select inside it
+    output$data_upload_ui<-renderUI({
       selectInput(session$ns("data_upload"),NULL,choices=names(vals$saved_data), selected=vals$cur_data, width="250px")
     })
 
@@ -16093,7 +16096,7 @@ pre_process$server<-function(id, vals){
     })
     tool1$server("tool1",vals)
     observeEvent(input$last_btn,{
-      if(input$last_btn=="fade"){
+      if(input$last_btn%in%c("fade","fade_shp")){
         updateNavbarPage(session,"toolbar-radio_cogs", selected="tool_close")
         shinyjs::hide(selector=".fade_panel2")
       }

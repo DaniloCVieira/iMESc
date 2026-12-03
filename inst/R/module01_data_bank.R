@@ -374,8 +374,9 @@ databank_module$server <- function(id, vals) {
 
     output$summary_attr <- renderUI({
       req(get_download_data())
+      # not ns("summary_attr"): that is the id of the output itself
       div(
-        id = ns("summary_attr"),
+        id = ns("summary_attr_box"),
         style = "display: flex;gap: 1px; align-items: flex-end",
         div(class = "icon_summary", span("rows:"), uiOutput(ns("nrows"))),
         div(class = "icon_summary", span("columns:"), uiOutput(ns("ncols"))),
@@ -652,7 +653,12 @@ databank_module$server <- function(id, vals) {
         data
       },
       extensions = c("FixedColumns", "FixedHeader"),
-      options = dt_opts_fixed,
+      # numbers shown with 7 significant digits, as R prints them (display only: the data, the
+      # sorting and the cell editor keep the full values)
+      options = c(dt_opts_fixed, list(columnDefs = list(list(
+        targets = "_all",
+        render = DT::JS("function(data, type) {return type === 'display' && typeof data === 'number' ? String(Number(data.toPrecision(7))) : data;}")
+      )))),
       rownames = TRUE,
       class = "cell-border compact stripe",
       editable = TRUE

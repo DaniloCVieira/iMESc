@@ -165,6 +165,9 @@ mytips<-paste0(do.call(paste0,args=list("'",lapply(transf_df,function(x) x$toolt
 
 
 source("inst/www/funs_ordination_plot.R")
+source("inst/www/funs_usage_stats.R")
+# runs counted in this R process (one per run, not per browser session)
+usage_stats_done<-new.env()
 source('inst/www/funs_texts.R')
 source("inst/www/funs_pre_treat.R")
 source("inst/www/funs_sominter.R")

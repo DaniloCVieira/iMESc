@@ -4756,7 +4756,7 @@ spatial_size_evaluation$ui<-function(id,cvsp_params){
                        checkboxInput(ns("cvsp_hexagon2"),span("Hexagonal spatial blocks"),value=cvsp_params$hexagon2),
                        numericInput(ns("cvsp_group2"),span("Groups:",tiphelp("For regression, this defines the number of quantile-based groups used during resampling. The sample is split into groups based on percentiles, and sampling is performed within these groups. This helps preserve the distribution of the response variable across folds.")),value=cvsp_params$group2,min=2,step=1),
                        numericInput(ns("cvsp_iteration2"),span("Iterations:",tipright("Number of random allocation attempts used to find a suitable fold distribution. Larger values may improve fold balance, but increase computation time.")),value=cvsp_params$iteration2,min=1,step=1),
-                       numericInput(ns("cvsp_seed2"),span("Seed:",tipright("Random seed used to make the size evaluation reproducible.")),value=cvsp_params$seed2,step=1),
+                       numericInput(ns("cvsp_seed2"),span("Seed:",tipright("Random seed used to make the size evaluation reproducible (default 123). Leave it empty for a random seed: the allocation of the blocks to the folds, and so the Best Block Size, may then change between runs.")),value=cvsp_params$seed2,step=1),
                        div(align="right",actionButton(ns("run_size_eval"),"Run size evaluation",class="btn-primary"))
                      )
            )),
@@ -4815,17 +4815,25 @@ spatial_size_evaluation$server<-function(id,vals,cvsp_params,result_cvsp_sizeeva
 
     output$cvsp_sizeeval_summary<-DT::renderDT({
       req(!is.null(result_cvsp_sizeeval()$summary))
+      summ<-result_cvsp_sizeeval()$summary
+      # the warning and error texts wrap inside a wider column instead of being clipped
+      # (targets: the row names are column 0)
+      wrap_cols<-which(colnames(summ)%in%c("warning","error"))
+      wrap_defs<-lapply(wrap_cols,function(i) list(
+        targets=i,width="320px",
+        render=DT::JS("function(data,type){if(type==='display'&&data!==null&&data!==''){return '<div style=\"white-space: normal; min-width: 320px; line-height: 1.2;\">'+data+'</div>';}return data;}")
+      ))
       DT::datatable(
-        result_cvsp_sizeeval()$summary,
+        summ,
         extensions=c("FixedColumns"),
         rownames=TRUE,
         class="nowrap compact",
         width="100%",
         options=list(
           dom="t",paging=FALSE,info=FALSE,ordering=TRUE,autoWidth=FALSE,
-          scrollX=TRUE,scrollY="120px",scrollCollapse=TRUE,
+          scrollX=TRUE,scrollY="160px",scrollCollapse=TRUE,
           fixedColumns=list(leftColumns=2,rightColumns=0),
-          columnDefs=list(list(width="70px",targets=0),list(width="90px",targets=1),list(width="90px",targets=2))
+          columnDefs=c(list(list(width="70px",targets=0),list(width="90px",targets=1),list(width="90px",targets=2)),wrap_defs)
         ),
         callback=DT::JS(
           "setTimeout(function(){",
@@ -4845,6 +4853,15 @@ spatial_size_evaluation$server<-function(id,vals,cvsp_params,result_cvsp_sizeeva
       div(
         style="padding-top: 10px",
         if(length(result_cvsp_sizeeval())>0) div(strong("Best Block Size: "),result_cvsp_sizeeval()$best_result$size,em("meters")),
+        if(length(result_cvsp_sizeeval())>0){
+          seed_used<-result_cvsp_sizeeval()$seed
+          div(style="font-size: 12px; color: #555",
+              if(length(seed_used)&&!is.na(seed_used)){
+                paste0("Seed: ",seed_used," (the same inputs give the same result).")
+              } else{
+                "Seed: none (random). The Best Block Size may change between runs; enter a seed to make it reproducible."
+              })
+        },
         if(!is.null(wars)) div(class="alert_warning",style="padding: 2px",lapply(wars,div)),
         if(!is.null(errs)) div(class="alert alert-danger",role="alert",icon("triangle-exclamation"),lapply(errs,div)),
         if(length(result_cvsp_sizeeval())>0){
@@ -4910,9 +4927,15 @@ spatial_size_evaluation$server<-function(id,vals,cvsp_params,result_cvsp_sizeeva
           showNotification("The response (Y) has missing values: remove them before creating the spatial CV scheme.",type="error")
           return()
         }
+        # the spatial autocorrelation (range of the block sizes) is estimated on Y itself, not on
+        # its quantile groups
+        sf_dat$y_numeric<-y
         sf_dat$y<-cut(y,unique(quantile(y,probs=seq(0,1,length.out=input$cvsp_group2))),include.lowest=TRUE)
       }
+      regression<-isTRUE(y_is_numeric())
       res_size<-tryCatch(size_evaluation(
+        regression=regression,
+        autocor_column=if(!is.null(sf_dat$y_numeric)) "y_numeric" else NULL,
         sf_dat=sf_dat,
         column="y",
         k=input$cvsp_k2,
@@ -5657,7 +5680,8 @@ sl_validation$server<-function(id,vals){
       hexagon2 = TRUE,
       group2 = 5,
       iteration2 = 100,
-      seed2 = NA
+      # default seed: the size evaluation gives the same Best Block Size at each run
+      seed2 = 123
     )
     cvst_params <- reactiveValues(
       k_spat = 2,
@@ -5685,7 +5709,7 @@ sl_validation$server<-function(id,vals){
       hexagon2 = TRUE,
       group2 = 5,
       iteration2 = 100,
-      seed2 = NA
+      seed2 = 123
     )
 
 
@@ -5901,6 +5925,9 @@ sl_validation$server<-function(id,vals){
         showNotification(paste("The folds could not be used:",conditionMessage(res)),type="error",duration=10)
         return(NULL)
       }
+      if(!is.null(args$y_train)&&is.numeric(args$y_train[,1])){
+        res<-cv_records_by_fold(res)
+      }
       empty<-names(res)[vapply(res,function(cv){
         te<-cv$records[grep("^test_",colnames(cv$records))]
         length(te)>0&&any(as.matrix(te)<1)
@@ -5999,20 +6026,30 @@ sl_validation$server<-function(id,vals){
 
 
 
+      regression<-is.numeric(sfdata_or_null()$y)
       res<-tryCatch(
-        cv_spatial3(
-          x = sf_dat,
-          k = input$cvsp_k,
-          column = "y",
-          size = input$cvsp_size,
-          selection = input$cvsp_selection,
-          iteration = input$cvsp_iteration,
-          hexagon=input$cvsp_hexagon,
-          repeats=input$cvsp_repeats,
-          seed=input$cvsp_seed
+        withCallingHandlers(
+          cv_spatial3(
+            x = sf_dat,
+            k = input$cvsp_k,
+            column = "y",
+            size = input$cvsp_size,
+            selection = input$cvsp_selection,
+            iteration = input$cvsp_iteration,
+            hexagon=input$cvsp_hexagon,
+            repeats=input$cvsp_repeats,
+            seed=input$cvsp_seed
+          ),
+          # regression: the groups of Y are not classes, their absence in a fold is not reported
+          warning=function(w){
+            if(regression&&is_class_count_warning(conditionMessage(w))) invokeRestart("muffleWarning")
+          }
         ),
         error=function(e) e
       )
+      if(regression&&!inherits(res,"error")){
+        res<-cv_records_by_fold(res)
+      }
       if(inherits(res,"error")){
         cvsp_scheme(NULL)
         vals$cvsp<-NULL
@@ -6640,6 +6677,7 @@ sl_validation$server<-function(id,vals){
 
 
     output$cvsp_scheme_details_plot<-renderUI({
+      by_class<-isTRUE(tryCatch(fold_records_by_class(cvsp_scheme()[[1]]$records),error=function(e) TRUE))
       div(
         box_caret(ns("cvsp_details01"),
                   title="Folds",
@@ -6656,14 +6694,14 @@ sl_validation$server<-function(id,vals){
                   )
         ),
         box_caret(ns("cvsp_details01tab"),
-                  title="Class Distribution",
+                  title=if(by_class) "Class Distribution" else "Records per fold",
                   button_title=actionLink(ns('down_cvsp_scheme_tab'),'Download plot',icon('download')),
                   div(
                     renderPlot({
                       vals$cvsp_plot01_tab<-cached_cvsp_plot(
                         "detail_heatmap",
                         input$cvsp_detail_showrepeat,
-                        function() plot_test_fold_heatmap(cvsp_scheme()[[input$cvsp_detail_showrepeat]]$records)
+                        function() plot_fold_records(cvsp_scheme()[[input$cvsp_detail_showrepeat]]$records)
                       )
                       vals$cvsp_plot01_tab
                     })
@@ -6696,7 +6734,7 @@ sl_validation$server<-function(id,vals){
                       vals$cvsp_plot00_tab<-cached_cvsp_plot(
                         "modal_heatmap",
                         input$cvsp_showrepeat,
-                        function() plot_test_fold_heatmap(cvsp_scheme()[[input$cvsp_showrepeat]]$records)
+                        function() plot_fold_records(cvsp_scheme()[[input$cvsp_showrepeat]]$records)
                       )
                       vals$cvsp_plot00_tab
                     })
@@ -10483,6 +10521,7 @@ model_results$server<-function(id,vals){
       m<-model()
       cvsp_scheme<-attr(m,'cvsp')$spcv
       get_sfdata<-attr(m,'cvsp')$sf_dat
+      by_class<-isTRUE(tryCatch(fold_records_by_class(cvsp_scheme[[1]]$records),error=function(e) TRUE))
 
       div(
         box_caret(ns("cvsp_details01"),
@@ -10496,11 +10535,11 @@ model_results$server<-function(id,vals){
                   )
         ),
         box_caret(ns("cvsp_details01tab"),
-                  title="Class Distribution",
+                  title=if(by_class) "Class Distribution" else "Records per fold",
                   button_title=actionLink(ns('down_cvsp_scheme_tab'),'Download plot',icon('download')),
                   div(
                     renderPlot({
-                      vals$cvsp_plot02_tab<-plot_test_fold_heatmap(cvsp_scheme[[input$cvsp_detail_showrepeat]]$records)
+                      vals$cvsp_plot02_tab<-plot_fold_records(cvsp_scheme[[input$cvsp_detail_showrepeat]]$records)
                       vals$cvsp_plot02_tab
                     })
                   )
@@ -10535,7 +10574,10 @@ model_results$server<-function(id,vals){
       req(model())
       m<-model()
       res<-m$results
-      p<-plot(model())
+      # y label with the resampling actually used (caret labels spatial, temporal and
+      # spatiotemporal block CV as "Cross-Validation", since it receives them as method "cv")
+      ylab_train<-tryCatch(paste(m$metric[1],resampling_label(m,numbers=FALSE)),error=function(e) NULL)
+      p<-if(length(ylab_train)==1&&nzchar(ylab_train)) plot(model(),ylab=ylab_train) else plot(model())
       plot_train(p)
       div(
         renderPlot({
@@ -13596,7 +13638,48 @@ detach_package <- function(pkg) {
     )
   }
 }
-size_evaluation <- function(sf_dat,column = "y",autocor_column = NULL,k = 5,n_sizes = 5,size_min = NULL,size_max = NULL,range_multiplier = c(0.25, 1.25),min_blocks_per_fold = 2,selection = "random",iteration = 100,progress = FALSE,seed = 123, hexagon=T, repeats=1) {
+# Regression: the quantile groups of Y (Groups) only guide the allocation of the blocks to the
+# folds. They are not classes, so the record table gives the number of training and test
+# observations of each fold instead of the counts per group
+cv_records_by_fold<-function(cv_list){
+  if(is.null(cv_list)) return(cv_list)
+  for(i in seq_along(cv_list)){
+    rec<-cv_list[[i]]$records
+    if(is.null(rec)) next
+    tr<-grep("^train_",colnames(rec))
+    te<-grep("^test_",colnames(rec))
+    if(length(tr)&&length(te)){
+      cv_list[[i]]$records<-data.frame(train=rowSums(rec[,tr,drop=FALSE]),test=rowSums(rec[,te,drop=FALSE]))
+    }
+  }
+  cv_list
+}
+# warnings of the spatial blocks about classes without records (only meaningful for classification)
+is_class_count_warning<-function(msg){
+  grepl("class(es) with zero records",msg,fixed=TRUE)
+}
+fold_records_by_class<-function(records){
+  length(grep("^test_",colnames(records)))>0
+}
+# record table plot: counts per class and test fold (classification) or training/test records per
+# fold (regression)
+plot_fold_records<-function(records){
+  if(fold_records_by_class(records)){
+    return(plot_test_fold_heatmap(records))
+  }
+  folds<-paste("Fold",seq_len(nrow(records)))
+  df<-data.frame(fold=factor(rep(folds,2),levels=folds),
+                 set=factor(rep(c("train","test"),each=nrow(records)),levels=c("test","train")),
+                 n=c(records$train,records$test))
+  ggplot2::ggplot(df,ggplot2::aes(x=fold,y=set,fill=n))+
+    ggplot2::geom_tile(color="white",linewidth=0.6)+
+    ggplot2::geom_text(ggplot2::aes(label=n),size=3.3)+
+    ggplot2::scale_fill_gradient(low="#eef5fb",high="#6baed6",limits=c(0,NA),name="Records")+
+    ggplot2::labs(x="Fold",y="",title="Training and test records per fold")+
+    ggplot2::theme_classic()+
+    ggplot2::theme(axis.text.x=ggplot2::element_text(angle=45,hjust=1),legend.position="right")
+}
+size_evaluation <- function(sf_dat,column = "y",autocor_column = NULL,k = 5,n_sizes = 5,size_min = NULL,size_max = NULL,range_multiplier = c(0.25, 1.25),min_blocks_per_fold = 2,selection = "random",iteration = 100,progress = FALSE,seed = 123, hexagon=T, repeats=1, regression=FALSE) {
 
   set.seed(seed)
 
@@ -13781,7 +13864,10 @@ size_evaluation <- function(sf_dat,column = "y",autocor_column = NULL,k = 5,n_si
             hexagon=hexagon
           ),
           warning = function(w) {
-            warnings_i <<- c(warnings_i, conditionMessage(w))
+            # regression: the groups of Y are not classes, their absence is not checked
+            if(!(isTRUE(regression)&&is_class_count_warning(conditionMessage(w)))){
+              warnings_i <<- c(warnings_i, conditionMessage(w))
+            }
             invokeRestart("muffleWarning")
           }
         ),
@@ -13853,6 +13939,9 @@ size_evaluation <- function(sf_dat,column = "y",autocor_column = NULL,k = 5,n_si
 
 
   summary <- do.call(rbind, results)
+  if(isTRUE(regression)){
+    summary<-summary[,setdiff(colnames(summary),c("folds_with_absent_classes","total_absent_class_cells","min_n_test_class")),drop=FALSE]
+  }
 
   names(cv_objects) <- paste0(sizes / 1000, "_km")
   {
@@ -13894,21 +13983,32 @@ size_evaluation <- function(sf_dat,column = "y",autocor_column = NULL,k = 5,n_si
       # Choose the option with the fewest absent class cells.
       candidate_rows <- worked_rows
 
-      ord <- order(
-        summary$total_absent_class_cells[candidate_rows],
-        summary$folds_with_absent_classes[candidate_rows],
-        -summary$size_m[candidate_rows],
-        summary$sd_n_test[candidate_rows],
-        na.last = TRUE
-      )
+      if(isTRUE(regression)){
+        ord <- order(
+          -summary$size_m[candidate_rows],
+          summary$sd_n_test[candidate_rows],
+          na.last = TRUE
+        )
+        wars<-c(
+          "All working block sizes generated warnings (see the table). ",
+          "The largest block size was selected."
+        )
+      } else{
+        ord <- order(
+          summary$total_absent_class_cells[candidate_rows],
+          summary$folds_with_absent_classes[candidate_rows],
+          -summary$size_m[candidate_rows],
+          summary$sd_n_test[candidate_rows],
+          na.last = TRUE
+        )
+        wars<-c(
+          "All working block sizes generated warnings related to absent classes. ",
+          "The selected block size minimizes the number of absent class cells, ",
+          "then the number of affected folds, and then maximizes block size."
+        )
+      }
 
       best_row <- candidate_rows[ord[1]]
-
-      wars<-c(
-        "All working block sizes generated warnings related to absent classes. ",
-        "The selected block size minimizes the number of absent class cells, ",
-        "then the number of affected folds, and then maximizes block size."
-      )
     }
 
     best_result <- cv_args[[best_row]]
@@ -13916,7 +14016,7 @@ size_evaluation <- function(sf_dat,column = "y",autocor_column = NULL,k = 5,n_si
   }
 
 
-  best_cv_list <- create_repeated_spatial_cv(
+  best_cv_list <- withCallingHandlers(create_repeated_spatial_cv(
     sf_dat = sf_work,
     column = column,
     best_cv = best_cv,
@@ -13928,7 +14028,14 @@ size_evaluation <- function(sf_dat,column = "y",autocor_column = NULL,k = 5,n_si
     hexagon = hexagon,
     progress = progress,
     seed = seed
-  )
+  ),warning=function(w){
+    if(isTRUE(regression)&&is_class_count_warning(conditionMessage(w))) invokeRestart("muffleWarning")
+  })
+  if(isTRUE(regression)){
+    cv_objects<-cv_records_by_fold(cv_objects)
+    best_cv<-cv_objects[[best_row]]
+    best_cv_list<-cv_records_by_fold(best_cv_list)
+  }
 
   out <- list(
     summary = summary,
@@ -13948,7 +14055,8 @@ size_evaluation <- function(sf_dat,column = "y",autocor_column = NULL,k = 5,n_si
     best_cv = best_cv,
     best_cv_list = best_cv_list,
     best_row = best_row,
-    repeats = repeats
+    repeats = repeats,
+    seed = if(is.null(seed)) NA else seed
   )
 
   # ---------------------------------------------------------

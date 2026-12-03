@@ -75,6 +75,10 @@ iMESc runs on all three systems (Options 1 and 2 need only R and RStudio; Option
 
 With Options 1 and 2, the first launch checks the R packages iMESc needs and installs the missing or outdated ones. This can take several minutes (longer on Linux, where packages are compiled); later launches start in a few seconds. See [Setup](https://danilocvieira.github.io/iMESc_help/#setup) in the user manual for troubleshooting.
 
+### Usage statistics
+
+Each run sends anonymous usage statistics (a random ID, the iMESc version, the operating system and the country/region of the connection) to measure how much iMESc is used. Your data and results are never sent, and the IP address is not stored. To turn them off: **Home** > **Version** > **Usage statistics** > **turn off**, or set the environment variable `IMESC_NO_STATS`. See [Usage statistics](https://danilocvieira.github.io/iMESc_help/#usage-statistics) in the user manual.
+
 ## How to cite
 
 If you use iMESc in your work, please cite:

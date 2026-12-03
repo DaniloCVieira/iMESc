@@ -2264,11 +2264,19 @@ stcv_block_table_ui<-function(tab,fixed=FALSE){
   if(isTRUE(fixed)&&nrow(tab)>1&&max(tab$Dates)>2*min(tab$Dates)){
     note<-"The blocks have different numbers of dates (irregular sampling); calendar units without observations are not blocks."
   }
-  head_row<-tags$tr(lapply(colnames(tab),function(n) tags$th(style="padding: 1px 6px; border-bottom: 1px solid #cccccc",n)))
-  rows<-lapply(seq_len(nrow(tab)),function(i) tags$tr(lapply(tab[i,],function(v) tags$td(style="padding: 1px 6px",as.character(v)))))
+  # short headers that may wrap ("Span days", "Obs."), so that the table fits the column without
+  # horizontal scrolling; the full name is in the tooltip
+  head_lab<-c(Span_days="Span days",Observations="Obs.")
+  head_row<-tags$tr(lapply(colnames(tab),function(n){
+    lab<-if(n%in%names(head_lab)) head_lab[[n]] else n
+    tags$th(style="padding: 1px 5px; border-bottom: 1px solid #cccccc; vertical-align: bottom",title=gsub("_"," ",n),lab)
+  }))
+  # dates on one line (they wrapped onto two, and the last blocks fell below the scroll box)
+  rows<-lapply(seq_len(nrow(tab)),function(i) tags$tr(lapply(tab[i,],function(v) tags$td(style="padding: 1px 5px; white-space: nowrap",as.character(v)))))
   div(style="font-size: 11px; margin: 6px 0px",
       strong(paste0("Temporal blocks (",nrow(tab),")")),
-      div(style="max-height: 160px; overflow-y: auto; border: 1px solid #eeeeee",
+      # about 15 blocks fit without scrolling; longer tables scroll
+      div(style="max-height: 300px; overflow: auto; border: 1px solid #eeeeee",
           tags$table(style="width: 100%",tags$thead(head_row),tags$tbody(rows))),
       if(!is.null(note)) div(style="color: #8a6d3b; padding-top: 3px",icon("circle-info")," ",note))
 }

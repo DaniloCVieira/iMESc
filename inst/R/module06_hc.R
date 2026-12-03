@@ -158,13 +158,14 @@ textscreeplot<-function(...){
         tags$li("The dissimilarities are averaged over several window sizes, which reduces the effect of any single size."),
         tags$li("The series is resampled at random (N randomizations) to give a reference: positions whose mean dissimilarity exceeds it are marked with red stars.")
       ),
-      p("The dashed line is the suggested k: the starred position with the highest dissimilarity or, without stars, the highest peak. Positions closer to the ends of the series than half the largest window are shown but not used for the dashed line. Treat stars as candidate elbows, not as a test of the true number of clusters."),
+      p("The dashed line is the suggested k (breakpoint): among the starred positions, the one with the highest mean z-score. The z-score (Cornelius & Reynolds 1991) standardizes the dissimilarity of each window size by the mean and SD of its randomizations and is averaged over the window sizes that reach that k; unlike the mean dissimilarity, it is comparable between the ends of the series (reached only by the smaller windows) and the middle. Without stars, no breakpoint is suggested. The rule is written below the plot, and the Download Results table gives the mean dissimilarity, the threshold and the z-score (SMW z) of each k. The randomizations depend on the ",strong("Seed")," (default 123): the same seed gives the same stars and breakpoint; with an empty seed they change at each run, so positions close to the threshold may gain or lose their star. Use more randomizations for a more stable threshold. Treat stars as candidate elbows, not as a test of the true number of clusters."),
       h4("SMW options"),
       tags$ul(
         tags$li(strong("SMW target:")," ",code("Marginal gain")," (default, recommended) uses the WSS reduction obtained by adding one more cluster; ",code("WSS")," uses the WSS curve itself."),
         tags$li(strong("Threshold:")," ",code("Random quantile")," marks positions above the ",strong("confidence")," quantile of the randomized dissimilarities (e.g. 0.95); ",code("tol * SD")," (older rule) marks positions above ",strong("tol")," times their randomized standard deviation (larger tol, fewer stars)."),
         tags$li(strong("Window sizes:")," even sizes, comma-separated, at most half the length of the series."),
-        tags$li(strong("N randomizations:")," number of resampled series used for the reference.")
+        tags$li(strong("N randomizations:")," number of resampled series used for the reference."),
+        tags$li(strong("Seed:")," seed of the randomizations (default 123); empty: a new random reference at each run.")
       ),
       p("The Gap statistic, VAT, Silhouette, Stability and Consensus are in their own tabs, each with its help.")
   )
@@ -2167,6 +2168,9 @@ elbow_smw_module$ui<-function(id){
                               selected="random_quantile"),
                   uiOutput(ns("smw_hc_w_out")),
                   numericInput(ns("smw_hc_rand"),"N randomizations",50),
+                  numericInput(ns("smw_hc_seed"),
+                               span("Seed",tiphelp("Seed of the randomizations: the same seed gives the same stars and breakpoint. Leave empty for a new random reference at each run.")),
+                               123,step=1),
                   numericInput(ns("smw_hc_conf"),
                                span("confidence",tiphelp("Randomization quantile used as the breakpoint threshold.")),
                                0.95,min=0.5,max=0.999,step=0.01),
@@ -2307,9 +2311,14 @@ elbow_smw_module$server<-function(id, vals, getdata_hc, getmodel_hc, model_or_da
       result<-vals$screeplot_results
       n.rand=input$smw_hc_rand
       ws<-as.numeric(unlist(strsplit(input$smw_hc_w,",")))
+      seed<-input$smw_hc_seed
+      if(length(seed)==0||is.na(seed)){
+        seed<-NULL
+      }
       smwlog<-capture_log1(smwhc)(result, n.rand, ws,
                                   target=input$smw_hc_target,
-                                  conf=input$smw_hc_conf)
+                                  conf=input$smw_hc_conf,
+                                  seed=seed)
 
       smw<-smwlog[[1]]
       logs<-sapply(smwlog$logs,function(x) x$message)
@@ -2374,6 +2383,7 @@ elbow_smw_module$server<-function(id, vals, getdata_hc, getmodel_hc, model_or_da
     observeEvent(list(
       input$smw_hc_w,
       input$smw_hc_rand,
+      input$smw_hc_seed,
       input$smw_hc_target,
       input$smw_hc_conf
     ),ignoreInit = T,{
@@ -2906,6 +2916,12 @@ hc_dendrogram_module$server<-function(input, output, session, vals, getdata_hc, 
       choices=choices,selected=vals$labhc)
   })
 }
+# k of the cut shown in Cut Dendrogram: until RUN it can differ from "Number of clusters" (the plot
+# keeps the last cut); names of saved clusters/models use it
+hc_shown_k<-function(vals,input){
+  k<-vals$hc_shown_k
+  if(length(k)==1&&!is.na(k)&&nzchar(k)) k else as.character(input$customKdata)
+}
 hc_nclusters_module<-list()
 hc_nclusters_module$ui<-function(ns){
   column(12,class="mp0",id=ns("Kcustom"),
@@ -2995,7 +3011,8 @@ hc_nclusters_module$server<-function(input, output, session, vals, getdata_for_h
     selected=vals$cur_hc_ord_datalist
     choices = c(names(vals$saved_data[getdata_for_hc()]))
     selected=get_selected_from_choices(selected,choices)
-    if(is.null(selected)&&length(choices)>0) selected<-choices[1]
+    # default: the Datalist being clustered
+    if(is.null(selected)&&length(choices)>0) selected<-if(isTRUE(input$data_hc%in%choices)) input$data_hc else choices[1]
     updatePickerInput(session,'hc_ord_datalist',choices=choices,selected=selected)
   })
   observeEvent(input$hc_ord_datalist,{
@@ -3012,8 +3029,20 @@ hc_nclusters_module$server<-function(input, output, session, vals, getdata_for_h
     vals$cur_hc_ord_factor<-input$hc_ord_factor
   })
 
+  # what the current unsaved cut was computed from; the Sort clusters inputs are not part of it
+  hc_target_key<-function(){
+    data<-getdata_hc()
+    # Number of clusters is not part of it: a new k keeps the cut (and its plot) until RUN
+    list(input$data_hc,input$model_or_data,input$som_model_name,
+         input$hc_fun,input$method.hc0,input$disthc,dim(data),colnames(data))
+  }
   observeEvent(hc_newlevels(),{
-    phc(NULL)
+    # a new target or new data invalidates the unsaved cut. A change of the Sort clusters inputs
+    # does not: the current plot is kept until RUN
+    key<-tryCatch(hc_target_key(),error=function(e) NULL)
+    if(is.null(key)||!identical(key,attr(phc(),"target_key"))){
+      phc(NULL)
+    }
   })
 
   hc_newlevels<-reactive({
@@ -3091,7 +3120,18 @@ hc_nclusters_module$server<-function(input, output, session, vals, getdata_for_h
   })
 
   update_unsaved_hc_model<-function(){
-    phc(hierarc_cluster())
+    hc<-hierarc_cluster()
+    # the sorting used by this cut, kept with it: the Sort clusters inputs may change before the
+    # next RUN while the plot still shows this cut
+    attr(hc,"order")<-list(
+      hc_sort=input$hc_sort,
+      hc_ord_datalist=input$hc_ord_datalist,
+      hc_ord_factor=input$hc_ord_factor
+    )
+    attr(hc,"target_key")<-hc_target_key()
+    # the k of this cut (the input may change before the next RUN)
+    attr(hc,"k")<-input$customKdata
+    phc(hc)
     vals$hc_order_user_dirty<-FALSE
     vals$cur_hc_models<-"new HC (unsaved)"
     freezeReactiveValue(input,"hc_models")
@@ -3125,8 +3165,11 @@ hc_nclusters_module$server<-function(input, output, session, vals, getdata_for_h
     vals$saved_kcustom<-input$customKdata
   })
 
+  # a new Number of clusters keeps the current cut and its plot until RUN (clearing it left the plot
+  # blank); the RUN buttons are highlighted
   observeEvent(input$customKdata,ignoreInit = TRUE,{
-    reset_unsaved_hc_model()
+    shinyjs::addClass("hcut_btn","save_changes")
+    shinyjs::addClass("run_bmu_btn","save_changes")
   })
 
   observeEvent(list(input$hc_fun,input$method.hc0,input$disthc,input$model_or_data,input$som_model_name,vals$som_whatmap),{
@@ -3151,14 +3194,29 @@ hc_nclusters_module$server<-function(input, output, session, vals, getdata_for_h
       }, once=TRUE)
     }, once=TRUE)
 
+    # the current cut and its plot are kept until RUN (the highlighted RUN buttons show that the
+    # sorting changed); clearing it here left the plot blank
+  })
+
+  # a new Datalist or Clustering target starts with Sort clusters off and the sorting Datalist set
+  # to the target Datalist: the settings chosen for another target (e.g. a variable of another
+  # Datalist) are not carried over. A saved HC model of the new target still restores its own
+  # sorting (observer below, run after this one)
+  observeEvent(list(input$data_hc,input$model_or_data),ignoreInit = TRUE, priority = 200,{
+    vals$cur_hc_ord_datalist<-NULL
+    vals$cur_hc_ord_factor<-NULL
+    # the unsaved cut belongs to the previous target
     if(!is.null(phc())){
       phc(NULL)
     }
-    vals$cur_hc_models<-NULL
-    freezeReactiveValue(input,"hc_models")
-    choices<-hc_model_names_saved()
-    selected<-if(length(choices)>0){choices[1]} else{character(0)}
-    updatePickerInput(session,"hc_models",choices=choices,selected=selected)
+    if(isTRUE(input$hc_sort)){
+      updateCheckboxInput(session,'hc_sort',value=FALSE)
+    }
+    choices<-tryCatch(names(vals$saved_data[getdata_for_hc()]),error=function(e) NULL)
+    if(length(choices)>0){
+      selected<-if(isTRUE(input$data_hc%in%choices)) input$data_hc else choices[1]
+      updatePickerInput(session,'hc_ord_datalist',choices=choices,selected=selected)
+    }
   })
 
   observeEvent(obs.clusters(),{
@@ -3265,9 +3323,8 @@ cut_dendrogram_module$server<-function(input, output, session, vals, getdata_hc,
     req(input$data_hc)
     req(input$data_hc%in%names(vals$saved_data))
     cur0<-attr(get_hc_record(),"obs.clusters")
-    req( as.character(input$customKdata)%in%names(cur0))
-    cur<-cur0[[ as.character(input$customKdata)]]
-    shinyjs::toggleClass("hcut_btn","save_changes",condition = is.null(cur))
+    # highlighted while the plot shows another k than Number of clusters
+    shinyjs::toggleClass("hcut_btn","save_changes",condition = !isTRUE(as.character(input$customKdata)%in%names(cur0)))
 
   })
 
@@ -3310,7 +3367,7 @@ cut_dendrogram_module$server<-function(input, output, session, vals, getdata_hc,
     vals$hand_plot<-"generic_gg"
     module_ui_figs("downfigs")
     generic=imesc_plot_or_null(do.call(gg_dendrogram,hcut_argsplot()))
-    name_c=paste0("Dendrogram_",input$customKdata,"groups")
+    name_c=paste0("Dendrogram_",hc_shown_k(vals,input),"groups")
     datalist_name=attr(getdata_hc(),'datalist')
     mod_downcenter<-callModule(module_server_figs,"downfigs", vals=vals,generic=generic,message=name_c, name_c=name_c,datalist_name=datalist_name)
   })
@@ -4274,7 +4331,7 @@ model_cluster_save_module$server<-function(input, output, session, vals, getdata
   bag_hc<-reactive({
     datalist<-sommodel<-K<-""
 
-    name0<-paste0('HC',input$customKdata)
+    name0<-paste0('HC',hc_shown_k(vals,input))
     if(length(input$fixname)>0){
       if(isTRUE(input$fixname)){
         datalist<-paste0(input$data_hc,"_")
@@ -4293,7 +4350,7 @@ model_cluster_save_module$server<-function(input, output, session, vals, getdata
 
   })
   hc_factor_bagname<-reactive({
-    name0<-paste0("HC",input$customKdata)
+    name0<-paste0("HC",hc_shown_k(vals,input))
     factors<-attr(vals$saved_data[[input$data_hc]],"factors")
     next_hc_model_name(name0,colnames(factors))
   })
@@ -4403,7 +4460,7 @@ model_cluster_save_module$server<-function(input, output, session, vals, getdata
     factors<-data.frame(cur_som.hc.clusters())
 
     rownames(factors)<-rownames(codes)<-paste0("unit_",1:nrow(codes))
-    colnames(factors)<-paste0("Class",input$customKdata)
+    colnames(factors)<-paste0("Class",hc_shown_k(vals,input))
 
     attr(codes,"factors")<-factors
     temp<-codes
@@ -4728,8 +4785,10 @@ hc_module$ui<-function(id){
                  color="#c3cc74ff",
                  div(
                    numericInput(ns("mapcode_loop_K"), "K", 20),
-                   checkboxGroupInput(ns("show_mapcode_errors"), 'Show error: ',
-                                      choices = c("Within Sum of Squares", "Dendrogram Height"), selected=c("Within Sum of Squares", "Dendrogram Height"))
+                   # own line below K (the first checkbox overlapped the K input)
+                   div(style="margin-top: 12px; clear: both",
+                       checkboxGroupInput(ns("show_mapcode_errors"), 'Show error: ',
+                                          choices = c("Within Sum of Squares", "Dendrogram Height"), selected=c("Within Sum of Squares", "Dendrogram Height")))
 
                  )
 
@@ -4778,7 +4837,7 @@ hc_module$server<-function(id, vals){
       }
     }
     hc_model_bagname<-reactive({
-      k<-as.character(input$customKdata)
+      k<-hc_shown_k(vals,input)
       k<-k[1]
       if(length(k)==0||!nzchar(k)||is.na(k)){
         k<-""
@@ -4796,11 +4855,12 @@ hc_module$server<-function(id, vals){
       if(is.null(attr(record,"obs.clusters"))){
         attr(record,"obs.clusters")<-list()
       }
-      k<-as.character(input$customKdata)
+      k<-as.character(if(!is.null(attr(hc,"k"))) attr(hc,"k") else input$customKdata)
       attr(record,"hc.object")<-hc$hc.object
       attr(record,"hc.clusters")[[k]]<-hc$som.hc
       obs<-hc$somC
-      attr(obs,"order")<-list(
+      # the sorting used when the cut was run (the inputs may have changed since)
+      attr(obs,"order")<-if(!is.null(attr(hc,"order"))) attr(hc,"order") else list(
         hc_sort=input$hc_sort,
         hc_ord_datalist=input$hc_ord_datalist,
         hc_ord_factor=input$hc_ord_factor
@@ -4984,16 +5044,29 @@ hc_module$server<-function(id, vals){
       req(cur)
       cur
     })
+    # k shown: Number of clusters when the model has a cut for it, else the cut shown before (kept
+    # until RUN)
+    hc_display_k<-reactive({
+      ks<-names(attr(get_hc_record(),"obs.clusters"))
+      req(length(ks)>0)
+      k<-as.character(input$customKdata)
+      if(isTRUE(k%in%ks)) return(k)
+      last<-isolate(vals$hc_shown_k)
+      if(isTRUE(last%in%ks)) return(last)
+      ks[length(ks)]
+    })
+    observe({
+      vals$hc_shown_k<-hc_display_k()
+    })
     cur_som.obs.clusters<-reactive({
       req(input$data_hc)
       attrs_hc_obs<-attr(get_hc_record(),"obs.clusters")
-      req(as.character(input$customKdata)%in%names(attrs_hc_obs))
-      cur<-attrs_hc_obs[[ as.character(input$customKdata)]]
+      cur<-attrs_hc_obs[[hc_display_k()]]
       req(cur)
       cur
     })
     cur_som.hc.clusters<-reactive({
-      cur<-attr(get_hc_record(),"hc.clusters")[[ as.character(input$customKdata)]]
+      cur<-attr(get_hc_record(),"hc.clusters")[[hc_display_k()]]
       req(cur)
       cur
     })
@@ -5037,7 +5110,7 @@ hc_module$server<-function(id, vals){
     box_caret_server('box5_b')
 
     bag_mp<-reactive({
-      name0<-paste0('new_HC_',input$customKdata)
+      name0<-paste0('new_HC_',hc_shown_k(vals,input))
       if(length(input$fixname)>0){
         if(isTRUE(input$fixname)){
           name0<-paste0(input$data_hc,'_HC')

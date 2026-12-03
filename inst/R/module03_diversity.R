@@ -122,21 +122,21 @@ diversity_tool$ui<-function(id){
                         inline = F,
 
                         choiceNames =list(
-                          span("N", actionLink(ns('Nhelp'),icon("fas fa-question-circle")), uiOutput(ns("Nhelp"))),
-                          span("S",actionLink(ns('Shelp'),icon("fas fa-question-circle")), uiOutput(ns("Shelp"))),
-                          span("Margalef",actionLink(ns('mhelp'),icon("fas fa-question-circle")), uiOutput(ns("mhelp"))),
-                          span("Simpson",actionLink(ns('Dhelp'),icon("fas fa-question-circle")), uiOutput(ns("Dhelp"))),
-                          span("InvSimpson",actionLink(ns('InvDhelp'),icon("fas fa-question-circle")), uiOutput(ns("InvDhelp"))),
-                          span("Shannon",actionLink(ns('Hhelp'),icon("fas fa-question-circle")), uiOutput(ns("Hhelp"))),
-                          span("Hlog2",actionLink(ns('Hloghelp'),icon("fas fa-question-circle")), uiOutput(ns("Hloghelp"))),
-                          span("Hlog10",actionLink(ns('Hlog10help'),icon("fas fa-question-circle")), uiOutput(ns("Hlog10help"))),
-                          span("J",actionLink(ns('Jhelp'),icon("fas fa-question-circle")), uiOutput(ns("Jhelp"))),
+                          span("N", actionLink(ns('Nhelp'),icon("fas fa-question-circle")), uiOutput(ns("Nhelp_text"))),
+                          span("S",actionLink(ns('Shelp'),icon("fas fa-question-circle")), uiOutput(ns("Shelp_text"))),
+                          span("Margalef",actionLink(ns('mhelp'),icon("fas fa-question-circle")), uiOutput(ns("mhelp_text"))),
+                          span("Simpson",actionLink(ns('Dhelp'),icon("fas fa-question-circle")), uiOutput(ns("Dhelp_text"))),
+                          span("InvSimpson",actionLink(ns('InvDhelp'),icon("fas fa-question-circle")), uiOutput(ns("InvDhelp_text"))),
+                          span("Shannon",actionLink(ns('Hhelp'),icon("fas fa-question-circle")), uiOutput(ns("Hhelp_text"))),
+                          span("Hlog2",actionLink(ns('Hloghelp'),icon("fas fa-question-circle")), uiOutput(ns("Hloghelp_text"))),
+                          span("Hlog10",actionLink(ns('Hlog10help'),icon("fas fa-question-circle")), uiOutput(ns("Hlog10help_text"))),
+                          span("J",actionLink(ns('Jhelp'),icon("fas fa-question-circle")), uiOutput(ns("Jhelp_text"))),
 
-                          span("Dom_rel",actionLink(ns('Domhelp'),icon("fas fa-question-circle")), uiOutput(ns("Domhelp"))),
-                          span("Skewness",actionLink(ns('Skhelp'),icon("fas fa-question-circle")),uiOutput(ns("Skhelp"))),
-                          span("Chao1",actionLink(ns('Chao1help'),icon("fas fa-question-circle")),uiOutput(ns("Chao1help"))),
-                          span("Fisher",actionLink(ns('Fisherhelp'),icon("fas fa-question-circle")),uiOutput(ns("Fisherhelp"))),
-                          span("BP",actionLink(ns('BPhelp'),icon("fas fa-question-circle")),uiOutput(ns("BPhelp")))
+                          span("Dom_rel",actionLink(ns('Domhelp'),icon("fas fa-question-circle")), uiOutput(ns("Domhelp_text"))),
+                          span("Skewness",actionLink(ns('Skhelp'),icon("fas fa-question-circle")),uiOutput(ns("Skhelp_text"))),
+                          span("Chao1",actionLink(ns('Chao1help'),icon("fas fa-question-circle")),uiOutput(ns("Chao1help_text"))),
+                          span("Fisher",actionLink(ns('Fisherhelp'),icon("fas fa-question-circle")),uiOutput(ns("Fisherhelp_text"))),
+                          span("BP",actionLink(ns('BPhelp'),icon("fas fa-question-circle")),uiOutput(ns("BPhelp_text")))
                         )
 
 
@@ -197,14 +197,15 @@ diversity_tool$ui<-function(id){
                column(
                  4,class="mp0",
                  box_caret(
-                   ns("box4"),
+                   ns("box_niche_opt"),
                    title="Options",
                    color="#c3cc74ff",
                    div(div(class="radio_search radio_yellow",
                            radioGroupButtons(ns("show_niche"), "Show", choices = c("Plot","Table"))),
 
                        pickerInput(ns("omi_result"),tiphelp5("Result","Niche params: the niche parameters of each species (inertia, OMI, Tol, Rtol and their percentages). Species coordinates: the position of each species (its niche centre) on the OMI axes. Variable coordinates: the environmental variables on the OMI axes. Site coordinates: the observations on the OMI axes. Axis upon niche axis: the PCA axes projected on the OMI axes. EBNB: the environmental boundary (EB), niche breadth (NB) and niche position (NP) of each species along one OMI axis."),choices=c('Niche params',"species coordinates","variable coordinates","Site coordinates","Axis upon niche axis","EBNB"),selected="EBNB"),
-                       uiOutput(ns("ebnb_pc")),
+                       # output id differs from the picker inside it (both were ebnb_pc)
+                       uiOutput(ns("ebnb_pc_out")),
                        pickerInput_fromtop_live(ns("palette"),
                                                 label = "Palette:",
                                                 choices=NULL)
@@ -223,7 +224,7 @@ diversity_tool$ui<-function(id){
                ),
                column(8,class="mp0",
                       box_caret(
-                        ns("box5"),
+                        ns("box_niche_res"),
                         title="Results",
                         button_title = span(actionLink(ns('downp_perf'),"Download",icon('download')),actionLink(ns('omi_down'),'Download',icon('download'))),
                         div(align="right", tiphelp_icon(actionLink(ns('omi_save_datalist'),span("Create Datalist",icon("fas fa-file-signature"))),"Create a datalist with the results"),
@@ -270,7 +271,7 @@ diversity_tool$ui<-function(id){
                column(
                  4,class="mp0",
                  box_caret(
-                   ns("box4"),
+                   ns("box_simper_opt"),
                    title="Options",
                    color="#c3cc74ff",
                    div(
@@ -288,7 +289,7 @@ diversity_tool$ui<-function(id){
                ),
                column(8,class="mp0",
                       box_caret(
-                        ns("box5"),
+                        ns("box_simper_res"),
                         title="Results",
                         button_title = actionLink(ns('download_simper'),"Download",icon('download')),
                         div(align="right", tiphelp_icon(actionLink(ns('simper_create_dl'),span("Create Datalist",icon("fas fa-file-signature"))),"Create a datalist with the results"),
@@ -345,7 +346,7 @@ diversity_tool$ui<-function(id){
                          ),
                          pickerInput(
                            ns("isp_func"),
-                           span("Indicator Value",actionLink(ns('isp_func_help'),tipify(icon("fas fa-question-circle"),"Click for details"))),
+                           span("Indicator Value",tiphelp_icon(actionLink(ns('isp_func_help'),icon("fas fa-question-circle")),"Click for details","right")),
                            choices = c("IndVal", "IndVal.g", "r", "r.g"),
                            selected="IndVal.g",
                            choicesOpt = list(
@@ -363,7 +364,7 @@ diversity_tool$ui<-function(id){
                          numericInput(ns('min.order'),span("min.order",tipright("The minimum order of site group combinations.Cannot be larger than max.order")),value=1),
 
                          numericInput(ns('max.order'),span("max.order",tipright("The maximum order of site group combinations to be considered")),value=2),
-                         numericInput(ns("seed"), strong("seed",tiphelp_icon(icon("fas fa-question-circle"),"A numeric value. If supplied, it ensure that you get the same result if you start with that same seed each time you run the som analysis.")), value =NA, min=0, step=1),
+                         numericInput(ns("seed"), strong("seed",tiphelp_icon(icon("fas fa-question-circle"),"Seed of the permutations: the same seed gives the same p-values (default 123). Empty: a new random seed at each run.")), value =123, min=0, step=1),
                          numericInput(ns('isp_nperm'),span("nperm",tipright("Number of permutations")),value=199),
                          numericInput(ns('isp_pvalue'),span("Sig.level"),value=0.05)
 
@@ -375,7 +376,7 @@ diversity_tool$ui<-function(id){
 
                      ),
                      box_caret(
-                       ns("box_isp1"),
+                       ns("box_isp2"),
                        title="Plot Options",
                        color="#c3cc74ff",
                        div(style="max-height: 250px; overflow-y: auto",
@@ -387,7 +388,7 @@ diversity_tool$ui<-function(id){
                            numericInput(ns("isp_base_size"),"Base size",value=12),
                            numericInput(ns("isp_min_size"),"min_size",value=1),
                            numericInput(ns("isp_max_size"),"max_size",value=12),
-                           numericInput(ns('isp_xlab_rotate'),span("x text angle:", tiphelp6("Set the angle of the X-axis text labels.")), 0,step=5),
+                           numericInput(ns('isp_xlab_rotate'),span("x text angle:", tiphelp6("Angle of the X-axis text labels. Empty: automatic (45 degrees when the group labels would overlap).")), NA,step=5),
                            numericInput(ns("hjust"),"hjust",value=0.5),
                            numericInput(ns("vjust"),"vjust",value=0.5),
 
@@ -416,7 +417,7 @@ diversity_tool$ui<-function(id){
                    column(
                      8,class="mp0",
                      box_caret(
-                       ns("box5"),
+                       ns("box_isp_res"),
                        title="Results:",
                        button_title2= radioGroupButtons(ns("isp_results"),NULL,c("Plot","Summary","Results")
                        ),
@@ -682,7 +683,13 @@ cursor: move;
       div(
         class="half-drop-inline",style="max-width: 100%;overflow-x: auto",
         fixed_dt(
-          get_summary_multipatt()
+          {
+            # display only: stat rounded (the download keeps the full values)
+            summ<-get_summary_multipatt()
+            req(summ)
+            summ$stat<-round(summ$stat,3)
+            summ
+          },rownames=FALSE
         )
       )
     })
@@ -827,7 +834,12 @@ cursor: move;
         vals$indicators_on<-T
         indicator_r.g
 
-      })
+      },silent=TRUE)
+      # req() inside try() gives an empty error (it printed a bare "Error :"); real errors are shown
+      if(inherits(indicator_r.g,"try-error")){
+        msg<-conditionMessage(attr(indicator_r.g,"condition"))
+        if(length(msg)&&nzchar(msg)) showNotification(paste("Indicator species analysis:",msg),type="error")
+      }
       req(!inherits(indicator_r.g,"try-error"))
 
       indicator_r.g
@@ -865,7 +877,11 @@ cursor: move;
       }
 
       cur_result(df)
-      get_summary_multipatt(indicator_table)
+      # Summary table: groups in their order, the strongest indicators (highest stat, then lowest p) first
+      summ<-indicator_table[order(as.integer(indicator_table$group),-indicator_table$stat,indicator_table$p.value),,drop=FALSE]
+      summ$var<-as.character(summ$var)
+      rownames(summ)<-NULL
+      get_summary_multipatt(summ)
       indicator_table
     })
 
@@ -914,7 +930,7 @@ cursor: move;
 
       p<-try({
         do.call(gg_indicators,args)
-      })
+      },silent=TRUE)
       req(!inherits(p,"try-error"))
 
       p
@@ -956,9 +972,15 @@ cursor: move;
 
       p<-try({
         get_indicators_plot()
-      })
+      },silent=TRUE)
       req(!inherits(p,"try-error"))
-      renderPlot(p)
+      # the height grows with the number of species (rows), so their labels do not overlap
+      size<-if(isTRUE(input$isp_axis.text.size>0)) input$isp_axis.text.size else 11
+      d<-p$data
+      n_rows<-length(unique(d$var))
+      angle<-isp_x_angle(levels(as.factor(d$group)),d$var,size,input$isp_xlab_rotate)
+      x_extra<-if(angle$angle!=0) max(nchar(levels(as.factor(d$group))))*size*0.5 else 0
+      renderPlot(p,height=max(400,n_rows*15*size/12+170+x_extra))
 
     })
 
@@ -1005,7 +1027,14 @@ cursor: move;
     })
     output$simper_tables<-renderUI({
       div(class="half-drop-inline",style="max-width: 100%;overflow-x: auto",
-          fixed_dt( simper_result_selected(),scrollY="300px")
+          fixed_dt({
+            # display only: rounded (the download keeps the full values)
+            df<-simper_result_selected()
+            num<-vapply(df,is.numeric,logical(1))
+            df[num]<-lapply(df[num],round,4)
+            rownames(df)<-NULL
+            df
+          },scrollY="300px")
       )
     })
 
@@ -1309,6 +1338,9 @@ cursor: move;
 
     box_caret_server("box1")
     box_caret_server("box2")
+    # Niche, SIMPER and ISP boxes (each with its own id: they shared box4/box5/box_isp1)
+    for(b in c("box_niche_opt","box_niche_res","box6","box_simper_opt","box_simper_res","box_isp1","box_isp2","box_isp_res"))
+      box_caret_server(b)
     observeEvent(ignoreInit = T,input$download_table,{
       vals$hand_down<-"generic"
       module_ui_downcenter("downcenter")
@@ -1324,54 +1356,54 @@ cursor: move;
     div_index_help<-function(title,...){
       column(12,style="background: white; font-size: 12.5px; line-height: 1.4",strong(title),...)
     }
-    output$Nhelp<-renderUI({
+    output$Nhelp_text<-renderUI({
       req(input$Nhelp%%2)
       div_index_help("Number of individuals (N)",
                      p("The sum of the abundances of all species in the observation."))
     })
-    output$Shelp<-renderUI({
+    output$Shelp_text<-renderUI({
       req(input$Shelp%%2)
       div_index_help("Species richness (S)",
                      p("The number of species present (abundance > 0) in the observation. It ignores abundances and grows with the sampling effort: compare S only between observations of similar size."))
     })
-    output$mhelp<-renderUI({
+    output$mhelp_text<-renderUI({
       req(input$mhelp%%2)
       div_index_help("Margalef richness",
                      p("Species richness corrected for the number of individuals: more species for the same N gives a higher value. It still depends on the sample size.",withMathJax(helpText("$$ d = \\frac{S-1}{\\ln N}$$"))))
     })
-    output$Dhelp<-renderUI({
+    output$Dhelp_text<-renderUI({
       req(input$Dhelp%%2)
       div_index_help("Simpson diversity (Gini-Simpson)",
                      p("The probability that two individuals drawn at random belong to different species (vegan::diversity, index = 'simpson'). From 0 (one species) to almost 1. It is driven by the most abundant species and little affected by rare ones.",
                        withMathJax(helpText("$$ D = 1-\\sum p_i^2$$"))),
                      p("\\( p_i \\): proportion of the individuals that belong to species i."))
     })
-    output$InvDhelp <- renderUI({
+    output$InvDhelp_text <- renderUI({
       req(input$InvDhelp %% 2)
       div_index_help("Inverse Simpson",
                      p("The effective number of species: the number of equally abundant species that would give the same Simpson value. From 1 to S; easier to compare than the Simpson index itself.",
                        withMathJax(helpText("$$ InvSimpson = \\frac{1}{\\sum p_i^2} $$"))))
     })
-    output$Hhelp<-renderUI({
+    output$Hhelp_text<-renderUI({
       req(input$Hhelp%%2)
       div_index_help("Shannon diversity (H')",
                      p("Combines richness and evenness: it increases with the number of species and with how evenly the individuals are spread among them. 0 = one species; the maximum, ln S, is reached when all species are equally abundant. More sensitive to rare species than Simpson. Natural logarithm.",
                        withMathJax(helpText("$$ H' = -\\sum_{i=1}^S p_i \\ln p_i$$"))))
     })
 
-    output$Hloghelp<-renderUI({
+    output$Hloghelp_text<-renderUI({
       req(input$Hloghelp%%2)
       div_index_help("Shannon diversity (log base 2)",
                      p("The same Shannon index computed with base-2 logarithms (bits): H' divided by ln 2. Use the base of the studies you compare with.",
                        withMathJax(helpText("$$ H_{log_2}=-\\sum_{i = 1}^{S} p_i \\log_2 p_i $$"))))
     })
-    output$Hlog10help<-renderUI({
+    output$Hlog10help_text<-renderUI({
       req(input$Hlog10help%%2)
       div_index_help("Shannon diversity (log base 10)",
                      p("The same Shannon index computed with base-10 logarithms: H' divided by ln 10. Use the base of the studies you compare with.",
                        withMathJax(helpText("$$ H_{log_{10}}=-\\sum_{i = 1}^{S} p_i \\log_{10} p_i $$"))))
     })
-    output$Jhelp<-renderUI({
+    output$Jhelp_text<-renderUI({
       req(input$Jhelp%%2)
       div_index_help("Pielou's evenness (J')",
                      p("Shannon diversity relative to its maximum for the observed richness: from 0 (one species dominates) to 1 (all species equally abundant). Not defined when S = 1.",
@@ -1385,20 +1417,20 @@ cursor: move;
                        withMathJax(helpText("$$ J' = \\frac{H_{log_2}}{\\log_2 S}$$"))))
     })
 
-    output$Domhelp<-renderUI({
+    output$Domhelp_text<-renderUI({
       req(input$Domhelp%%2)
       div_index_help("Relative dominance",
                      p("The proportion of the individuals that belong to the most abundant species. From 1/S (all species equally abundant) to 1 (one species). It gives the same value as the Berger-Parker index (BP).",
                        withMathJax(helpText("$$ Dom_{rel} = \\frac{N_{max}}{N} $$"))))
     })
-    output$Skhelp<-renderUI({
+    output$Skhelp_text<-renderUI({
       req(input$Skhelp%%2)
       div_index_help("Skewness",
                      p("The asymmetry of the abundances of the species in the observation. Positive (right skew): a few very abundant species and many rare or absent ones; negative: most species abundant and a few rare. Computed with e1071::skewness (type 3) on the raw abundances of all the variables (species) of the observation, zeros included:",
                        withMathJax(helpText("$$ Skewness = \\frac{\\frac{1}{S}\\sum {(n_i-\\bar{n})^3}}{s^3} $$"))),
                      p("where \\( n_i \\) is the abundance of species i, \\( \\bar{n} \\) and \\( s \\) are the mean and the standard deviation of the abundances, and \\( S \\) is the number of variables."))
     })
-    output$Chao1help <- renderUI({
+    output$Chao1help_text <- renderUI({
       req(input$Chao1help %% 2)
       div_index_help("Chao1",
                      p("An estimate of the total number of species, including those not yet observed, based on the rare species: many species seen only once (singletons) suggest that many others were missed. It needs integer counts. Bias-corrected form of vegan::estimateR:",
@@ -1407,7 +1439,7 @@ cursor: move;
     })
 
     # Help for Berger-Parker Index
-    output$BPhelp <- renderUI({
+    output$BPhelp_text <- renderUI({
       req(input$BPhelp %% 2)
       div_index_help("Berger-Parker index",
                      p("Dominance: the proportion of the individuals that belong to the most abundant species. Higher = stronger dominance (same value as Dom_rel).",
@@ -1416,7 +1448,7 @@ cursor: move;
     })
 
     # Help for Fisher's Alpha
-    output$Fisherhelp <- renderUI({
+    output$Fisherhelp_text <- renderUI({
       req(input$Fisherhelp %% 2)
       div_index_help("Fisher's alpha",
                      p("The parameter \\( \\alpha \\) of the log-series model of species abundances, estimated from S and N (vegan::fisher.alpha). Higher = more diverse; it depends less on the sample size than S. It needs integer counts.",
@@ -1457,14 +1489,14 @@ cursor: move;
       if("Dom_rel"%in%choices){res$Dom_rel<-apply(vegan::decostand(abund, "total"),1,sort,T)[1,]}
       if("Skewness"%in%choices){res$Skewness=apply(abund,1,e1071::skewness)}
       if ("Chao1" %in% choices) {
-        trychao<-try( res$Chao1 <- vegan::estimateR(abund)["S.chao1",] )
+        trychao<-try( res$Chao1 <- vegan::estimateR(abund)["S.chao1",] ,silent=TRUE)
         vals$trychao<-NULL
         if(inherits(trychao,"try-error")){
           vals$trychao<-"Chao1"
         }
       }
       if ("Fisher" %in% choices) {
-        tryfisher<-try( res$Fisher <- vegan::fisher.alpha(abund) )
+        tryfisher<-try( res$Fisher <- vegan::fisher.alpha(abund) ,silent=TRUE)
         vals$tryfisher<-NULL
         if(inherits(tryfisher,"try-error")){
           vals$tryfisher<-"Fisher"
@@ -1484,10 +1516,14 @@ cursor: move;
 
 
 
+    # keep the selected X and Y while they exist: saving a Datalist reset them, which cleared the results
     observeEvent(vals$saved_data,{
       choices=names(vals$saved_data)
-      updatePickerInput(session,'omi_Y',choices=choices,selected=choices[2])
-      updatePickerInput(session,'omi_X',choices=choices,selected=choices[1])
+      keep<-function(cur,default){
+        if(length(cur)==1&&cur%in%choices) cur else default
+      }
+      updatePickerInput(session,'omi_Y',choices=choices,selected=keep(input$omi_Y,choices[2]))
+      updatePickerInput(session,'omi_X',choices=choices,selected=keep(input$omi_X,choices[1]))
     })
 
 
@@ -1587,12 +1623,12 @@ cursor: move;
 
 
     observeEvent(ignoreInit = T,input$omi_result,{
-      if(input$omi_result=="EBNB"){shinyjs::show('ebnb_pc')}else{
-        shinyjs::hide('ebnb_pc')
+      if(input$omi_result=="EBNB"){shinyjs::show('ebnb_pc_out')}else{
+        shinyjs::hide('ebnb_pc_out')
       }
     })
 
-    output$ebnb_pc<-renderUI({
+    output$ebnb_pc_out<-renderUI({
       req(!is.null(vals$omi_result))
       req(input$omi_result=="EBNB")
       span(tiphelp5("Axis","OMI axis (from the PCA of the environmental variables) along which EB, NB and NP are measured. Axis 1 is the environmental gradient that best separates the species niches."),inline( pickerInput(ns("ebnb_pc"),NULL,choices=c(1:ncol(vals$omi_result$ls)), width="50px")))
@@ -1667,8 +1703,13 @@ cursor: move;
       req(input$show_niche=="Table")
       req(input$omi_result)
       DT::renderDataTable({
-        vals$niche_result
-      },options = list(pageLength = 20, info = FALSE,lengthMenu = list(c(20, -1), c( "20","All")), autoWidth=T), rownames = TRUE,class ='cell-border compact stripe')
+        req(vals$niche_result)
+        # display only: rounded (the download and the Datalist keep the full values)
+        df<-data.frame(vals$niche_result,check.names=FALSE)
+        num<-vapply(df,is.numeric,logical(1))
+        df[num]<-lapply(df[num],round,3)
+        df
+      },options = list(pageLength = 20, info = FALSE,lengthMenu = list(c(20, -1), c( "20","All")), autoWidth=T, scrollX=TRUE), rownames = TRUE,class ='cell-border compact stripe')
     })
 
 
@@ -1868,6 +1909,16 @@ cursor: move;
 
 
 ## Auxiliar functions
+# angle of the x labels (groups) of the indicator plot. With an empty angle (NA) it is automatic: 45 degrees
+# (hjust 1) when the labels would not fit the width of each group, estimated for a plot about 700 px wide
+isp_x_angle<-function(groups,vars,size=11,angle=NA,width=700){
+  if(length(angle)==1&&!is.na(angle)) return(list(angle=angle,auto=FALSE))
+  groups<-as.character(groups)
+  left<-max(c(0,nchar(as.character(vars))))*size*0.55+40
+  per_group<-(width-left-90)/max(1,length(groups))
+  need<-max(c(0,nchar(groups)))*size*0.6
+  list(angle=if(need>per_group*0.95) 45 else 0,auto=TRUE)
+}
 gg_indicators<-function(indicator_table,top_result,pal="turbo",theme="theme_bw",base_size=12,min_size=1,max_size=12,xlab="",ylab="",title="",axis.text.size=12,axis.size=12,alpha=0.75,newcolhabs=list(turbo=viridis::turbo),xlab_rotate=0, vjust=.5,
                         hjust=0.5,drop=T){
   df<-indicator_table
@@ -1898,10 +1949,13 @@ gg_indicators<-function(indicator_table,top_result,pal="turbo",theme="theme_bw",
   p<-p+scale_x_discrete(breaks=levels(df$group),drop=F)
 
   p<-add_ggtheme(p,theme,base_size )
+  ang<-isp_x_angle(levels(as.factor(df$group)),df$var,axis.text.size,xlab_rotate)
+  # automatic 45 degrees: labels end at their tick (unless hjust/vjust were changed from 0.5)
+  if(ang$auto&&ang$angle!=0&&isTRUE(hjust==0.5)&&isTRUE(vjust==0.5)){hjust<-1;vjust<-1}
   p<-p+  theme(
     axis.text = element_text(size=axis.text.size),
     axis.title = element_text(size=axis.size),
-    axis.text.x = element_text(angle = xlab_rotate,vjust = vjust, hjust = hjust))
+    axis.text.x = element_text(angle = ang$angle,vjust = vjust, hjust = hjust))
 
 
   return(p)
@@ -1918,7 +1972,6 @@ indicator_multipart<-function(data,hc,npic=5,func="IndVal.g",nperm=199,duleg=T,m
   indicator_r.g
 }
 imesc_summary_multipatt<-function (object, alpha = 0.05, minstat = NULL, At = NULL, Bt = NULL,indvalcomp = FALSE, ...){
-  message("once")
   x <- object
   ncomb = ncol(x$str)
   ncolsign = ncol(x$sign)
@@ -1926,7 +1979,6 @@ imesc_summary_multipatt<-function (object, alpha = 0.05, minstat = NULL, At = NU
   c("\n Multilevel pattern analysis")
   c("\n ---------------------------\n")
   c("\n Association function:", x$func)
-  cat(paste("\n Significance level (alpha):", alpha))
   if (!is.null(minstat))
     c("\n Minimum statistic value (minstat):", minstat)
   if (x$func == "IndVal" || x$func == "IndVal.g") {
@@ -2000,7 +2052,6 @@ imesc_summary_multipatt<-function (object, alpha = 0.05, minstat = NULL, At = NU
   return(com_result)
 }
 summary_multipatt<-function(indicator_r.g, p){
-  message("once1")
   hcs<-attr(indicator_r.g,"y")
   y0<-hcs
   # sss<-summary(indicator_r.g)

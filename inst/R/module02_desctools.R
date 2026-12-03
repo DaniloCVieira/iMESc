@@ -717,7 +717,7 @@ desctools_tab1$ui<-function(id){
           ),
           column(8,class="mp0",
                  box_caret(
-                   ns("box_tab1_2_e"),
+                   ns("box_tab1_3_b"),
                    title="Plot",button_title =actionLink(ns('downp_stats_fac'),"Download",icon("download")),
                    div(uiOutput(ns("factorsplot")))
                  )
@@ -818,6 +818,8 @@ desctools_tab1$server<-function(id,vals){
     box_caret_server('box_tab1_2_c')
     box_caret_server('box_tab1_2_d')
     box_caret_server('box_tab1_2_e')
+    box_caret_server('box_tab1_3_a')
+    box_caret_server('box_tab1_3_b')
 
 
     output$render_datalist<-renderUI({
@@ -862,6 +864,10 @@ desctools_tab1$server<-function(id,vals){
 
       }
       selected=get_selected_from_choices(vals$cur_histo_var_x,colnames(data))
+      # none of the previous variables is in this Datalist: the first ten, as when the tab opens
+      if(!length(selected)){
+        selected<-colnames(data)[seq_len(min(10,ncol(data)))]
+      }
 
 
       shinyWidgets::updateVirtualSelect("histo_var_x",choices=colnames(data),selected=selected)
@@ -992,7 +998,9 @@ desctools_tab1$server<-function(id,vals){
 
       col<-input$varhisto_palette
       col_border<-input$varhisto_border_col
-      selected<-input$histo_var_x
+      # right after a Datalist change the selection still holds the variables of the previous one
+      selected<-input$histo_var_x[input$histo_var_x%in%colnames(data)]
+      req(length(selected)>0)
       data<-data[,selected, drop=F]
       str_numerics(data, cextext=input$cextext, col=col, border=col_border, show=input$varhisto_metric,width_varname=input$varhisto_w1, width_metrics=input$varhisto_w2, width_histo=input$varhisto_w3, round=input$varhisto_ps_round)
       vals$varplot<-recordPlot()
@@ -1038,7 +1046,7 @@ desctools_tab2$ui<-function(id){
                     div(
                       div(style="display: flex;gap: 10px;height: 50px",class="setup_box",
                           div(class="picker-flex picker-before-x",
-                              pickerInput_fromtop(ns("bbox_x_datalist"),tipify_ui(span("Datalist:"),"Datalist for selecting the Factor"),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T))
+                              pickerInput_fromtop(ns("bbox_x_datalist"),span("Datalist:",tiphelp("Datalist for selecting the Factor (X)")),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T))
                           ),
 
                           div(class="picker-flex",
@@ -1051,16 +1059,11 @@ desctools_tab2$ui<-function(id){
                                                   "Class:",choices=NULL, options=shinyWidgets::pickerOptions(liveSearch =T)))
                       ),
                       div(style="display: flex;gap: 10px;height: 50px",class="setup_box picker-flex",
-                          div(class="setup_box picker-flex picker-before-y", pickerInput_fromtop(ns("bbox_y_datalist"),tipify_ui(
-                            span(""),
-                            "Datalist for selecting the Numeric-Value",
-                          ),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T))
+                          div(class="setup_box picker-flex picker-before-y", pickerInput_fromtop(ns("bbox_y_datalist"),span("Datalist:",tiphelp("Datalist for selecting the numeric variables (Y)")),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T))
                           ),
 
                           div(class="picker-flex",
-                              virtualPicker_unique( ns("box_y"),tipify_ui(
-                                span("Variable"),
-                                "the numeric values to be split into groups according to the grouping variable"),choices = NULL, multiple=T))
+                              virtualPicker_unique( ns("box_y"),span("Variable",tiphelp("The numeric variables to be split into groups by the Factor")),choices = NULL, multiple=T))
 
 
 
@@ -1424,7 +1427,8 @@ desctools_tab2$server<-function(id,vals){
         newcolhabs=vals$newcolhabs,
         nrow=input$box_nrow,
         ncol=input$box_ncol,
-        box_title_font=input$box_title_font
+        box_title_font=input$box_title_font,
+        width=input$box_width
       )
       #saveRDS(args,"args_box.rds")
       args
@@ -1457,7 +1461,7 @@ desctools_tab3$ui<-function(id){
               div(
                 div(class="setup_box picker-flex picker-before-x",
 
-                    pickerInput_fromtop(ns("data_descX"),tipify_ui(span("Datalist:"),"Datalist for selecting the Factor"),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T))))),
+                    pickerInput_fromtop(ns("data_descX"),span("Datalist:",tiphelp("Datalist with the numeric variables (Y) and the factor (X) of the ridge plot")),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T))))),
     column(4,class="mp0",  style="height:  calc(100vh - 200px);overflow: auto",
            box_caret(ns("box_3a"),
                      title="Setup",
@@ -1657,7 +1661,7 @@ desctools_tab4$ui<-function(id){
               div(
                 div(class="setup_box picker-flex picker-before-x",
 
-                    pickerInput_fromtop(ns("data_descX"),tipify_ui(span("Datalist:"),"Datalist for selecting the Factor"),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T))))),
+                    pickerInput_fromtop(ns("data_descX"),span("Datalist:",tiphelp("Datalist with the numeric variables of the pair plot (its factors can group the observations)")),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T))))),
     column(4,class="mp0",
            style="height:  calc(100vh - 200px);overflow: auto",
 
@@ -1961,7 +1965,7 @@ desctools_tab5$ui<-function(id){
               div(
                 div(class="setup_box picker-flex picker-before-x",
 
-                    pickerInput_fromtop(ns("data_descX"),tipify_ui(span("Datalist:"),"Datalist for selecting the Factor"),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T))))),
+                    pickerInput_fromtop(ns("data_descX"),span("Datalist:",tiphelp("Datalist with the numeric variables to be correlated")),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T))))),
     column(4,class='mp0', style="height:  calc(100vh - 200px);overflow: auto",
            box_caret(
              ns("box_5aa"),
@@ -2400,7 +2404,8 @@ Significant level,")),0.05),
                 label = span("pch:",tipright("<p>Add symbol on the glyphs of insignificant correlation coefficients (only valid when insig is \\'pch\\')</p>")),
                 choices = df_symbol$val,
                 choicesOpt = list(content = df_symbol$img),
-                selected=4,
+                # corrplot's default cross (4) is not offered: the "+" cross
+                selected=3,
                 width = "100px"),
     colourpicker::colourInput(ns('pch.col'),span('pch.col',tipright("<p>The color of pch (only valid when insig is \\'pch\\')</p>")),value="black"),
     numericInput(ns('pch.cex'),span('pch.cex',tipright("<p>The cex of pch (only valid when insig is \\'pch\\')</p>")),3),
@@ -2454,7 +2459,7 @@ corrplot_module$server<-function(id,corr,vals){
         shade.col=input$shade.col,
         sig.level=input$sig.level,
         insig=input$insig,
-        pch=input$pch,
+        pch=as.numeric(input$pch),
         pch.col=input$pch.col,
         pch.cex=input$pch.cex,
         plotCI=input$plotCI,
@@ -2545,7 +2550,7 @@ desctools_tab6$ui<-function(id){
                      div(
                        div(class="setup_box picker-flex picker-before-x",
 
-                           pickerInput_fromtop(ns("data_descX"),tipify_ui(span("Datalist:"),"Datalist for selecting the Factor"),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T)))))),
+                           pickerInput_fromtop(ns("data_descX"),span("Datalist:",tiphelp("Datalist with the numeric variables used to compute the dissimilarities of the MDS")),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T)))))),
     column(12,class="mp0",
 
 
@@ -2873,7 +2878,7 @@ desctools_tab7$ui<-function(id){
                      div(
                        div(class="setup_box picker-flex picker-before-x",
 
-                           pickerInput_fromtop(ns("data_descX"),tipify_ui(span("Datalist:"),"Datalist for selecting the Factor"),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T)))))),
+                           pickerInput_fromtop(ns("data_descX"),span("Datalist:",tiphelp("Datalist with the numeric variables of the PCA")),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T)))))),
     div(
       column(4,class="mp0",style="height:  calc(100vh - 200px);overflow: auto",
              id=ns("options_plot"),
@@ -3945,13 +3950,14 @@ desctools_tab9$ui<-function(id){
 
                   uiOutput(ns("ord_sure")),
 
-                  textInput(ns('custom_windows'), span(tipify_ui(icon("fas fa-question-circle",style="color: gray"),"Window sizes (number of observations), comma-separated: even numbers from 2 to the number of observations. Several sizes are averaged in the dissimilarity profile."),"Windows"), NULL),
+                  textInput(ns('custom_windows'), span(tiphelp("Window sizes (number of observations), comma-separated: even numbers from 2 to the number of observations. Several sizes are averaged in the dissimilarity profile."),"Windows"), NULL),
 
 
-                  pickerInput_fromtop(ns("smw_dist"),span(tipify_ui(icon("fas fa-question-circle", style="color: gray"),"Dissimilarity index"),"Distance:"), choices=c("bray","euclidean","manhattan","jaccard")),
-                  pickerInput_fromtop(ns("smw_rand"),span(tipify_ui(actionLink(ns("smw_rand_help"),icon("fas fa-question-circle")),"The type of randomization for significance computation. Click for details"),"Randomization:"), choices=c("shift","plot")),
+                  pickerInput_fromtop(ns("smw_dist"),span(tiphelp("Dissimilarity index"),"Distance:"), choices=c("bray","euclidean","manhattan","jaccard")),
+                  pickerInput_fromtop(ns("smw_rand"),span(tiphelp_icon(actionLink(ns("smw_rand_help"),icon("fas fa-question-circle")),"The type of randomization for significance computation. Click for details"),"Randomization:"), choices=c("shift","plot")),
 
-                  numericInput(ns("smw_nrand"),span(tipify_ui(icon("fas fa-question-circle", style="color: gray"),"The number of randomizations"),"n.rand:"), value=10),
+                  numericInput(ns("smw_nrand"),span(tiphelp("The number of randomizations"),"n.rand:"), value=10),
+                  numericInput(ns("smw_seed"),span(tiphelp("Seed of the randomizations: the same seed gives the same significant positions. Empty: a new random seed at each run."),"Seed:"), value=123),
                   uiOutput(ns("down_we_out"))
 
 
@@ -4005,15 +4011,15 @@ desctools_tab9$ui<-function(id){
                             color="#c3cc74ff",
                             div(
 
-                              selectInput(ns("dp_w"),span(tipify_ui(icon("fas fa-question-circle", style="color: gray"),"A target window size from which results will be extracted. If <code>average</code> return z-scores averaged over the set of window sizes"),'+ w:'), 'average'),
+                              selectInput(ns("dp_w"),span(tiphelp("A target window size from which results will be extracted. If <code>average</code> return z-scores averaged over the set of window sizes"),'+ w:'), 'average'),
 
-                              pickerInput_fromtop(ns("dp_index"),span(actionLink(ns("dp_index_help"),tipify_ui(icon("fas fa-question-circle"),"The result to be extracted. Click for details")),'+ index:'),choices=c("dp","rdp","md","sd","oem","osd","params")),
+                              pickerInput_fromtop(ns("dp_index"),span(tiphelp_icon(actionLink(ns("dp_index_help"),icon("fas fa-question-circle")),"The result to be extracted. Click for details"),'+ index:'),choices=c("dp","rdp","md","sd","oem","osd","params")),
 
-                              pickerInput_fromtop(ns("dp_sig"),span(actionLink(ns("dp_sig_help"),tipify_ui(icon("fas fa-question-circle"),"Significance test for detecting dissimilarity values that differs significantly from those appearing in a random pattern. Click for details")),'+ sig'),choices=c("z","sd","sd2","tail1")),
+                              pickerInput_fromtop(ns("dp_sig"),span(tiphelp_icon(actionLink(ns("dp_sig_help"),icon("fas fa-question-circle")),"Significance test for detecting dissimilarity values that differs significantly from those appearing in a random pattern. Click for details"),'+ sig'),choices=c("z","sd","sd2","tail1")),
 
-                              numericInput(ns("dp_z"),span(tipify_ui(icon("fas fa-question-circle", style="color: gray"),"The critical value for the significance of z-values"),"z:"), value=1.85,step=0.01),
+                              numericInput(ns("dp_z"),span(tiphelp("The critical value for the significance of z-values"),"z:"), value=1.85,step=0.01),
 
-                              pickerInput_fromtop(ns("dp_BPs"),span(tipify_ui(icon("fas fa-question-circle", style="color: gray"),"Defines if the breakpoints should be chosen as those sample positions corresponding to the maximum dissimilarity in a sequence of significant values (max) or as those sample positions corresponding to the median position of the sequence (median). Defaults to BPs=max. If empty the breakpoints are not computed"),"BPs:"),choices=c("","max","median"), selected = "max"),
+                              pickerInput_fromtop(ns("dp_BPs"),span(tiphelp("Defines if the breakpoints should be chosen as those sample positions corresponding to the maximum dissimilarity in a sequence of significant values (max) or as those sample positions corresponding to the median position of the sequence (median). Defaults to BPs=max. If empty the breakpoints are not computed"),"BPs:"),choices=c("","max","median"), selected = "max"),
                               uiOutput(ns('dp_seq.sig')),
 
 
@@ -4071,17 +4077,17 @@ desctools_tab9$ui<-function(id){
 
 
                   div(style="display: flex;",
-                      div(tipify_ui(tags$div("BP",class="trailab"),"Factor-Attribute column of the Y Datalist that defines the segments (e.g. the breakpoints saved in 9.2)")),
+                      div(tiphelp_icon(inline(tags$div("BP",class="trailab")),"Factor-Attribute column of the Y Datalist that defines the segments (e.g. the breakpoints saved in 9.2)")),
                       pickerInput_fromtop(ns('bp_column'), NULL,NULL)),
                   div(style="display: flex;;margin-right: 20px",
                       div(
 
-                        tipify_ui(tags$div("n.rand",class="trailab"),"Number of randomizations")),
+                        tiphelp_icon(inline(tags$div("n.rand",class="trailab")),"Number of randomizations")),
                       div(class="half-drop",
                           numericInput(ns("pw_nrand"), NULL, value=99))),
 
                   div(style="display: flex;;margin-left: 20px",
-                      div(tipify_ui(tags$div("Results",class="trailab"),"Saved pwRDA results")),
+                      div(tiphelp_icon(inline(tags$div("Results",class="trailab")),"Saved pwRDA results")),
                       div(style="display: flex",
                           pickerInput_fromtop(ns("pwRDA_models"),NULL, choices=NULL, options=shinyWidgets::pickerOptions(liveSearch =T)),
 
@@ -4250,7 +4256,7 @@ desctools_tab9$ui<-function(id){
                              pickerInput_fromtop(ns("disegrda_sp_summ"),"Results:",choices=c('Summary stats','Importance (unconstrained)',"Importance (constrained)",'Variable scores','Observation scores','Linear constraints','Biplot'))),
                            numericInput(ns("segrda_axes"),"Axes", value=2),
 
-                           div(tipify_ui(downloadLink(ns('downmodel_segrda'),span("Download model"), style="button_active"),"Download model as .rds file"))
+                           div(tiphelp_icon(downloadLink(ns('downmodel_segrda'),span("Download model"), style="button_active"),"Download model as .rds file"))
 
                          )
 
@@ -4261,7 +4267,7 @@ desctools_tab9$ui<-function(id){
 
                     title="pwRDA Plot",
                     button_title = div(
-                      actionLink(ns('segrda_downp'),span("Download Plot",icon("fas fa-download"))),div(tipify_ui(actionLink(ns('downcenter_segrda'),span("Download",icon("fas fa-table"))),"Download selected results"))
+                      actionLink(ns('segrda_downp'),span("Download Plot",icon("fas fa-download"))),div(tiphelp_icon(actionLink(ns('downcenter_segrda'),span("Download",icon("fas fa-table"))),"Download selected results"))
                     ),
                     button_title2=radioGroupButtons(ns("segrda_results"),NULL,c("Plot"="plot","Summary"="summary")),
                     tabsetPanel(
@@ -4649,7 +4655,7 @@ desctools_tab9$server<-function(id,vals){
     })
     output$down_we_out<-renderUI({
       req(length(vals$smw_dp)>0)
-      tipify_ui(
+      tiphelp_icon(
         actionLink(
           ns('downp_we'),span("Download",icon("fas fa-download")), style="button_active"
         ),
@@ -4696,7 +4702,7 @@ desctools_tab9$server<-function(id,vals){
       vals$max_seq<-max_seq
     })
     output$dp_seq.sig<-renderUI({
-      numericInput(ns("dp_seq.sig"),span(tipify_ui(icon("fas fa-question-circle", style="color: gray"),"The maximum length of consecutive, significant values of dissimilarity that will be considered in defining the community breakpoints"),"seq.sig:"), value=3,step=1, min=1)
+      numericInput(ns("dp_seq.sig"),span(tiphelp("The maximum length of consecutive, significant values of dissimilarity that will be considered in defining the community breakpoints"),"seq.sig:"), value=3,step=1, min=1)
     })
 
     output$plot_dp<-renderPlot({
@@ -4733,7 +4739,7 @@ desctools_tab9$server<-function(id,vals){
     })
     output$dp_view_dp<-renderUI({
 
-      tipify_ui(
+      tiphelp_icon(
         actionLink(
           ns('downcenter_dp_smw'),span("Download",icon("fas fa-table")), style="button_active"
         ),
@@ -4786,6 +4792,8 @@ desctools_tab9$server<-function(id,vals){
 
     }
     output$segrda_print<-renderPrint({
+      # Summary before the pwRDA was run: no model yet ("argument n missing" in RsquareAdj)
+      req(vals$segrda_model$rda.pw)
       div(
         div(
 
@@ -5096,7 +5104,8 @@ desctools_tab9$server<-function(id,vals){
                       input$custom_windows,
                       input$smw_dist,
                       input$smw_rand,
-                      input$smw_nrand),ignoreInit = T, {
+                      input$smw_nrand,
+                      input$smw_seed),ignoreInit = T, {
                         shinyjs::addCssClass(selector=".go_smw_btn",class="save_changes_nice")
                       })
     observeEvent(ignoreInit = T,input$downp_windowpool,{
@@ -5256,10 +5265,12 @@ desctools_tab9$server<-function(id,vals){
       #session=MockShinySession$new()
 
 
-      withProgress(message = paste0("SMW analysis (", 1, "/", length(ws), "); w =",
-                                    ws[1]),session=session,
-                   min = 1,
-                   max = length(ws),
+      # reproducible randomizations (empty seed: random)
+      if(isTRUE(is.finite(input$smw_seed))) set.seed(input$smw_seed)
+      # one progress bar for all the window sizes and randomizations
+      withProgress(message = "SMW analysis",session=session,
+                   value = 0,
+                   max = length(ws)*n.rand,
                    {
                      for (j in 1:length(ws)) {
                        w1<-ws[j]
@@ -5267,8 +5278,7 @@ desctools_tab9$server<-function(id,vals){
                        OB<-DPtable[, 3]
                        rdp<-data.frame(rep(NA, length(OB)))
                        seq_yo<-1:nrow(yo)
-                       withProgress(message="randomizing",min = 1,session=session,
-                                    max = n.rand,{
+                       {
                                       for (b in 1:n.rand) {
                                         if (rand == "shift") {
 
@@ -5278,14 +5288,17 @@ desctools_tab9$server<-function(id,vals){
 
                                         } else if (rand == "plot") {
 
-                                          comm.rand<-t(apply(yo, 1, function(sp) sp[sample(seq_yo)]))
+                                          # each observation (row) shuffled over its own columns, as in segRDA::SMW
+                                          # (it used the row indices: NAs when there were more rows than columns)
+                                          comm.rand<-t(apply(yo, 1, function(sp) sp[sample(seq_along(sp))]))
                                           rdp[b]<-smw.root2(data.frame(comm.rand),
                                                             w1, dist)[3]
                                         }
 
-                                        incProgress(1,session=session)
+                                        incProgress(1,message=paste0("SMW analysis (", j, "/", length(ws), "); w = ",w1),
+                                                    detail=paste0("randomization ",b,"/",n.rand),session=session)
                                       }
-                                    })
+                                    }
 
                        rownames(rdp)<-DPtable[,1]
                        Dmean<-apply(rdp, 1, mean)
@@ -5297,7 +5310,6 @@ desctools_tab9$server<-function(id,vals){
                        smw[[j]]<-list(dp = data.frame(DPtable), rdp = matrix(rdp),
                                       md = Dmean, sd = SD, oem = oem, osd = osd, params = argg)
                        class(smw[[j]])<-c("smw")
-                       incProgress(1, message=paste0("SMW analysis (", j+1, "/", length(ws), "); w =",ws[j+1]),session=session)
                      }
                    })
 
@@ -5803,7 +5815,8 @@ desctools_tab10$ui<-function(id){
     )
   }
   div(
-    class="tool2_tab10",
+    # own class: "tool2_tab10" picked up the Pre-processing rule .tool2_tab10 {width: 92vw; min-width: 980px}
+    class="desc_temporal_tab",
     tags$script(HTML(paste0(
       "$(document).off('changed.bs.select.temporalDescNumVars', \"select[id='",ns("num_vars"),"']\").on('changed.bs.select.temporalDescNumVars', \"select[id='",ns("num_vars"),"']\", function(){",
       "var picker=$(this); var val=picker.val() || [];",
@@ -6360,7 +6373,10 @@ desctools_tab10$server<-function(id,vals){
       plot_height
     })
     output$temporal_table<-renderTable({
-      table_result()
+      # renderTable prints Date/POSIXct columns as numbers (days since 1970): show them as text
+      tab<-table_result()
+      for(i in seq_along(tab)) if(inherits(tab[[i]],c("Date","POSIXt"))) tab[[i]]<-as.character(tab[[i]])
+      tab
     },striped=TRUE,bordered=TRUE,spacing="xs")
     observeEvent(input$downp_temporal_desc,ignoreInit=TRUE,{
       vals$hand_plot<-"generic_gg"

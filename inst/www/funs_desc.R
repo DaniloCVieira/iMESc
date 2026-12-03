@@ -27,7 +27,7 @@ plot_ridges<-function(data,fac,palette,newcolhabs,ncol=3, title="",base_size=11)
 
 ggbox<-function(res,pal,violin=F,horiz=F,base_size=12,cex.axes=11,cex.lab=1,
                 cex.main=1,xlab=colnames(res)[1],ylab=colnames(res)[2],main="",
-                box_linecol="firebrick",box_alpha=0.7,newcolhabs,cex.label_panel=10,varwidth=F, linewidth=.8, theme='theme_bw', grid=T, background="white",xlab_rotate=0,ylab_rotate=0,nrow=NULL,ncol=2,box_title_font="italic",subtitle=NULL,cex.subtitle=10,              box_subtitle_font="plain") {
+                box_linecol="firebrick",box_alpha=0.7,newcolhabs,cex.label_panel=10,varwidth=F, linewidth=.8, theme='theme_bw', grid=T, background="white",xlab_rotate=0,ylab_rotate=0,nrow=NULL,ncol=2,box_title_font="italic",subtitle=NULL,cex.subtitle=10,              box_subtitle_font="plain",width=NULL) {
 
   #res0<-res
   #res$group<-NULL
@@ -110,6 +110,19 @@ ggbox<-function(res,pal,violin=F,horiz=F,base_size=12,cex.axes=11,cex.lab=1,
       axis.text.y = element_text(angle = ylab_rotate,vjust = .5, hjust = .5)
 
     )
+
+  # x labels that would overlap at this plot width (px) are set in two or three rows
+  if(!isTRUE(horiz)&&isTRUE(xlab_rotate==0)&&isTRUE(width>0)){
+    npanels<-if(!is.null(ggr)) length(unique(interaction(res$group,res$variable,drop=TRUE))) else if(isTRUE(wrap)) length(unique(res$variable)) else 1
+    ncols<-if(!is.null(ncol)) min(ncol,npanels) else if(!is.null(nrow)) ceiling(npanels/nrow) else ceiling(sqrt(npanels))
+    panel_px<-max(1,(width-40)/ncols-50)
+    xlabs<-if(is.factor(res$x)) levels(droplevels(res$x)) else unique(as.character(res$x))
+    need_px<-sum(nchar(xlabs)*0.6*cex.axes+8)
+    ndodge<-min(3,ceiling(need_px/panel_px))
+    if(ndodge>1){
+      p<-p+scale_x_discrete(guide=ggplot2::guide_axis(n.dodge=ndodge))
+    }
+  }
 
   if(isTRUE(horiz)){
     p<-p+coord_flip()
@@ -231,7 +244,12 @@ i_corplot<-function(cordata,newcolhabs,cor_palette,cor_sepwidth_a,
 
   #x11()
 
-  ncex=cor_notecex*20/nrow(cordata)
+  # text of the cells scaled to the cell size (heatmap.2 layout: lwid = lhei = c(1.5, 4); margins in lines)
+  cell_w<-(graphics::par("din")[1]*4/5.5-margins[2]*graphics::par("csi"))/ncol(cordata)
+  cell_h<-(graphics::par("din")[2]*4/5.5-margins[1]*graphics::par("csi"))/nrow(cordata)
+  txt_w<-max(graphics::strwidth(c("-0.00",as.character(cellnote)),units="inches",cex=1))
+  txt_h<-graphics::strheight("0",units="inches",cex=1)
+  ncex<-cor_notecex*max(0.1,min(3,0.85*cell_w/txt_w,0.5*cell_h/txt_h))
 
 
   gplots::heatmap.2(cordata,
@@ -564,6 +582,14 @@ gg_factors<-function(ggfactors, width=0.4,
   pastel_fill <- make_pastel(fill_colors, pastel)
   df$label_fill <- "lightcyan"
   df$nobs_fill <- "lightsteelblue"
+  # labels wider than their segment (estimated for a 450 px panel and the 11 pt label text) would
+  # overlap: the labels of that factor are drawn vertically, at the centre of each segment
+  px_obs<-450/max(tapply(df$nobs,df$factor,sum))
+  need_px<-pmax(nchar(as.character(df$labels)),nchar(as.character(df$nobs)))*7+6
+  df$vertical<-as.logical(ave(as.numeric(df$nobs*px_obs<need_px),df$factor,FUN=max))
+  df$label_position_mid<-df$label_position_top+df$nobs/2
+  dfh<-df[!df$vertical,,drop=FALSE]
+  dfv<-df[df$vertical,,drop=FALSE]
   p<-ggplot(df, aes(x=factor, y=nobs)) +
     geom_bar(aes(fill=position, color=position), position="stack", stat="identity", show.legend=F, width=width) +
     scale_fill_gradientn(colors = pastel_fill, guide = "none") +
@@ -577,14 +603,30 @@ gg_factors<-function(ggfactors, width=0.4,
   if(isTRUE(show_levels)) {
     req(length(col_lev)==1)
     p<-p + geom_label(
+      data=dfh,
       aes(label = labels, y = label_position_top,x=pos_x2, fill = label_fill),
       label.r = unit(0, "lines"),
-      label.size = 0,
+      linewidth = 0,
       label.padding = unit(0.15, "lines"),
       hjust = 0,
       vjust = 0,
       show.legend = T
     )
+    if(nrow(dfv)){
+      p<-p + geom_label(
+        data=dfv,
+        aes(label = labels, y = label_position_mid,x=pos_x2, fill = label_fill),
+        angle = 90,
+        size = 3,
+        position = position_nudge(x = 0.03),
+        label.r = unit(0, "lines"),
+        linewidth = 0,
+        label.padding = unit(0.05, "lines"),
+        hjust = 0,
+        vjust = 0.5,
+        show.legend = T
+      )
+    }
 
     col_levels[ length(col_levels)+1]<-col_lev
     lab_levels[ length(lab_levels)+1]<-"Level"
@@ -593,14 +635,30 @@ gg_factors<-function(ggfactors, width=0.4,
   if(isTRUE(show_obs)){
     req(length(col_obs)==1)
     p<-p +geom_label(
+      data=dfh,
       aes(label = nobs, y = label_position_top,x=pos_x, fill = nobs_fill),
       label.r = unit(0, "lines"),
-      label.size = 0,
+      linewidth = 0,
       label.padding = unit(0.15, "lines"),
       hjust = 0,
       vjust = 1,
       show.legend = T
     )
+    if(nrow(dfv)){
+      p<-p + geom_label(
+        data=dfv,
+        aes(label = nobs, y = label_position_mid,x=pos_x, fill = nobs_fill),
+        angle = 90,
+        size = 3,
+        position = position_nudge(x = -0.03),
+        label.r = unit(0, "lines"),
+        linewidth = 0,
+        label.padding = unit(0.05, "lines"),
+        hjust = 1,
+        vjust = 0.5,
+        show.legend = T
+      )
+    }
     col_levels[length(col_levels)+1]<-col_obs
     lab_levels[length(lab_levels)+1]<-"Number of Observations"
   }

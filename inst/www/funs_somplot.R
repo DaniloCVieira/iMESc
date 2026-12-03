@@ -857,8 +857,12 @@ pcodes<-function(somC,...){
 
 }
 #' @export
-smwhc<-function(result,n.rand=99,ws,target=c("marginal_gain","wss"),conf=0.95, session=getDefaultReactiveDomain()){
+smwhc<-function(result,n.rand=99,ws,target=c("marginal_gain","wss"),conf=0.95, seed=NULL, session=getDefaultReactiveDomain()){
   target<-match.arg(target)
+  # seed of the randomizations (NULL or NA: random), so the stars and the breakpoint can be reproduced
+  if(length(seed)==1&&!is.na(seed)){
+    set.seed(seed)
+  }
   result0<-result
   if(is.null(result0$Clusters)){
     result0$Clusters<-result0[,1]
@@ -873,25 +877,25 @@ smwhc<-function(result,n.rand=99,ws,target=c("marginal_gain","wss"),conf=0.95, s
   smw<-list()
   yo<-data.frame(yo)
 
-  withProgress(max =length(ws),session=session,{
+  # a single progress bar for all the window sizes and randomizations (nested bars stacked one
+  # notification per window size)
+  withProgress(message="Running SMW",value=0,max=length(ws)*n.rand,session=session,{
     for (j in 1:length(ws)) {
 
 
       w1<-ws[j]
-      incProgress(1,message=paste0("window size:",w1),session=session)
       DPtable<-smw.root3(yo, w1, "euclidean")
       DPtable$clusters<-yo_clusters[DPtable$positions]
       OB<-DPtable[, 3]
-      withProgress(max=n.rand,session=session,{
-        rdp<-lapply(paste0("rand",1:n.rand),function(b){
-          incProgress(1,message=paste0("Randomization:",b),session=session)
-          comm.rand<-sample(unlist(yo),replace = T)
-          a<-smw.root3(data.frame(comm.rand),
-                       w1, "euclidean")[3]
-          a
-        })
-        rdp<-data.frame(rdp)
+      rdp<-lapply(seq_len(n.rand),function(b){
+        incProgress(1,message=paste0("Running SMW: window size ",w1," (",j,"/",length(ws),")"),
+                    detail=paste0("randomization ",b,"/",n.rand),session=session)
+        comm.rand<-sample(unlist(yo),replace = T)
+        a<-smw.root3(data.frame(comm.rand),
+                     w1, "euclidean")[3]
+        a
       })
+      rdp<-data.frame(rdp)
       Dmean<-apply(rdp, 1, mean)
       SD<-apply(rdp, 1, sd)
       Q<-apply(rdp,1,function(x) quantile(x,probs=conf,na.rm=T,names=F))
@@ -915,6 +919,7 @@ smwhc<-function(result,n.rand=99,ws,target=c("marginal_gain","wss"),conf=0.95, s
   sds<-data.frame(Clusters=result0$Clusters)
   qs<-data.frame(Clusters=result0$Clusters)
   ps<-data.frame(Clusters=result0$Clusters)
+  zs<-data.frame(Clusters=result0$Clusters)
   for(i in 1:length(smw) ){
     x<-smw[[i]]
     x_match<-match(x$dp$clusters,result0$Clusters)
@@ -922,6 +927,7 @@ smwhc<-function(result,n.rand=99,ws,target=c("marginal_gain","wss"),conf=0.95, s
     sds[x_match, names(smw)[i]]<-x$dp$sd
     qs[x_match, names(smw)[i]]<-x$dp$random_quantile
     ps[x_match, names(smw)[i]]<-x$dp$p_value
+    zs[x_match, names(smw)[i]]<-x$dp$zscore
   }
 
 
@@ -929,13 +935,18 @@ smwhc<-function(result,n.rand=99,ws,target=c("marginal_gain","wss"),conf=0.95, s
   dis<-apply(result[,-1,drop=F],1,function(x) mean(x,na.rm=T))
   q<-apply(qs[,-1,drop=F],1,function(x) mean(x,na.rm=T))
   p<-apply(ps[,-1,drop=F],1,function(x) mean(x,na.rm=T))
-  distab<-data.frame(dis,sd,q,p)
-  colnames(distab)<-c("Mean Diss","SD Diss","Random Quantile","SMW p")
+  # z-score of each window size (Cornelius & Reynolds 1991: dissimilarity standardized by the
+  # randomization mean and SD of that window size), averaged over the window sizes that reach k.
+  # Unlike the raw dissimilarity, it is comparable between k covered by different window sizes
+  z<-apply(zs[,-1,drop=F],1,function(x) mean(x,na.rm=T))
+  distab<-data.frame(dis,sd,q,p,z)
+  colnames(distab)<-c("Mean Diss","SD Diss","Random Quantile","SMW p","SMW z")
 
   out<-cbind(result0,distab)
   attr(out,"smw_windows")<-ws
   attr(out,"smw_target")<-target
   attr(out,"smw_conf")<-conf
+  attr(out,"smw_seed")<-if(length(seed)==1&&!is.na(seed)) seed else NULL
   if(length(ws)>0){
     max_window<-max(ws,na.rm=T)
     attr(out,"smw_full_window_range")<-yo_clusters[c(max_window/2,nrow(yo)-max_window/2)]
@@ -971,6 +982,18 @@ get_screeplot_smw_sig<-function(smw, tol=NULL, threshold_method=c("random_quanti
     smw2[pic,"Sig"]<-label
   }
   attr(smw2,"smw_sig_label")<-label
+  # breakpoint: chosen only among the significant (starred) k, the one with the highest mean
+  # z-score; without significant k there is no breakpoint. All k are candidates, including those
+  # near the ends of the series, which only the smaller windows reach (the z-score, unlike the
+  # mean dissimilarity, does not depend on the window size)
+  smw2$Breakpoint<-FALSE
+  if(length(pic)>0){
+    score<-if("SMW z"%in%names(smw2)) smw2[["SMW z"]][pic] else rep(NA_real_,length(pic))
+    if(all(is.na(score))){
+      score<-smw2[["Mean Diss"]][pic]
+    }
+    smw2$Breakpoint[pic[which.max(score)]]<-TRUE
+  }
 
   smw2
 }
@@ -993,6 +1016,9 @@ get_ggdata_screesms<-function(smw2, tol=NULL, threshold_method=c("random_quantil
   wss$group<-"wss"
   diss$group<-"diss"
   sigs$group<-"sigs"
+  sigs$breakpoint<-if("Breakpoint"%in%names(smw3)) smw3$Breakpoint else FALSE
+  wss$breakpoint<-FALSE
+  diss$breakpoint<-FALSE
   df<-rbind(wss,diss,sigs)
   df$color<-factor(df$color,levels=c("WSS","Dissimilarity",tol_level))
   df
@@ -1004,14 +1030,21 @@ scree_smw_ggplot<-function(df){
     diss_df<-diss_df[!is.na(diss_df$smw_valid)&diss_df$smw_valid,,drop=F]
   }
   sig_df<-df[df$group=="sigs"&!is.na(df$y)&!is.na(df$color),,drop=F]
-  if("smw_valid"%in%names(sig_df)){
-    sig_df<-sig_df[!is.na(sig_df$smw_valid)&sig_df$smw_valid,,drop=F]
-  }
+  # the breakpoint is one of the significant k (get_screeplot_smw_sig); without them, none is drawn
   maxdiss<-integer(0)
   if(nrow(sig_df)>0){
-    maxdiss<-sig_df$x[which.max(sig_df$y)]
+    if("breakpoint"%in%names(sig_df)&&any(sig_df$breakpoint%in%TRUE)){
+      maxdiss<-sig_df$x[which(sig_df$breakpoint%in%TRUE)[1]]
+    } else{
+      maxdiss<-sig_df$x[which.max(sig_df$y)]
+    }
+  }
+  bp_caption<-if(length(maxdiss)>0){
+    paste0("Breakpoint (k = ",maxdiss,"): the significant k (red star) with the highest mean SMW z-score.")
   } else if(nrow(diss_df)>0){
-    maxdiss<-diss_df$x[which.max(diss_df$y)]
+    "No breakpoint: no k has a dissimilarity above the randomization threshold."
+  } else{
+    NULL
   }
 
   linetype = c(1,1,1)[levels(df$color)%in%df$color]
@@ -1030,7 +1063,8 @@ scree_smw_ggplot<-function(df){
     geom_point(data=subset(df, color == "WSS"), aes(x=x, y=y, color=color))
    p<-p +geom_line(data=df2,aes(group=color, color=color))
    if(any(!is.na(df3$color))){
-     p<-p+geom_line(data=df3,aes(group=na, color=color))+
+     # red segments join consecutive significant k only (a non-significant neighbour was joined in grey)
+     p<-p+geom_line(data=subset(df3, !is.na(color)),aes(group=na, color=color))+
        geom_point(data=subset(df3, !is.na(color)),aes(color=color), shape=8)
    }
 
@@ -1040,6 +1074,9 @@ scree_smw_ggplot<-function(df){
 
   p<-p+
     xlab("Number of Clusters")+ylab("Total Within Sum of Squares (WSS)")
+  if(!is.null(bp_caption)){
+    p<-p+labs(caption=bp_caption)
+  }
   p<-p +
     scale_x_continuous(breaks = unique(df$x)) +
     scale_y_continuous(breaks = pretty(df$y), sec.axis = sec_axis(~ . * .9, name = "Dissimilarity"))

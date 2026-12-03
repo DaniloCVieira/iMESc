@@ -3299,7 +3299,9 @@ tool2_tab3$server <- function(id, vals) {
         attr_choices<-attr_choices[attr_choices!="coords"]
       }
 
-      updatePickerInput(session,'import_to_attr', choices=attr_choices)
+      # keep the current destination when still allowed (e.g. after the Switch arrows)
+      cur<-isolate(input$import_to_attr)
+      updatePickerInput(session,'import_to_attr', choices=attr_choices,selected=if(isTRUE(cur%in%attr_choices)) cur else attr_choices[1])
     })
 
     get_attr_data <- function(data, attr_type) {
@@ -6123,7 +6125,7 @@ tool2_tab7<-list()
 tool2_tab7$ui<-function(id){
   ns<-NS(id)
   div(class="p10",
-      div(strong("Transpose Datalist"),tiphelp("Swaps rows and columns: observations become variables and variables become observations. The Factor-Attribute is transposed too; the Coords- and Temporal-Attributes are removed, because they describe the original rows.")),
+      div(strong("Transpose Datalist"),tiphelp("Swaps rows and columns: observations become variables and variables become observations. The Factor-Attribute, Coords- and Temporal-Attributes describe the original rows: the Factor-Attribute is replaced by an id column with the new row names, and the Coords- and Temporal-Attributes are removed.")),
       div(class="half-drop p20",style="display: flex",
           uiOutput(ns('datalist')),
           actionButton(ns("run_transpose"),"Apply",icon=icon("sync"))
@@ -6151,20 +6153,18 @@ tool2_tab7$server<-function(id,vals){
       colnames(data)<-make.unique(rownames(data0))
       rownames(data)<-make.unique(colnames(data0))
       data<-data_migrate(data0,data)
-      tfactors<-data.frame(t(factors))
-      colnames(tfactors)<-make.unique(rownames(factors))
-      rownames(tfactors)<-make.unique(colnames(factors))
+      # the Factor-Attribute describes the original rows (now the columns): the new rows (the original
+      # variables) get an id factor, as a Datalist created without a Factor-Attribute
+      tfactors<-data.frame(id=as.factor(rownames(data)))
+      rownames(tfactors)<-rownames(data)
 
       attr(data,"factors")<-tfactors
       attr(data,"coords")<-NULL
       # the Temporal-Attribute describes the original rows: it no longer matches the transposed rows
       attr(data,"time")<-NULL
       removed<-c(if(!is.null(attr(data0,"coords"))) "Coordinates",if(!is.null(attr(data0,"time"))) "Temporal-Attribute")
-      if(length(removed)){
-        message(emwarning(paste(paste(removed,collapse=" and "),"cannot be transposed and will therefore be removed.")))
-      } else {
-        message(NULL)
-      }
+      message(emwarning(paste(if(length(removed)) paste(paste(removed,collapse=" and "),"cannot be transposed and will therefore be removed."),
+                              "The Factor-Attribute is replaced by an id column with the new row names.")))
       attr(data,"bag")<-"Transpose"
       req(data)
       data

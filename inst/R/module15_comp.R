@@ -505,13 +505,15 @@ compare_models$server<-function(id,vals){
           control_repeats<-model$control$repeats
           model_name<-model_name
           cvname<-gsub("Cross-Validated|\\(","",resampling_label(model))
+          # models are comparable only for the same response (Y)
+          y_txt<-paste(y,collapse=", ")
           df<-data.frame(
             id=id,
             model_name,model_type,control_method,control_number,control_repeats,
             model_tag=att,
             id_label=paste(model_type,"models"),
-            subtext=paste(cvname),
-            id_value=paste0(model_type,control_number,control_method,control_repeats )
+            subtext=paste0(if(nzchar(y_txt)) paste0("Y: ",y_txt,"; "),cvname),
+            id_value=paste0(model_type,"|",y_txt,"|",control_number,control_method,control_repeats )
             #subtext=paste("(Y:",y,";Resamling:",paste0(control_number,"-",control_method,";"),"Repeats:",paste0(control_repeats,")") ),
             #id_value=paste0(model_type,y,control_number,control_method,control_repeats )
           )

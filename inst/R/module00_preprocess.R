@@ -10734,36 +10734,136 @@ cs_results_ui<-function(ns,p){
                               shinyjs::hidden(actionLink(id("down_plot"),span("Download plot",icon("fas fa-download"))))),
             button_title2=radioGroupButtons(id("view"),NULL,c("Tables"="table","Plots"="plot")),
             div(
-              uiOutput(id("status")),
+              # RUN >> blinks (save_changes) until the analysis is run and again when the Setup or the
+              # Parameters change, as the run buttons of Supervised Algorithms
+              div(style="display: flex; gap: 10px; align-items: flex-start",
+                  div(div(id=id("run_btn"),class="save_changes",
+                          actionButton(id("run"),"RUN >>",style="height: 22px; font-size: 11px; padding: 2px 8px")),
+                      # models: kept for 9. Compare models (shown after a run)
+                      if(p%in%cs_model_tabs) shinyjs::hidden(div(id=id("save_box"),style="margin-top: 6px",
+                        actionButton(id("save"),span(icon("bookmark")," Save model"),style="height: 22px; font-size: 11px; padding: 2px 8px",
+                                     title="Keep this model to compare it with others by AIC (9. Compare models)")))),
+                  div(style="flex: 1; min-width: 0",uiOutput(id("status")))),
+              # what to do next (post-hoc, other tests), from the result: cs_next_steps
+              uiOutput(id("next")),
               div(style="display: flex; gap: 10px",
                   div(id=id("table_box"),pickerInput_fromtop(id("table"),"Table:",choices=NULL,width="260px")),
                   div(id=id("plot_box"),style="display: flex; gap: 10px",
                       pickerInput_fromtop(id("plot"),"Plot:",choices=NULL,width="200px"),
                       div(id=id("plot_var_box"),
                           pickerInput_fromtop(id("plot_var"),"Variables:",choices=NULL,multiple=TRUE,width="220px",
-                                              options=shinyWidgets::pickerOptions(actionsBox=TRUE,liveSearch=TRUE,selectedTextFormat="count > 2"))),
-                      div(style="flex: none; width: 150px",numericInput(id("base_size"),"Base size:",value=12,min=6,step=1,width="150px")))),
+                                              options=shinyWidgets::pickerOptions(actionsBox=TRUE,liveSearch=TRUE,selectedTextFormat="count > 2"))))),
               uiOutput(id("out"))
             ))
 }
-# Parameters box of a tab (prefix p) with the Run button
-cs_params_ui<-function(ns,p,...){
-  box_caret(ns(paste0(p,"_par")),title="Parameters",color="#c3cc74ff",
-            button_title=actionButton(ns(paste0(p,"_run")),"Run",icon=icon("play"),class="cs_run"),
-            div(...))
+# Each tab has its own Setup, where the model is built: the Datalist(s), the response(s) (Y) and the
+# predictors or groups (X), with the Run button, in the style of the Model Setup of Supervised
+# Algorithms (rows with the X/Y tag before the first picker); the Parameters box keeps the options of
+# the method and the Results box the tables and plots.
+# names of the analyses of the tabs (help icons and modals)
+# tabs of models that can be saved and compared (9. Compare models)
+cs_model_tabs<-c("rg","gl","mm","gm")
+cs_tab_names<-c(as="Assumptions",tg="t tests",an="ANOVA",pc="Correlation",rg="Regression",gl="GLM",mm="Mixed models",gm="GAM",cm="Compare models",
+                nt="Two groups (Mann-Whitney / Wilcoxon)",nk="Several groups (Kruskal-Wallis / Friedman)",nc="Rank correlation",
+                ct="Contingency tables",pm="PERMANOVA",ao="ANOSIM",mt="Mantel test")
+cs_setup_ui<-function(ns,p,...,help=TRUE){
+  # every tab has a help link (p_help) next to the title of its Setup: "About <analysis>", with a figure
+  title<-span("Setup",actionLink(ns(paste0(p,"_help")),span(icon("fas fa-question-circle")," About ",cs_tab_names[[p]]),class="cs_about",
+                                 title=paste0("What ",cs_tab_names[[p]]," does, how to set it up and how to read the results")))
+  box_caret(ns(paste0(p,"_setup")),title=title,color="#374061ff",
+            div(class="cs_cfg",`data-changed`=ns(paste0(p,"_changed")),...,uiOutput(ns(paste0(p,"_model")))))
 }
-cs_tab_ui<-function(ns,p,...){
+cs_params_ui<-function(ns,p,...,alpha=TRUE){
+  box_caret(ns(paste0(p,"_par")),title="Parameters",color="#c3cc74ff",
+            div(class="cs_cfg cs_params",`data-changed`=ns(paste0(p,"_changed")),
+                if(alpha) div(class="cs_alpha",numericInput(ns(paste0(p,"_alpha")),tiphelp5("Significance level:","Alpha used to interpret the p-values of this analysis (usually 0.05)."),
+                                                            value=0.05,min=0.001,max=0.5,step=0.01)),
+                ...))
+}
+# options of the look of the plots (below the Parameters, shown with the Plots of the Results); outside
+# cs_cfg: they change only the plot, so they do not clear the results (see cs_style_plot)
+cs_plotopts_ui<-function(ns,p){
+  id<-function(x) ns(paste0(p,"_",x))
+  shinyjs::hidden(div(id=id("plotopts_box"),
+    box_caret(id("plotopts"),title="Plot options",color="#c3cc74ff",
+              div(class="cs_params",
+                  pickerInput_fromtop_live(id("pal"),span("Palette",tiphelp("Colours of the groups, or of the colour scale (e.g. the heatmap). Default keeps the colours of the plot. The list has the palettes of iMESc, including the ones you created.")),
+                                           choices=c("Default"="default")),
+                  pickerInput_fromtop(id("theme"),"Theme:",choices=cs_themes,selected="theme_bw"),
+                  numericInput(id("base_size"),"Base size:",value=12,min=6,step=1),
+                  numericInput(id("pt_size"),span("Point size:",tiphelp("0 keeps the size of the plot.")),value=0,min=0,step=0.5),
+                  pickerInput_fromtop(id("legend"),"Legend:",choices=c("Default"="default","Right"="right","Top"="top","Bottom"="bottom","None"="none")),
+                  numericInput(id("ncol"),span("Panels per row:",tiphelp("Plots with one panel per variable or pair. 0: automatic.")),value=0,min=0,step=1),
+                  numericInput(id("height"),span("Height (px):",tiphelp("0: automatic, from the number of panels.")),value=0,min=0,step=50),
+                  checkboxInput(id("grid"),"Grid lines",value=TRUE),
+                  textInput(id("title"),"Title:",""),
+                  textInput(id("xlab"),span("X label:",tiphelp("Empty keeps the label of the plot.")),""),
+                  textInput(id("ylab"),span("Y label:",tiphelp("Empty keeps the label of the plot.")),"")))))
+}
+cs_tab_ui<-function(ns,p,setup,params,help=FALSE){
   div(style="padding-top: 6px",
-      column(4,class="mp0",cs_params_ui(ns,p,...)),
+      column(12,class="mp0",do.call(cs_setup_ui,c(list(ns,p),setup,list(help=help)))),
+      column(4,class="mp0",do.call(cs_params_ui,c(list(ns,p),params)),cs_plotopts_ui(ns,p)),
       column(8,class="mp0",cs_results_ui(ns,p)))
+}
+# a row of the Setup (as the setup_box rows of Supervised Algorithms)
+cs_row<-function(...) div(class="setup_box cs_row",...)
+# first picker of a row with the X, Y or Z tag before it, and a note below (e.g. the Datalist size)
+cs_tagged<-function(tag,...,note=NULL){
+  div(div(class=paste0("picker-flex picker-before-",tolower(tag)),...),
+      if(!is.null(note)) div(class="cs_note",note))
+}
+cs_pf<-function(...) div(class="picker-flex",...)
+cs_sep<-function() tags$label("::",class="cs_sep")
+cs_dl_picker<-function(ns,id,label="Datalist",tip="Datalist of the analysis.") pickerInput_fromtop_live(ns(id),span(label,tiphelp(tip)),choices=NULL)
+cs_vars_ui<-function(ns,id,label,tip,multiple=TRUE,txt="variables",none=FALSE){
+  pickerInput_fromtop(ns(id),span(label,tiphelp(tip)),choices=if(none) c("None"="none") else NULL,multiple=multiple,
+                      options=if(multiple) cs_multi_opts(txt) else shinyWidgets::pickerOptions(liveSearch=TRUE))
+}
+# Y row of the tabs whose responses are numeric variables of one Datalist
+cs_y_row<-function(ns,p,tip,label="Variables"){
+  cs_row(cs_tagged("Y",cs_dl_picker(ns,paste0(p,"_data"),tip="Datalist of the response variables (Numeric-Attribute); the groups and factors (X) are columns of its Factor-Attribute."),
+                   note=uiOutput(ns(paste0(p,"_data_info")))),
+         cs_sep(),
+         cs_pf(cs_vars_ui(ns,paste0(p,"_vars"),label,tip)))
+}
+# Regression and GLM: Y Datalist and response ~ X Datalist, predictors and interactions
+cs_model_setup<-function(ns,p,y_tip,...){
+  list(
+    cs_row(cs_tagged("Y",cs_dl_picker(ns,paste0(p,"_data"),tip="Datalist of the response (Numeric-Attribute)."),note=uiOutput(ns(paste0(p,"_data_info")))),
+           cs_sep(),
+           cs_pf(cs_vars_ui(ns,paste0(p,"_y"),"Response",y_tip,multiple=FALSE)),
+           ...),
+    cs_row(cs_tagged("X",pickerInput_fromtop(ns(paste0(p,"_xdata")),span("~ Datalist",tiphelp(paste(
+      "Datalist of the predictors: the Y Datalist itself (the predictors are its other columns and factors)",
+      "or another Datalist (e.g. Y = a species of nema_araca, X = the environmental variables of envi_araca); with two Datalists the observations are matched by their IDs and those without a match are left out."))),
+      choices=NULL),note=uiOutput(ns(paste0(p,"_xdata_info")))),
+      cs_sep(),
+      cs_pf(cs_vars_ui(ns,paste0(p,"_x"),"Numeric predictors","One or more numeric variables of the X Datalist (several predictors = multiple regression).",txt="predictors")),
+      cs_pf(cs_vars_ui(ns,paste0(p,"_f"),"Factor predictors","Optional Factor-Attribute columns of the X Datalist, coded as contrasts with the first level (e.g. Summer vs Autumn).",txt="factors")),
+      cs_pf(cs_vars_ui(ns,paste0(p,"_inter"),"Interactions",paste(
+        "Without interactions the predictors are added (+): the effect of each one is the same whatever the values of the others.",
+        "An interaction (a \u00d7 b) lets the effect of a change with b, e.g. a different slope of temperature in each season.",
+        "In the formula it is written a * b, which means a + b + a:b. The list shows every pair of the chosen predictors; Select All gives all pairwise interactions."),txt="interactions"))))
+}
+cs_formula_box<-function(txt,expanded=NULL,extra=NULL,title="Model formula"){
+  div(class="cs_model_box",
+      div(style="color: #05668D; font-weight: bold; font-size: 11px; margin-bottom: 2px",title),
+      div(style="font-family: Consolas, monospace; color: #1f2d36",txt),
+      if(!is.null(expanded)) div(style="font-family: Consolas, monospace; color: #6b7a83",paste("=",expanded)),
+      if(!is.null(extra)) div(style="font-family: Consolas, monospace; color: #6b7a83",extra))
 }
 # rows of a design (factor, fixed/random, nested in) of the ANOVA (p = "an") and PERMANOVA (p = "pm") tabs
 cs_design_rows<-function(ns,p){
-  # flexible widths so the row fits the Parameters box at any window size
-  lapply(1:4,function(i) div(id=ns(paste0(p,"_row",i)),style="display: flex; gap: 4px; max-width: 100%",
+  # flexible widths so the row fits at any window size
+  lapply(1:4,function(i) div(id=ns(paste0(p,"_row",i)),style="display: flex; gap: 4px; max-width: 100%; margin-bottom: 2px",
                              div(style="flex: 4 1 0; min-width: 0",pickerInput_fromtop(ns(paste0(p,"_f",i)),NULL,choices=c("None"="none"),width="100%")),
                              div(style="flex: 3 1 0; min-width: 0",pickerInput_fromtop(ns(paste0(p,"_t",i)),NULL,choices=c("Fixed"="fixed","Random"="random"),width="100%")),
                              div(style="flex: 4 1 0; min-width: 0",pickerInput_fromtop(ns(paste0(p,"_n",i)),NULL,choices=c("Not nested"="none"),width="100%"))))
+}
+# X of the ANOVA and PERMANOVA: the design, with the X tag before its first row
+cs_design_x<-function(ns,p,tip){
+  cs_tagged("X",div(class="cs_design",tags$label(span("~ Design",tiphelp(tip))),cs_design_rows(ns,p)))
 }
 cs_design_tip<-"Up to 4 factors from the Factor-Attribute. Fixed: levels chosen on purpose (e.g. treatments, zones, seasons). Random: levels that represent a population (e.g. sites, blocks, tanks). Nested in: the levels of the factor occur only within one level of another factor (e.g. Site nested in Zone); a nested factor is random. Crossed factors (not nested) generate interactions."
 cs_multi_opts<-function(txt="variables") shinyWidgets::pickerOptions(actionsBox=TRUE,liveSearch=TRUE,selectedTextFormat="count > 3",countSelectedText=paste("{0}",txt,"selected"))
@@ -10771,9 +10871,28 @@ cs_transf_choices<-c("Original values"="none","log10"="log10","log(x+1)"="log1p"
 cs_adjust_choices<-c("Holm"="holm","Benjamini-Hochberg (FDR)"="BH","Bonferroni"="bonferroni","None"="none")
 cs_dist_choices<-c("Bray-Curtis"="bray","Euclidean"="euclidean","Jaccard (presence/absence)"="jaccard","Manhattan"="manhattan","Gower"="gower","Canberra"="canberra","Kulczynski"="kulczynski")
 cs_comm_transf_choices<-c("None"="none","Square root"="sqrt","Fourth root"="fourth","log(x+1)"="log1p","Presence/absence"="pa","Hellinger"="hellinger","Standardize (z-scores)"="standardize")
+cs_tab_ids<-c("as","tg","an","pc","rg","gl","mm","gm","cm","nt","nk","nc","ct","pm","ao","mt")
 
 tool2_tab15$ui<-function(id){
   ns<-NS(id)
+  pair_tip<-"Factor-Attribute that identifies the pairs (e.g. station): each pair must have one observation in each group."
+  two_groups_x<-function(p) div(id=ns(paste0(p,"_x_row")),
+                                cs_row(cs_tagged("X",cs_vars_ui(ns,paste0(p,"_group"),"~ Groups","Factor-Attribute of the Y Datalist that defines the groups.",multiple=FALSE)),
+                                   cs_sep(),
+                                   cs_pf(pickerInput_fromtop(ns(paste0(p,"_lev1")),"Group 1",choices=NULL)),
+                                   cs_pf(pickerInput_fromtop(ns(paste0(p,"_lev2")),"Group 2",choices=NULL)),
+                                   div(id=ns(paste0(p,"_pair_box")),class="picker-flex",cs_vars_ui(ns,paste0(p,"_pair"),"Pairs",pair_tip,multiple=FALSE))))
+  # one test per variable: correction of the p-values across the variables (p_adjvars)
+  adj_vars_ui<-function(p) pickerInput_fromtop(ns(paste0(p,"_adjvars")),tiphelp5("Correction across variables:",paste(
+    "With several variables there is one test per variable, and the more variables are tested, the more of them are significant by chance (about 1 in 20 at 0.05).",
+    "The p-values are corrected for the number of variables (column p adj (variables)). Holm controls the chance of any false positive;",
+    "Benjamini-Hochberg (FDR) the proportion of false positives among the significant results (less strict, common with many taxa). No effect with a single variable.")),
+    choices=cs_adjust_choices)
+  # one-sample tests: the reference value (p_mu)
+  mu_ui<-function(p) shinyjs::hidden(div(id=ns(paste0(p,"_mu_box")),numericInput(ns(paste0(p,"_mu")),tiphelp5("Reference value:",
+    "Value the variables are compared with, e.g. a guideline or legal limit (such as a CONAMA limit) or a value from the literature."),value=0)))
+  # one row without Y and X (symmetric analyses)
+  sym_row<-function(p,...) cs_row(div(cs_pf(cs_dl_picker(ns,paste0(p,"_data"))),div(class="cs_note",uiOutput(ns(paste0(p,"_data_info"))))),cs_sep(),...)
   div(
     div(
       class="tool10 tool2_tab10",
@@ -10784,20 +10903,45 @@ tool2_tab15$ui<-function(id){
         ".cs_tabs .nav-tabs {margin-bottom: 4px;}",
         ".cs_tabs > .tabbable > .nav-tabs > li > a {font-size: 14px; padding: 6px 18px; background: #dde6ec; color: #374061;}",
         ".cs_tabs > .tabbable > .nav-tabs > li.active > a {background: #374061; color: white;}",
-        ".cs_run {padding: 1px 10px; height: 24px; font-size: 12px; background: #05668D; color: white; border: 0;}"))),
+        ".cs_run {padding: 1px 10px; height: 24px; font-size: 12px; background: #05668D; color: white; border: 0;}",
+        ".cs_row {display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; margin-bottom: 4px;}",
+        ".cs_sep {padding-top: 30px;}",
+        ".cs_alpha input {width: 80px; flex: none;}",
+        # Parameters is narrow: the controls are stacked, one per line
+        ".cs_params div[style*='display: flex'] {flex-direction: column; gap: 0 !important;}",
+        ".cs_params input[type='number'] {width: 100px; flex: none;}",
+        ".cs_about {margin-left: 14px; font-size: 12px; font-weight: normal; color: #05668D !important; background: #e3f0f5; border-radius: 10px; padding: 1px 9px;}",
+        ".cs_about:hover {background: #cfe5ee; text-decoration: none;}",
+        ".cs_sub {margin: 10px 0 4px 0; padding-top: 6px; border-top: 1px solid #e3e3e3; font-weight: bold; color: #05668D; font-size: 12px;}",
+        ".cs_next {margin: 0 0 8px 0; padding: 6px 10px; background: #fff8e6; border-left: 4px solid #e0a800; font-size: 12px;}",
+        ".cs_next_title {font-weight: bold; color: #8a6200; margin-bottom: 2px;}",
+        ".cs_next_item {margin: 4px 0;}",
+        ".cs_next_btn {margin: 3px 6px 0 0; font-size: 11px; padding: 1px 8px; background: #05668D; color: white; border: 0; border-radius: 3px;}",
+        ".cs_next_btn:hover {background: #374061; color: white;}",
+        # label above the picker and the X/Y/Z tag attached to it, as in Supervised Algorithms
+        # (the Classic Statistics container puts the labels inline: .inline_pickers .form-group)
+        ".cs_row .form-group {display: block; margin-bottom: 0;}",
+        ".cs_row .form-group > label {display: block; margin-bottom: 2px;}",
+        # the tag at the height of the picker (22px below the label top, 25px high)
+        ".cs_row [class*='picker-before-']:before {margin-top: 22px; height: 25px; padding: 3px 5px; line-height: 19px;}",
+        ".cs_note {margin-left: 20px; margin-top: -2px; font-size: 11px; font-style: italic; color: #6b7a83;}",
+        ".cs_design {width: 430px; max-width: 100%;}",
+        ".cs_design .form-group {margin-bottom: 0;}",
+        ".picker-before-z:before {background: darkgray; text-align: center; height: 30px; padding: 5px; color: white; content: 'Z'; box-sizing: border-box; border-top: 1px solid #ccc; border-left: 1px solid #ccc; border-bottom: 1px solid #ccc; margin-top: 17px;}",
+        ".picker-before-z {display: flex; padding: 0px;}",
+        ".cs_model_box {margin: 6px 0 2px 0; padding: 5px 8px; background: #f2f7fa; border-left: 3px solid #05668D; font-size: 12px; word-break: break-word;}"))),
+      # a change in the Setup or the Parameters of a tab tells the server (p_changed), which discards
+      # the results of the tab, so RUN >> blinks again
+      tags$script(HTML(paste(
+        "$(document).on('shiny:inputchanged', function(e){",
+        "  if(!e.el) return;",
+        "  var box = $(e.el).closest('.cs_cfg');",
+        "  if(box.length) Shiny.setInputValue(box.attr('data-changed'), Date.now(), {priority: 'event'});",
+        "});"))),
       div(style="position: fixed; right: 80vw;top: 50px ",
           actionButton(ns("exit_tool_classic"),label=NULL,icon=icon("times"),style="padding: 0px; font-size: 15px; width: 20px; height: 20px;background: Brown; color: white; border: 0px;")),
       h4(strong("Classic Statistics"),
          tiphelp_icon(actionLink(ns("help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px;"),"Click for more details","right")),
-      div(class="model_setup",
-          box_caret(ns("cs_setup"),inline=F,title="Setup",color="#374061ff",
-                    div(style="display: flex;gap: 10px;height: 50px",class="setup_box",
-                        div(class="picker-flex",
-                            pickerInput_fromtop_live(ns("data_x"),"Datalist:",choices=NULL)),
-                        div(class="picker-flex",
-                            numericInput(ns("alpha"),tiphelp5("Significance level:","Alpha used to interpret the p-values (usually 0.05)."),value=0.05,min=0.001,max=0.5,step=0.01,width="140px")),
-                        div(class="picker-flex",uiOutput(ns("data_info")))
-                    ))),
       div(class="cs_tabs",
           tabsetPanel(
             id=ns("cs_group"),
@@ -10806,165 +10950,200 @@ tool2_tab15$ui<-function(id){
                        id=ns("cs_tabs_par"),
                        tabPanel("1. Assumptions",value="as",
                                 cs_tab_ui(ns,"as",
-                                          pickerInput_fromtop(ns("as_vars"),tiphelp5("Variables:","Numeric-Attribute variables to check."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
-                                          pickerInput_fromtop(ns("as_group"),tiphelp5("Groups:","Optional Factor-Attribute: normality is tested within each level and the homogeneity of variances among the levels."),choices=c("None"="none")),
-                                          pickerInput_fromtop(ns("as_transf"),tiphelp5("Transformation:","Check the assumptions on transformed values (e.g. log10 for skewed concentrations)."),choices=cs_transf_choices))),
+                                          setup=list(cs_y_row(ns,"as","Numeric-Attribute variables to check."),
+                                                     cs_row(cs_tagged("X",cs_vars_ui(ns,"as_group","~ Groups","Optional Factor-Attribute: normality is tested within each level and the homogeneity of variances among the levels.",multiple=FALSE,none=TRUE)))),
+                                          params=list(pickerInput_fromtop(ns("as_transf"),tiphelp5("Transformation:","Check the assumptions on transformed values (e.g. log10 for skewed concentrations)."),choices=cs_transf_choices)))),
                        tabPanel("2. t tests",value="tg",
                                 cs_tab_ui(ns,"tg",
-                                          pickerInput_fromtop(ns("tg_vars"),tiphelp5("Variables:","Numeric-Attribute variables compared between the two groups (one test per variable)."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
-                                          pickerInput_fromtop(ns("tg_group"),tiphelp5("Groups:","Factor-Attribute that defines the groups."),choices=NULL),
-                                          div(style="display: flex; gap: 8px",
-                                              pickerInput_fromtop(ns("tg_lev1"),"Group 1:",choices=NULL,width="140px"),
-                                              pickerInput_fromtop(ns("tg_lev2"),"Group 2:",choices=NULL,width="140px")),
-                                          pickerInput_fromtop(ns("tg_test"),tiphelp5("Test:","Welch's t: compares the means without assuming equal variances (recommended default). Student's t: assumes equal variances. Paired t: the same units measured in the two groups (e.g. the same station in two seasons)."),
-                                                              choices=c("Welch's t test"="welch","Student's t test"="student","Paired t test"="paired_t")),
-                                          div(id=ns("tg_pair_box"),
-                                              pickerInput_fromtop(ns("tg_pair"),tiphelp5("Pairs:","Factor-Attribute that identifies the pairs (e.g. station): each pair must have one observation in each group."),choices=NULL)),
-                                          pickerInput_fromtop(ns("tg_alt"),tiphelp5("Alternative:","Two-sided: Group 1 differs from Group 2. Greater / Less: Group 1 is greater / less than Group 2."),
-                                                              choices=c("Two-sided"="two.sided","Group 1 greater"="greater","Group 1 less"="less")),
-                                          numericInput(ns("tg_conf"),"Confidence level:",value=0.95,min=0.5,max=0.999,step=0.01))),
+                                          setup=list(cs_y_row(ns,"tg","Numeric-Attribute variables compared between the two groups (one test per variable)."),two_groups_x("tg")),
+                                          params=list(pickerInput_fromtop(ns("tg_test"),tiphelp5("Test:","Welch's t: compares the means without assuming equal variances (recommended default). Student's t: assumes equal variances. Paired t: the same units measured in the two groups (e.g. the same station in two seasons); choose the Pairs in the Setup."),
+                                                                          choices=c("Welch's t test"="welch","Student's t test"="student","Paired t test"="paired_t","One-sample t test (vs a reference value)"="one_t")),
+                                                      mu_ui("tg"),
+                                                      pickerInput_fromtop(ns("tg_alt"),tiphelp5("Alternative:","Two-sided: Group 1 differs from Group 2 (one sample: the mean differs from the reference). Greater / Less: Group 1 (the mean) is greater / less than Group 2 (the reference)."),
+                                                                          choices=c("Two-sided"="two.sided","Group 1 greater"="greater","Group 1 less"="less")),
+                                                      numericInput(ns("tg_conf"),"Confidence level:",value=0.95,min=0.5,max=0.999,step=0.01),
+                                                      adj_vars_ui("tg")))),
                        tabPanel("3. ANOVA",value="an",
                                 cs_tab_ui(ns,"an",
-                                          pickerInput_fromtop(ns("an_vars"),tiphelp5("Variables:","Numeric-Attribute response variables (one analysis per variable)."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
-                                          pickerInput_fromtop(ns("an_method"),tiphelp5("Method:","ANOVA: compares the means of the groups (normal residuals, equal variances) for one or more factors, fixed or random, crossed or nested (Underwood 1997). With fixed factors only it is the classical ANOVA. Welch's ANOVA: one factor (the first of the design), without assuming equal variances. For the non-parametric Kruskal-Wallis and Friedman tests, see Non-parametric > Several groups."),
-                                                              choices=c("ANOVA"="anova","Welch's ANOVA"="welch")),
-                                          tags$label(tiphelp5("Design:",paste(cs_design_tip,"The F of each term uses the denominator given by its expected mean squares (EMS): e.g. a fixed factor crossed with a random one is tested over their interaction, and a factor over the random factor nested in it."))),
-                                          cs_design_rows(ns,"an"),
-                                          div(id=ns("an_anova_box"),
-                                              pickerInput_fromtop(ns("an_excl"),tiphelp5("Exclude terms:","Terms removed from the model; their variation is pooled with the residual (pooling, Underwood 1997: usually terms with p > 0.25). Needed when the design has no replication."),
-                                                                  choices=NULL,multiple=TRUE,options=cs_multi_opts("terms")),
-                                              pickerInput_fromtop(ns("an_ss"),tiphelp5("Sums of squares:","Type I (sequential, as in R anova and the GAD package): each term adjusted for the previous ones; the order matters in unbalanced designs. Type II: each term adjusted for the terms that do not contain it. Type III: each term adjusted for all the others. All are equal in balanced designs."),
-                                                                  choices=c("Type I (sequential)"="I","Type II"="II","Type III (partial)"="III")),
-                                              checkboxInput(ns("an_sumzero"),tiphelp5("Fixed effects sum to zero","Rules of Cornfield & Tukey (1956) for the expected mean squares of mixed models (as Underwood 1997 and the GAD package). Uncheck to obtain the EMS of SPSS and SAS proc GLM."),value=TRUE),
-                                              pickerInput_fromtop(ns("an_posthoc"),tiphelp5("Post-hoc test:","Tukey HSD (Tukey-Kramer for unequal n) or Student-Newman-Keuls (SNK, Underwood 1997): comparisons of the means of a fixed factor with the mean square of the denominator of its term."),
-                                                                  choices=c("Tukey HSD"="tukey","Student-Newman-Keuls (SNK)"="snk","None"="none")),
-                                              pickerInput_fromtop(ns("an_ph_factor"),"Post-hoc for:",choices=NULL),
-                                              pickerInput_fromtop(ns("an_ph_within"),tiphelp5("Within levels of:","With a significant interaction, compare the levels of the factor within each level of the other factor (the standard error comes from the interaction term)."),choices=c("None"="none"))),
-                                          div(id=ns("an_adjust_box"),
-                                              pickerInput_fromtop(ns("an_adjust"),tiphelp5("Post-hoc correction:","Correction of the p-values of the pairwise Welch t tests."),choices=cs_adjust_choices)))),
+                                          setup=list(cs_y_row(ns,"an","Numeric-Attribute response variables (one analysis per variable)."),
+                                                     cs_row(cs_design_x(ns,"an",paste(cs_design_tip,"The F of each term uses the denominator given by its expected mean squares (EMS): e.g. a fixed factor crossed with a random one is tested over their interaction, and a factor over the random factor nested in it.")))),
+                                          params=list(adj_vars_ui("an"),
+                                                      pickerInput_fromtop(ns("an_method"),tiphelp5("Method:","ANOVA: compares the means of the groups (normal residuals, equal variances) for one or more factors, fixed or random, crossed or nested (Underwood 1997). With fixed factors only it is the classical ANOVA. Welch's ANOVA: one factor (the first of the design), without assuming equal variances. For the non-parametric Kruskal-Wallis and Friedman tests, see Non-parametric > Several groups."),
+                                                                          choices=c("ANOVA"="anova","Welch's ANOVA"="welch")),
+                                                      div(id=ns("an_anova_box"),
+                                                          pickerInput_fromtop(ns("an_excl"),tiphelp5("Exclude terms:","Terms removed from the model; their variation is pooled with the residual (pooling, Underwood 1997: usually terms with p > 0.25). Needed when the design has no replication."),
+                                                                              choices=NULL,multiple=TRUE,options=cs_multi_opts("terms")),
+                                                          pickerInput_fromtop(ns("an_ss"),tiphelp5("Sums of squares:","Type I (sequential, as in R anova and the GAD package): each term adjusted for the previous ones; the order matters in unbalanced designs. Type II: each term adjusted for the terms that do not contain it. Type III: each term adjusted for all the others. All are equal in balanced designs."),
+                                                                              choices=c("Type I (sequential)"="I","Type II"="II","Type III (partial)"="III")),
+                                                          checkboxInput(ns("an_sumzero"),tiphelp5("Fixed effects sum to zero","Rules of Cornfield & Tukey (1956) for the expected mean squares of mixed models (as Underwood 1997 and the GAD package). Uncheck to obtain the EMS of SPSS and SAS proc GLM."),value=TRUE),
+                                                          div(class="cs_sub","Post-hoc (after a significant result)"),
+                                                          pickerInput_fromtop(ns("an_posthoc"),tiphelp5("Post-hoc test:","Tukey HSD (Tukey-Kramer for unequal n) or Student-Newman-Keuls (SNK, Underwood 1997): comparisons of the means of a fixed factor with the mean square of the denominator of its term."),
+                                                                              choices=c("Tukey HSD"="tukey","Student-Newman-Keuls (SNK)"="snk","None"="none")),
+                                                          pickerInput_fromtop(ns("an_ph_factor"),"Post-hoc for:",choices=NULL),
+                                                          pickerInput_fromtop(ns("an_ph_within"),tiphelp5("Within levels of:","With a significant interaction, compare the levels of the factor within each level of the other factor (the standard error comes from the interaction term)."),choices=c("None"="none"))),
+                                                      div(id=ns("an_adjust_box"),
+                                                          pickerInput_fromtop(ns("an_adjust"),tiphelp5("Post-hoc correction:","Correction of the p-values of the pairwise Welch t tests."),choices=cs_adjust_choices))))),
                        tabPanel("4. Correlation",value="pc",
                                 cs_tab_ui(ns,"pc",
-                                          pickerInput_fromtop(ns("pc_vars"),tiphelp5("Variables:","Numeric-Attribute variables: every pair is tested with Pearson's correlation (linear relationship; approximately normal variables). For Spearman and Kendall, see Non-parametric > Rank correlation."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
-                                          pickerInput_fromtop(ns("pc_adjust"),tiphelp5("p-value correction:","Correction for the number of pairs tested."),choices=cs_adjust_choices))),
+                                          setup=list(sym_row("pc",cs_pf(cs_vars_ui(ns,"pc_vars","Variables","Numeric-Attribute variables: every pair is tested with Pearson's correlation (linear relationship; approximately normal variables). There is no Y and X: the correlation is symmetric. For Spearman and Kendall, see Non-parametric > Rank correlation.")))),
+                                          params=list(pickerInput_fromtop(ns("pc_adjust"),tiphelp5("p-value correction:","Correction for the number of pairs tested."),choices=cs_adjust_choices)))),
                        tabPanel("5. Regression",value="rg",
-                                cs_tab_ui(ns,"rg",
-                                          pickerInput_fromtop(ns("rg_y"),tiphelp5("Response:","Numeric-Attribute variable explained by the model."),choices=NULL),
-                                          pickerInput_fromtop(ns("rg_x"),tiphelp5("Numeric predictors:","Numeric-Attribute variables."),choices=NULL,multiple=TRUE,options=cs_multi_opts("predictors")),
-                                          pickerInput_fromtop(ns("rg_f"),tiphelp5("Factor predictors:","Optional Factor-Attribute columns (coded as contrasts with the first level)."),choices=NULL,multiple=TRUE,options=cs_multi_opts("factors")),
-                                          checkboxInput(ns("rg_std"),tiphelp5("Standardize numeric predictors","Mean 0 and SD 1: the coefficients become comparable (change of the response per SD of each predictor)."),value=FALSE))),
+                                cs_tab_ui(ns,"rg",help=TRUE,
+                                          setup=cs_model_setup(ns,"rg","Numeric-Attribute variable explained by the model (continuous values; for counts, proportions or presence/absence use 6. GLM)."),
+                                          params=list(checkboxInput(ns("rg_std"),tiphelp5("Standardize numeric predictors","Mean 0 and SD 1: the coefficients become comparable (change of the response per SD of each predictor)."),value=FALSE)))),
                        tabPanel("6. GLM",value="gl",
-                                cs_tab_ui(ns,"gl",
-                                          pickerInput_fromtop(ns("gl_y"),tiphelp5("Response:","Numeric-Attribute variable: counts (Poisson, negative binomial), 0/1 or proportions (binomial), positive continuous values (Gamma, inverse Gaussian) or any continuous values (Gaussian)."),choices=NULL),
-                                          pickerInput_fromtop(ns("gl_family"),tiphelp5("Family:","Distribution of the response. Poisson: counts (variance = mean). Quasi-Poisson or negative binomial: overdispersed counts (variance > mean, common in abundances). Binomial: presence/absence or proportions; quasi-binomial when overdispersed. Gamma and inverse Gaussian: positive, right-skewed values (e.g. biomass, concentrations). Gaussian: the linear model."),
-                                                              choices=cs_glm_families,selected="poisson"),
-                                          pickerInput_fromtop(ns("gl_link"),tiphelp5("Link:","Function that relates the mean of the response to the linear predictor (the first one is the usual link of the family). With log and logit links, exp(Estimate) gives rate ratios and odds ratios."),choices=cs_glm_links$poisson),
-                                          pickerInput_fromtop(ns("gl_x"),tiphelp5("Numeric predictors:","Numeric-Attribute variables."),choices=NULL,multiple=TRUE,options=cs_multi_opts("predictors")),
-                                          pickerInput_fromtop(ns("gl_f"),tiphelp5("Factor predictors:","Optional Factor-Attribute columns (coded as contrasts with the first level)."),choices=NULL,multiple=TRUE,options=cs_multi_opts("factors")),
-                                          pickerInput_fromtop(ns("gl_offset"),tiphelp5("Offset:","Optional sampling effort (e.g. area, volume or time sampled) of each observation, as log(offset): models densities from counts."),choices=c("None"="none")),
-                                          checkboxInput(ns("gl_std"),tiphelp5("Standardize numeric predictors","Mean 0 and SD 1: the coefficients become comparable."),value=FALSE)))
+                                cs_tab_ui(ns,"gl",help=TRUE,
+                                          setup=cs_model_setup(ns,"gl","Numeric-Attribute variable: counts (Poisson, negative binomial), 0/1 or proportions (binomial), positive continuous values (Gamma, inverse Gaussian) or any continuous values (Gaussian).",
+                                                               cs_pf(pickerInput_fromtop(ns("gl_family"),span("Family",tiphelp("Distribution of the response. Poisson: counts (variance = mean). Quasi-Poisson or negative binomial: overdispersed counts (variance > mean, common in abundances). Binomial: presence/absence or proportions; quasi-binomial when overdispersed. Gamma and inverse Gaussian: positive, right-skewed values (e.g. biomass, concentrations). Gaussian: the linear model.")),
+                                                                                         choices=cs_glm_families,selected="poisson"),
+                                                                    # family suggested from the values of the response (cs_suggest_family)
+                                                                    div(class="cs_note",style="max-width: 300px",uiOutput(ns("gl_fam_hint")))),
+                                                               cs_pf(pickerInput_fromtop(ns("gl_link"),span("Link",tiphelp("Function that relates the mean of the response to the linear predictor (the first one is the usual link of the family). With log and logit links, exp(Estimate) gives rate ratios and odds ratios.")),choices=cs_glm_links$poisson)),
+                                                               cs_pf(pickerInput_fromtop(ns("gl_offset"),span("Offset",tiphelp("Optional sampling effort (e.g. area, volume or time sampled) of each observation, a variable of the Y Datalist used as log(offset): models densities from counts.")),choices=c("None"="none")))),
+                                          params=list(checkboxInput(ns("gl_std"),tiphelp5("Standardize numeric predictors","Mean 0 and SD 1: the coefficients become comparable."),value=FALSE)))),
+                       tabPanel("7. Mixed models",value="mm",
+                                cs_tab_ui(ns,"mm",help=TRUE,
+                                          setup=c(cs_model_setup(ns,"mm","Numeric-Attribute response: continuous values (Gaussian, the linear mixed model), counts (Poisson), 0/1 or proportions (binomial) or positive values (Gamma).",
+                                                                 cs_pf(pickerInput_fromtop(ns("mm_family"),span("Family",tiphelp("Gaussian: linear mixed model (nlme). Poisson, binomial and Gamma: generalized linear mixed model (GLMM) by penalized quasi-likelihood (MASS::glmmPQL).")),
+                                                                                           choices=cs_mixed_families,selected="gaussian"),
+                                                                       div(class="cs_note",style="max-width: 300px",uiOutput(ns("mm_fam_hint"))))),
+                                                  list(cs_row(cs_tagged("Z",cs_vars_ui(ns,"mm_random","Random factors",paste(
+                                                    "Factor-Attribute columns of the X Datalist that group the observations (e.g. station, transect, campaign): each group gets its own intercept, a random deviation from the overall one.",
+                                                    "Use them for units sampled repeatedly, whose observations are not independent, and whose levels are a sample of many possible ones (3 or more levels).",
+                                                    "With two or more, each one is nested in the previous one (e.g. area, then station: stations within areas)."),txt="factors"))))),
+                                          params=list(div(id=ns("mm_method_box"),pickerInput_fromtop(ns("mm_method"),tiphelp5("Estimation:","REML: better estimates of the variance components (default). ML: needed to compare by AIC models with different fixed effects."),
+                                                                                                    choices=c("REML"="REML","Maximum likelihood (ML)"="ML"))),
+                                                      checkboxInput(ns("mm_std"),tiphelp5("Standardize numeric predictors","Mean 0 and SD 1: the coefficients become comparable."),value=FALSE)))),
+                       tabPanel("8. GAM",value="gm",
+                                cs_tab_ui(ns,"gm",help=TRUE,
+                                          setup=cs_model_setup(ns,"gm","Numeric-Attribute response, with the family of its values (as in the GLM).",
+                                                               cs_pf(pickerInput_fromtop(ns("gm_family"),span("Family",tiphelp("Distribution of the response, as in the GLM. Tweedie: non-negative values with many zeros, such as densities and biomass.")),
+                                                                                         choices=cs_gam_families,selected="gaussian"),
+                                                                    div(class="cs_note",style="max-width: 300px",uiOutput(ns("gm_fam_hint"))))),
+                                          params=list(numericInput(ns("gm_k"),tiphelp5("Basis dimension (k):","Maximum flexibility of each smooth (k - 1 degrees of freedom). The smoothness is chosen by REML below this maximum; increase k when the Basis dimension check says it may be too small."),
+                                                                   value=10,min=3,step=1)))),
+                       tabPanel("9. Compare models",value="cm",
+                                cs_tab_ui(ns,"cm",help=TRUE,
+                                          setup=list(cs_row(cs_pf(pickerInput_fromtop(ns("cm_models"),span("Saved models",tiphelp(paste(
+                                            "Models kept with Save model in the Results of Regression, GLM, Mixed models and GAM (during this session).",
+                                            "Choose two or more fitted to the same response and the same observations."))),
+                                            choices=NULL,multiple=TRUE,options=cs_multi_opts("models"))),
+                                            div(style="align-self: flex-end; padding-bottom: 8px",
+                                                actionLink(ns("cm_remove"),span(icon("trash")," Remove the chosen models"))))),
+                                          params=list(alpha=FALSE,
+                                                      pickerInput_fromtop(ns("cm_crit"),tiphelp5("Criterion:",paste(
+                                                        "AICc: AIC corrected for small samples, recommended when n/k < 40 (and fine otherwise).",
+                                                        "AIC: Akaike information criterion. BIC: penalizes the parameters more, favouring simpler models.")),
+                                                        choices=c("AICc"="AICc","AIC"="AIC","BIC"="BIC")))))
                      )),
             tabPanel("Non-parametric",value="np",
                      tabsetPanel(
                        id=ns("cs_tabs_np"),
                        tabPanel("1. Two groups",value="nt",
                                 cs_tab_ui(ns,"nt",
-                                          pickerInput_fromtop(ns("nt_vars"),tiphelp5("Variables:","Numeric-Attribute variables compared between the two groups (one test per variable)."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
-                                          pickerInput_fromtop(ns("nt_group"),tiphelp5("Groups:","Factor-Attribute that defines the groups."),choices=NULL),
-                                          div(style="display: flex; gap: 8px",
-                                              pickerInput_fromtop(ns("nt_lev1"),"Group 1:",choices=NULL,width="140px"),
-                                              pickerInput_fromtop(ns("nt_lev2"),"Group 2:",choices=NULL,width="140px")),
-                                          pickerInput_fromtop(ns("nt_test"),tiphelp5("Test:","Mann-Whitney U (Wilcoxon rank-sum): compares the distributions of two independent groups (ranks); for skewed data or small samples. Wilcoxon signed-rank: the same units measured in the two groups (paired)."),
-                                                              choices=c("Mann-Whitney U (Wilcoxon rank-sum)"="mannwhitney","Wilcoxon signed-rank (paired)"="wilcoxon_paired")),
-                                          div(id=ns("nt_pair_box"),
-                                              pickerInput_fromtop(ns("nt_pair"),tiphelp5("Pairs:","Factor-Attribute that identifies the pairs (e.g. station): each pair must have one observation in each group."),choices=NULL)),
-                                          pickerInput_fromtop(ns("nt_alt"),tiphelp5("Alternative:","Two-sided: Group 1 differs from Group 2. Greater / Less: Group 1 tends to be greater / less than Group 2."),
-                                                              choices=c("Two-sided"="two.sided","Group 1 greater"="greater","Group 1 less"="less")),
-                                          numericInput(ns("nt_conf"),"Confidence level:",value=0.95,min=0.5,max=0.999,step=0.01))),
+                                          setup=list(cs_y_row(ns,"nt","Numeric-Attribute variables compared between the two groups (one test per variable)."),two_groups_x("nt")),
+                                          params=list(pickerInput_fromtop(ns("nt_test"),tiphelp5("Test:","Mann-Whitney U (Wilcoxon rank-sum): compares the distributions of two independent groups (ranks); for skewed data or small samples. Wilcoxon signed-rank: the same units measured in the two groups (paired); choose the Pairs in the Setup."),
+                                                                          choices=c("Mann-Whitney U (Wilcoxon rank-sum)"="mannwhitney","Wilcoxon signed-rank (paired)"="wilcoxon_paired","Wilcoxon signed-rank (one sample, vs a reference value)"="wilcoxon_one")),
+                                                      mu_ui("nt"),
+                                                      pickerInput_fromtop(ns("nt_alt"),tiphelp5("Alternative:","Two-sided: Group 1 differs from Group 2 (one sample: the values differ from the reference). Greater / Less: Group 1 (the values) tends to be greater / less than Group 2 (the reference)."),
+                                                                          choices=c("Two-sided"="two.sided","Group 1 greater"="greater","Group 1 less"="less")),
+                                                      numericInput(ns("nt_conf"),"Confidence level:",value=0.95,min=0.5,max=0.999,step=0.01),
+                                                      adj_vars_ui("nt")))),
                        tabPanel("2. Several groups",value="nk",
                                 cs_tab_ui(ns,"nk",
-                                          pickerInput_fromtop(ns("nk_vars"),tiphelp5("Variables:","Numeric-Attribute variables (one test per variable)."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
-                                          pickerInput_fromtop(ns("nk_method"),tiphelp5("Test:","Kruskal-Wallis: independent groups (ranks; the non-parametric one-way ANOVA). Friedman: groups measured within blocks (e.g. the same stations in each season; the non-parametric randomized block ANOVA)."),
-                                                              choices=c("Kruskal-Wallis"="kruskal","Friedman (blocks)"="friedman")),
-                                          pickerInput_fromtop(ns("nk_group"),tiphelp5("Groups:","Factor-Attribute that defines the groups."),choices=NULL),
-                                          div(id=ns("nk_block_box"),
-                                              pickerInput_fromtop(ns("nk_block"),tiphelp5("Blocks:","Factor-Attribute of the blocks (e.g. station): each block should have one observation per group (the mean is used when there are more)."),choices=NULL)),
-                                          pickerInput_fromtop(ns("nk_adjust"),tiphelp5("Post-hoc correction:","Correction of the p-values of the pairwise Wilcoxon tests."),choices=cs_adjust_choices))),
+                                          setup=list(cs_y_row(ns,"nk","Numeric-Attribute variables (one test per variable)."),
+                                                     cs_row(cs_tagged("X",cs_vars_ui(ns,"nk_group","~ Groups","Factor-Attribute of the Y Datalist that defines the groups.",multiple=FALSE)),
+                                                            div(id=ns("nk_block_box"),style="display: flex; gap: 10px",cs_sep(),
+                                                                cs_pf(cs_vars_ui(ns,"nk_block","Blocks","Friedman: Factor-Attribute of the blocks (e.g. station); each block should have one observation per group (the mean is used when there are more).",multiple=FALSE))))),
+                                          params=list(pickerInput_fromtop(ns("nk_method"),tiphelp5("Test:","Kruskal-Wallis: independent groups (ranks; the non-parametric one-way ANOVA). Friedman: groups measured within blocks (e.g. the same stations in each season; the non-parametric randomized block ANOVA); choose the Blocks in the Setup."),
+                                                                          choices=c("Kruskal-Wallis"="kruskal","Friedman (blocks)"="friedman")),
+                                                      adj_vars_ui("nk"),
+                                                      div(class="cs_sub","Post-hoc (after a significant result)"),
+                                                      div(id=ns("nk_posthoc_box"),
+                                                          pickerInput_fromtop(ns("nk_posthoc"),tiphelp5("Post-hoc test:","Dunn's test (recommended): compares the mean ranks of the groups with the ranks of the Kruskal-Wallis test itself. Pairwise Wilcoxon: a separate rank-sum test for each pair (ranks of the two groups only). Friedman uses paired Wilcoxon tests within the blocks."),
+                                                                              choices=c("Dunn"="dunn","Pairwise Wilcoxon rank-sum"="wilcoxon"))),
+                                                      pickerInput_fromtop(ns("nk_adjust"),tiphelp5("Post-hoc correction:","Correction of the p-values of the pairwise comparisons."),choices=cs_adjust_choices)))),
                        tabPanel("3. Rank correlation",value="nc",
                                 cs_tab_ui(ns,"nc",
-                                          pickerInput_fromtop(ns("nc_vars"),tiphelp5("Variables:","Numeric-Attribute variables: every pair is tested."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
-                                          pickerInput_fromtop(ns("nc_method"),tiphelp5("Method:","Spearman and Kendall: monotonic relationship, based on ranks (robust to outliers and skewness). Kendall is preferred with many ties or small samples."),
-                                                              choices=c("Spearman"="spearman","Kendall"="kendall")),
-                                          pickerInput_fromtop(ns("nc_adjust"),tiphelp5("p-value correction:","Correction for the number of pairs tested."),choices=cs_adjust_choices))),
+                                          setup=list(sym_row("nc",cs_pf(cs_vars_ui(ns,"nc_vars","Variables","Numeric-Attribute variables: every pair is tested. There is no Y and X: the correlation is symmetric.")))),
+                                          params=list(pickerInput_fromtop(ns("nc_method"),tiphelp5("Method:","Spearman and Kendall: monotonic relationship, based on ranks (robust to outliers and skewness). Kendall is preferred with many ties or small samples."),
+                                                                          choices=c("Spearman"="spearman","Kendall"="kendall")),
+                                                      pickerInput_fromtop(ns("nc_adjust"),tiphelp5("p-value correction:","Correction for the number of pairs tested."),choices=cs_adjust_choices)))),
                        tabPanel("4. Contingency tables",value="ct",
                                 cs_tab_ui(ns,"ct",
-                                          pickerInput_fromtop(ns("ct_f1"),"Factor 1:",choices=NULL),
-                                          pickerInput_fromtop(ns("ct_f2"),"Factor 2:",choices=NULL),
-                                          pickerInput_fromtop(ns("ct_test"),tiphelp5("Test:","Chi-square: association between the two factors (expected counts should be 5 or more). Fisher's exact test: for small samples or small expected counts."),
-                                                              choices=c("Chi-square"="chisq","Fisher's exact test"="fisher")),
-                                          checkboxInput(ns("ct_sim"),tiphelp5("Simulated p-value","Monte Carlo p-value (2000 simulations), for tables with small expected counts or large tables in Fisher's test."),value=FALSE)))
+                                          setup=list(sym_row("ct",
+                                                             cs_pf(cs_vars_ui(ns,"ct_f1","Factor 1 (rows)","Factor-Attribute column. There is no Y and X: the test of association is symmetric.",multiple=FALSE)),
+                                                             cs_pf(cs_vars_ui(ns,"ct_f2","Factor 2 (columns)","Another Factor-Attribute column of the same Datalist.",multiple=FALSE)))),
+                                          params=list(pickerInput_fromtop(ns("ct_test"),tiphelp5("Test:","Chi-square: association between the two factors (expected counts should be 5 or more). Fisher's exact test: for small samples or small expected counts."),
+                                                                          choices=c("Chi-square"="chisq","Fisher's exact test"="fisher")),
+                                                      checkboxInput(ns("ct_sim"),tiphelp5("Simulated p-value","Monte Carlo p-value (2000 simulations), for tables with small expected counts or large tables in Fisher's test."),value=FALSE))))
                      )),
             tabPanel("Multivariate",value="mv",
                      tabsetPanel(
                        id=ns("cs_tabs_mv"),
                        tabPanel("1. PERMANOVA",value="pm",
                                 cs_tab_ui(ns,"pm",
-                           pickerInput_fromtop(ns("pm_vars"),tiphelp5("Variables:","Numeric-Attribute variables (e.g. species abundances) used to compute the distances."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
-                           div(
-                               pickerInput_fromtop(ns("pm_transf"),"Transformation:",choices=cs_comm_transf_choices),
-                               pickerInput_fromtop(ns("pm_dist"),"Distance:",choices=cs_dist_choices)),
-                           tags$label(tiphelp5("Design:",cs_design_tip)),
-                           cs_design_rows(ns,"pm"),
-                           pickerInput_fromtop(ns("pm_excl"),tiphelp5("Exclude terms:","Terms removed from the model; their variation is pooled with the residual. Needed when the design has no replication (e.g. one sample per site and season: exclude Season x Site). Terms with negative components of variation may also be excluded."),
-                                               choices=NULL,multiple=TRUE,options=cs_multi_opts("terms")),
-                           div(
-                               pickerInput_fromtop(ns("pm_ss"),tiphelp5("Sums of squares:","Type III (partial, default of PERMANOVA+): each term given all the others. Type I (sequential): in the order of the design (covariates first). Type II: each term given the terms that do not contain it. All are equal in balanced designs."),
-                                                   choices=c("Type III (partial)"="III","Type I (sequential)"="I","Type II"="II")),
-                               pickerInput_fromtop(ns("pm_method"),tiphelp5("Permutation:","Residuals under a reduced model (default of PERMANOVA+; best power and type I error in multi-factor designs). Raw data: exact for one-way designs and recommended with few replicates per cell (n < 4). Residuals under the full model: faster alternative to the reduced model. The exchangeable units of each test are the cells of its denominator term."),
-                                                   choices=c("Residuals, reduced model"="reduced","Raw data"="raw","Residuals, full model"="full"))),
-                           div(
-                               numericInput(ns("pm_perm"),tiphelp5("Permutations:","999 for inferences at 0.05; 4999 or more at 0.01. Large designs take longer."),value=999,min=99,step=100),
-                               numericInput(ns("pm_seed"),"Seed:",value=1,step=1)),
-                           checkboxInput(ns("pm_mc"),tiphelp5("Monte Carlo p-values","P(MC) from the asymptotic permutation distribution (Anderson & Robinson 2003). Use it when there are few unique permutations (e.g. fewer than 100)."),value=FALSE),
-                           checkboxInput(ns("pm_sumzero"),tiphelp5("Fixed effects sum to zero","Rules of Cornfield & Tukey (1956) for the expected mean squares of mixed models (default of PERMANOVA+). Uncheck to obtain the EMS of SPSS and SAS proc GLM."),value=TRUE),
-                           div(
-                               pickerInput_fromtop(ns("pm_cov_data"),tiphelp5("Covariates:","Optional numeric covariates (from a Datalist with the same observations), fitted before the factors (use Type I sums of squares)."),choices=c("None"="none")),
-                               div(id=ns("pm_cov_box"),pickerInput_fromtop(ns("pm_cov_vars"),"Variables:",choices=NULL,multiple=TRUE,options=cs_multi_opts("covariates")))),
-                           div(
-                               pickerInput_fromtop(ns("pm_pair"),tiphelp5("Pair-wise tests:","Pseudo-t tests between every pair of levels of a factor (usually fixed), with P by permutation and no correction for multiple tests, as in PERMANOVA+. With a significant interaction, choose the other factor in Within levels of."),choices=c("None"="none")),
-                               pickerInput_fromtop(ns("pm_within"),"Within levels of:",choices=c("None"="none"))),
-                           div(
-                               pickerInput_fromtop(ns("pm_disp"),tiphelp5("PERMDISP:","Test of the homogeneity of multivariate dispersions among the levels of a factor (Anderson 2006). PERMANOVA is sensitive to differences in dispersion, especially in unbalanced designs."),choices=c("None"="none")),
-                               pickerInput_fromtop(ns("pm_disp_type"),"Deviations from:",choices=c("Centroid"="centroid","Spatial median"="median"))),
-                           checkboxInput(ns("pm_pseudo_f2"),tiphelp5("Pseudo-F2 (heterogeneous dispersions)","Modified pseudo-F of Anderson et al. (2017) that tests the centroids allowing different dispersions (one fixed factor)."),value=FALSE))),
+                                          setup=list(cs_y_row(ns,"pm","Numeric-Attribute variables (e.g. species abundances) analysed together through the distances among the observations (multivariate response)."),
+                                                     cs_row(cs_design_x(ns,"pm",paste(cs_design_tip,"Factors of the Y Datalist.")),
+                                                            cs_sep(),
+                                                            cs_pf(pickerInput_fromtop(ns("pm_cov_data"),span("Covariates",tiphelp("Optional numeric covariates (from a Datalist with the same observations), fitted before the factors (use Type I sums of squares).")),choices=c("None"="none"))),
+                                                            div(id=ns("pm_cov_box"),class="picker-flex",pickerInput_fromtop(ns("pm_cov_vars"),"Variables",choices=NULL,multiple=TRUE,options=cs_multi_opts("covariates"))))),
+                                          params=list(
+                                            div(style="display: flex; gap: 8px",
+                                                pickerInput_fromtop(ns("pm_transf"),"Transformation:",choices=cs_comm_transf_choices),
+                                                pickerInput_fromtop(ns("pm_dist"),"Distance:",choices=cs_dist_choices)),
+                                            pickerInput_fromtop(ns("pm_excl"),tiphelp5("Exclude terms:","Terms removed from the model; their variation is pooled with the residual. Needed when the design has no replication (e.g. one sample per site and season: exclude Season x Site). Terms with negative components of variation may also be excluded."),
+                                                                choices=NULL,multiple=TRUE,options=cs_multi_opts("terms")),
+                                            div(style="display: flex; gap: 8px",
+                                                pickerInput_fromtop(ns("pm_ss"),tiphelp5("Sums of squares:","Type III (partial, default of PERMANOVA+): each term given all the others. Type I (sequential): in the order of the design (covariates first). Type II: each term given the terms that do not contain it. All are equal in balanced designs."),
+                                                                    choices=c("Type III (partial)"="III","Type I (sequential)"="I","Type II"="II")),
+                                                pickerInput_fromtop(ns("pm_method"),tiphelp5("Permutation:","Residuals under a reduced model (default of PERMANOVA+; best power and type I error in multi-factor designs). Raw data: exact for one-way designs and recommended with few replicates per cell (n < 4). Residuals under the full model: faster alternative to the reduced model. The exchangeable units of each test are the cells of its denominator term."),
+                                                                    choices=c("Residuals, reduced model"="reduced","Raw data"="raw","Residuals, full model"="full"))),
+                                            div(style="display: flex; gap: 8px",
+                                                numericInput(ns("pm_perm"),tiphelp5("Permutations:","999 for inferences at 0.05; 4999 or more at 0.01. Large designs take longer."),value=999,min=99,step=100),
+                                                numericInput(ns("pm_seed"),"Seed:",value=1,step=1)),
+                                            checkboxInput(ns("pm_mc"),tiphelp5("Monte Carlo p-values","P(MC) from the asymptotic permutation distribution (Anderson & Robinson 2003). Use it when there are few unique permutations (e.g. fewer than 100)."),value=FALSE),
+                                            checkboxInput(ns("pm_sumzero"),tiphelp5("Fixed effects sum to zero","Rules of Cornfield & Tukey (1956) for the expected mean squares of mixed models (default of PERMANOVA+). Uncheck to obtain the EMS of SPSS and SAS proc GLM."),value=TRUE),
+                                            div(class="cs_sub","Post-hoc (after a significant result)"),
+                                            div(style="display: flex; gap: 8px",
+                                                pickerInput_fromtop(ns("pm_pair"),tiphelp5("Pair-wise tests:","Pseudo-t tests between every pair of levels of a factor (usually fixed), with P by permutation and no correction for multiple tests, as in PERMANOVA+. With a significant interaction, choose the other factor in Within levels of."),choices=c("None"="none")),
+                                                pickerInput_fromtop(ns("pm_within"),"Within levels of:",choices=c("None"="none"))),
+                                            div(style="display: flex; gap: 8px",
+                                                pickerInput_fromtop(ns("pm_disp"),tiphelp5("PERMDISP:","Test of the homogeneity of multivariate dispersions among the levels of a factor (Anderson 2006). PERMANOVA is sensitive to differences in dispersion, especially in unbalanced designs."),choices=c("None"="none")),
+                                                pickerInput_fromtop(ns("pm_disp_type"),"Deviations from:",choices=c("Centroid"="centroid","Spatial median"="median"))),
+                                            checkboxInput(ns("pm_pseudo_f2"),tiphelp5("Pseudo-F2 (heterogeneous dispersions)","Modified pseudo-F of Anderson et al. (2017) that tests the centroids allowing different dispersions (one fixed factor)."),value=FALSE)))),
                        tabPanel("2. ANOSIM",value="ao",
                                 cs_tab_ui(ns,"ao",
-                                          pickerInput_fromtop(ns("ao_vars"),tiphelp5("Variables:","Numeric-Attribute variables of the Datalist (e.g. species abundances) used to compute the distances."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
-                                          pickerInput_fromtop(ns("ao_transf"),"Transformation:",choices=cs_comm_transf_choices),
-                                          pickerInput_fromtop(ns("ao_dist"),"Distance:",choices=cs_dist_choices),
-                                          pickerInput_fromtop(ns("ao_group"),tiphelp5("Groups:","Factor-Attribute that defines the groups compared."),choices=NULL),
-                                          pickerInput_fromtop(ns("ao_adjust"),tiphelp5("Pairwise correction:","Correction of the p-values of the pairwise ANOSIM."),choices=cs_adjust_choices),
-                                          numericInput(ns("ao_perm"),"Permutations:",value=999,min=99,step=100),
-                                          numericInput(ns("ao_seed"),"Seed:",value=1,step=1))),
+                                          setup=list(cs_y_row(ns,"ao","Numeric-Attribute variables of the Datalist (e.g. species abundances) used to compute the distances."),
+                                                     cs_row(cs_tagged("X",cs_vars_ui(ns,"ao_group","~ Groups","Factor-Attribute of the Y Datalist that defines the groups compared.",multiple=FALSE)))),
+                                          params=list(pickerInput_fromtop(ns("ao_transf"),"Transformation:",choices=cs_comm_transf_choices),
+                                                      pickerInput_fromtop(ns("ao_dist"),"Distance:",choices=cs_dist_choices),
+                                                      pickerInput_fromtop(ns("ao_adjust"),tiphelp5("Pairwise correction:","Correction of the p-values of the pairwise ANOSIM."),choices=cs_adjust_choices),
+                                                      numericInput(ns("ao_perm"),"Permutations:",value=999,min=99,step=100),
+                                                      numericInput(ns("ao_seed"),"Seed:",value=1,step=1)))),
                        tabPanel("3. Mantel",value="mt",
                                 cs_tab_ui(ns,"mt",
-                                          pickerInput_fromtop(ns("mt_vars"),tiphelp5("Variables:","Numeric-Attribute variables of the Datalist used to compute the distances of matrix X."),choices=NULL,multiple=TRUE,options=cs_multi_opts()),
-                                          pickerInput_fromtop(ns("mt_transf"),"Transformation:",choices=cs_comm_transf_choices),
-                                          pickerInput_fromtop(ns("mt_dist"),"Distance:",choices=cs_dist_choices),
-                                          pickerInput_fromtop(ns("mt_y_src"),tiphelp5("Matrix Y:","Distances compared with those of the Datalist: another Datalist (e.g. environmental variables) or the geographic distance between the observations (Coords-Attribute)."),
-                                                              choices=c("Geographic distance"="geo","Another Datalist"="data")),
-                                          div(id=ns("mt_y_box"),
-                                              pickerInput_fromtop(ns("mt_y_data"),"Datalist Y:",choices=NULL),
-                                              pickerInput_fromtop(ns("mt_y_transf"),"Transformation:",choices=cs_comm_transf_choices,selected="standardize"),
-                                              pickerInput_fromtop(ns("mt_y_dist"),"Distance:",choices=cs_dist_choices,selected="euclidean")),
-                                          pickerInput_fromtop(ns("mt_z_src"),tiphelp5("Control (partial Mantel):","Optional third matrix: the correlation between X and Y is tested after removing its effect (e.g. environment x community controlling for the geographic distance)."),
-                                                              choices=c("None"="none","Geographic distance"="geo","Another Datalist"="data")),
-                                          div(id=ns("mt_z_box"),
-                                              pickerInput_fromtop(ns("mt_z_data"),"Datalist Z:",choices=NULL),
-                                              pickerInput_fromtop(ns("mt_z_transf"),"Transformation:",choices=cs_comm_transf_choices,selected="standardize"),
-                                              pickerInput_fromtop(ns("mt_z_dist"),"Distance:",choices=cs_dist_choices,selected="euclidean")),
-                                          pickerInput_fromtop(ns("mt_method"),"Correlation:",choices=c("Pearson"="pearson","Spearman"="spearman")),
-                                          numericInput(ns("mt_perm"),"Permutations:",value=999,min=99,step=100),
-                                          numericInput(ns("mt_seed"),"Seed:",value=1,step=1)))
+                                          setup=list(cs_row(cs_tagged("X",cs_dl_picker(ns,"mt_data",tip="Datalist of the first distance matrix (e.g. the community)."),note=uiOutput(ns("mt_data_info"))),
+                                                            cs_sep(),
+                                                            cs_pf(cs_vars_ui(ns,"mt_vars","Variables","Numeric-Attribute variables of the Datalist used to compute the distances of matrix X."))),
+                                                     cs_row(cs_tagged("Y",pickerInput_fromtop(ns("mt_y_src"),span("Matrix Y",tiphelp("Distances compared with those of matrix X: another Datalist (e.g. environmental variables) or the geographic distance between the observations (Coords-Attribute of the X Datalist).")),
+                                                                                              choices=c("Geographic distance"="geo","Another Datalist"="data"))),
+                                                            div(id=ns("mt_y_box"),style="display: flex; gap: 10px",cs_sep(),cs_pf(pickerInput_fromtop(ns("mt_y_data"),"Datalist Y",choices=NULL)))),
+                                                     cs_row(cs_tagged("Z",pickerInput_fromtop(ns("mt_z_src"),span("Control (partial Mantel)",tiphelp("Optional third matrix: the correlation between X and Y is tested after removing its effect (e.g. environment x community controlling for the geographic distance).")),
+                                                                                              choices=c("None"="none","Geographic distance"="geo","Another Datalist"="data"))),
+                                                            div(id=ns("mt_z_box"),style="display: flex; gap: 10px",cs_sep(),cs_pf(pickerInput_fromtop(ns("mt_z_data"),"Datalist Z",choices=NULL))))),
+                                          params=list(div(style="display: flex; gap: 8px",
+                                                          pickerInput_fromtop(ns("mt_transf"),"X transformation:",choices=cs_comm_transf_choices),
+                                                          pickerInput_fromtop(ns("mt_dist"),"X distance:",choices=cs_dist_choices)),
+                                                      div(id=ns("mt_y_par"),style="display: flex; gap: 8px",
+                                                          pickerInput_fromtop(ns("mt_y_transf"),"Y transformation:",choices=cs_comm_transf_choices,selected="standardize"),
+                                                          pickerInput_fromtop(ns("mt_y_dist"),"Y distance:",choices=cs_dist_choices,selected="euclidean")),
+                                                      div(id=ns("mt_z_par"),style="display: flex; gap: 8px",
+                                                          pickerInput_fromtop(ns("mt_z_transf"),"Z transformation:",choices=cs_comm_transf_choices,selected="standardize"),
+                                                          pickerInput_fromtop(ns("mt_z_dist"),"Z distance:",choices=cs_dist_choices,selected="euclidean")),
+                                                      pickerInput_fromtop(ns("mt_method"),"Correlation:",choices=c("Pearson"="pearson","Spearman"="spearman")),
+                                                      numericInput(ns("mt_perm"),"Permutations:",value=999,min=99,step=100),
+                                                      numericInput(ns("mt_seed"),"Seed:",value=1,step=1))))
                      ))
           ))
     )
@@ -10974,13 +11153,12 @@ tool2_tab15$ui<-function(id){
 tool2_tab15$server<-function(id,vals){
   moduleServer(id,function(input,output,session){
     ns<-session$ns
-    box_caret_server("cs_setup")
     first_or<-function(sel,choices) if(length(sel)==1&&sel%in%choices) sel else unname(choices[1])
     keep_or<-function(sel,choices,default) if(length(sel)&&all(sel%in%choices)) sel else default
-    alpha<-reactive({
-      a<-input$alpha
+    alpha<-function(p){
+      a<-input[[paste0(p,"_alpha")]]
       if(!isTRUE(a>0&&a<1)) 0.05 else a
-    })
+    }
     # the X button closes the tool (observer in pre_process$server)
     observeEvent(input$exit_tool_classic,{
       vals$exit_tool_classic<-input$exit_tool_classic
@@ -10988,148 +11166,255 @@ tool2_tab15$server<-function(id,vals){
 
     # ---- help
     observeEvent(input$help,{
-      sec<-function(title,color,...) div(style=paste0("border-left: 5px solid ",color,"; background: #fafafa; padding: 8px 12px; margin-bottom: 10px;"),
-                                         h4(title,style=paste0("margin-top: 0; color: ",color,";")),...)
+      # overview only: the details of each analysis are in the help of its tab (? next to Setup)
+      grp<-function(title,color,items) div(style=paste0("border-left: 5px solid ",color,"; background: #fafafa; padding: 8px 12px; margin-bottom: 10px;"),
+                                          h4(title,style=paste0("margin-top: 0; color: ",color,";")),
+                                          tags$ul(style="margin-bottom: 0",lapply(names(items),function(n) tags$li(strong(n,.noWS="after"),": ",items[[n]]))))
       showModal(modalDialog(
         title="Classic Statistics",easyClose=TRUE,footer=modalButton("Close"),size="l",
         div(style="line-height: 1.45; font-size: 13px;",
-            p("Classic statistical tests of the variables of a Datalist. Choose the Datalist in ",strong("Setup"),", then a group of tests (Parametric, Non-parametric or Multivariate), a tab, the parameters and ",strong("Run"),
-              ". The Results box shows the tables and the plots (Tables / Plots), with a short interpretation. Within each group the tabs follow the usual order of an analysis: check the assumptions, compare groups, relate variables, then models."),
-            h4("Parametric",style="color: #05668D"),
-            sec("1. Assumptions","#05668D",
-                p("Normality (Shapiro-Wilk test, Q-Q plots, histograms), within each group when a factor is chosen, and homogeneity of variances among the groups: Levene (centred on the median, Brown & Forsythe 1974), Bartlett (sensitive to non-normality) and Fligner-Killeen (non-parametric). With large samples small departures become significant: look at the Q-Q plots too. When the assumptions fail, use a transformation, Welch's tests or the Non-parametric tests.")),
-            sec("2. t tests","#05668D",
-                p("Welch's t test (default; unequal variances allowed), Student's t (equal variances) and the paired t test (the same units in both groups, identified by the Pairs factor). Effect size: Cohen's d.")),
-            sec("3. ANOVA","#05668D",
-                p("ANOVA for designs with one or more factors, fixed or random, crossed or nested (Underwood 1997, as the GAD package): F of each term with the denominator given by the expected mean squares, components of variation, exclusion (pooling) of terms, Tukey HSD or Student-Newman-Keuls post-hoc tests with the denominator of the term, and Cochran's C test of the homogeneity of variances. With fixed factors only it is the classical ANOVA. Welch's ANOVA: one factor, unequal variances.")),
-            sec("4. Correlation","#05668D",
-                p("Pearson's correlation tests between numeric variables, with correction for the number of pairs.")),
-            sec("5. Regression","#05668D",
-                p("Linear model with numeric and factor predictors: coefficients with confidence intervals, R squared, F test, residual checks (Shapiro-Wilk, Breusch-Pagan), collinearity (VIF) and diagnostic plots (residuals, Q-Q, Cook's distance).")),
-            sec("6. GLM","#05668D",
-                p("Generalized linear models (stats::glm; negative binomial with MASS::glm.nb): Gaussian, Poisson and quasi-Poisson, negative binomial, binomial and quasi-binomial, Gamma and inverse Gaussian families, with their links and an optional offset (sampling effort). Coefficients (rate and odds ratios with log and logit links), deviance explained, likelihood-ratio (or F) tests of the terms, Pearson dispersion (overdispersion) and diagnostic plots.")),
-            h4("Non-parametric",style="color: #2f6f3e"),
-            sec("1. Two groups","#2f6f3e",
-                p("Mann-Whitney U (Wilcoxon rank-sum) for independent groups and Wilcoxon signed-rank for paired units. Effect size r = |Z|/sqrt(N).")),
-            sec("2. Several groups","#2f6f3e",
-                p("Kruskal-Wallis (independent groups; epsilon squared) and Friedman (groups within blocks; Kendall's W), with pairwise Wilcoxon tests and p-value correction.")),
-            sec("3. Rank correlation","#2f6f3e",
-                p("Spearman's and Kendall's correlation tests between numeric variables, with correction for the number of pairs.")),
-            sec("4. Contingency tables","#2f6f3e",
-                p("Association between two factors: chi-square (with Cramer's V and standardized residuals) or Fisher's exact test, with an optional simulated p-value.")),
-            h4("Multivariate",style="color: #8a4f9e"),
-            sec("1. PERMANOVA","#8a4f9e",
-                p("Permutational multivariate analysis of variance as described by Anderson (2001) and implemented in PERMANOVA+ (Anderson, Gorley & Clarke 2008): a partitioning of the variation of the samples in the space of the chosen distance (sums of squares from Gower's centred matrix), for designs with fixed and random factors, crossed or nested, and covariates."),
-                tags$ul(
-                  tags$li(strong("Pseudo-F")," of each term with the denominator given by the expected mean squares (EMS, Cornfield & Tukey 1956; fixed effects sum to zero): e.g. a fixed factor crossed with a random one is tested over their interaction, and a factor over the random factor nested in it. When no single term matches, a linear combination of mean squares is used."),
-                  tags$li(strong("P-values by permutation")," of the exchangeable units of each test (the cells of the denominator term; Anderson & ter Braak 2003): residuals under a reduced model (default), raw data (exact for one-way designs) or residuals under the full model. P = (no. of pseudo-F* >= pseudo-F + 1)/(no. of permutations + 1). 'Unique perms' is the number of different values of pseudo-F* obtained: with few (< 100), use the Monte Carlo P (Anderson & Robinson 2003)."),
-                  tags$li(strong("Sums of squares")," Type I, II or III (default) for unbalanced designs; equal in balanced designs."),
-                  tags$li(strong("Components of variation:")," S() for fixed and V() for random terms, from the mean squares and the EMS; their square roots are in units of the distance and compare the importance of each source of variation (negative estimates are set by the design and can be pooled)."),
-                  tags$li(strong("Pair-wise tests:")," pseudo-t between pairs of levels, within levels of another factor when there is an interaction; no correction for multiple tests (as in PERMANOVA+), with the average dissimilarities within and between groups."),
-                  tags$li(strong("PERMDISP")," (Anderson 2006): PERMANOVA is sensitive to differences in dispersion; a significant PERMDISP means that significant PERMANOVA effects may reflect dispersion and/or location. ",strong("Pseudo-F2")," (Anderson et al. 2017) tests the centroids allowing different dispersions (one-way)."),
-                  tags$li(strong("Plots:")," PCO of the samples, distances among centroids (main effects or interaction cells), residual PCO after removing chosen terms, and components of variation.")
-                )),
-            sec("2. ANOSIM and 3. Mantel","#8a4f9e",
-                p("Multivariate tests on distance matrices (vegan package). ANOSIM (Clarke 1993): differences in composition among groups, R from -1 to 1, with pairwise tests. Mantel test (Mantel 1967): correlation between two distance matrices (e.g. community x environment or x geographic distance), and partial Mantel controlling for a third matrix. p-values by permutation.")),
-            h4("References"),
-            tags$ul(style="font-size: 12px",
-                    tags$li("Anderson M.J. (2001). A new method for non-parametric multivariate analysis of variance. Austral Ecology 26: 32-46."),
-                    tags$li("Anderson M.J. (2006). Distance-based tests for homogeneity of multivariate dispersions. Biometrics 62: 245-253."),
-                    tags$li("Anderson M.J. (2017). Permutational Multivariate Analysis of Variance (PERMANOVA). Wiley StatsRef: Statistics Reference Online."),
-                    tags$li("Anderson M.J., Gorley R.N., Clarke K.R. (2008). PERMANOVA+ for PRIMER: Guide to Software and Statistical Methods. PRIMER-E, Plymouth."),
-                    tags$li("Anderson M.J., Robinson J. (2003). Generalized discriminant analysis based on distances. Australian & New Zealand Journal of Statistics 45: 301-318."),
-                    tags$li("Anderson M.J., ter Braak C.J.F. (2003). Permutation tests for multi-factorial analysis of variance. Journal of Statistical Computation and Simulation 73: 85-113."),
-                    tags$li("Anderson M.J., Walsh D.C.I., Clarke K.R., Gorley R.N., Guerra-Castro E. (2017). Some solutions to the multivariate Behrens-Fisher problem for dissimilarity-based analyses. Australian & New Zealand Journal of Statistics 59: 57-79."),
-                    tags$li("Brown M.B., Forsythe A.B. (1974). Robust tests for the equality of variances. Journal of the American Statistical Association 69: 364-367."),
-                    tags$li("Clarke K.R. (1993). Non-parametric multivariate analyses of changes in community structure. Australian Journal of Ecology 18: 117-143."),
-                    tags$li("Clarke K.R., Gorley R.N. (2001). PRIMER v5: User Manual/Tutorial. PRIMER-E, Plymouth (interpretation of the ANOSIM R)."),
-                    tags$li("Legendre P., Legendre L. (2012). Numerical Ecology, 3rd ed. Elsevier."),
-                    tags$li("Cornfield J., Tukey J.W. (1956). Average values of mean squares in factorials. Annals of Mathematical Statistics 27: 907-949."),
-                    tags$li("Freedman D., Lane D. (1983). A nonstochastic interpretation of reported significance levels. Journal of Business & Economic Statistics 1: 292-298."),
-                    tags$li("Mantel N. (1967). The detection of disease clustering and a generalized regression approach. Cancer Research 27: 209-220."),
-                    tags$li("Oksanen J. et al. vegan: Community Ecology Package. R package."),
-                    tags$li("Zar J.H. (2010). Biostatistical Analysis, 5th ed. Pearson."))
+            p("Classical statistical tests, in three groups. In each tab, build the analysis in the ",strong("Setup")," (the Datalist, the responses ",strong("Y")," and the groups or predictors ",strong("X"),"), choose the options and the significance level in ",strong("Parameters"),", and click ",strong("RUN >>")," in the ",strong("Results"),". Changing the Setup or the Parameters clears the results, and RUN >> blinks again."),
+            p(icon("fas fa-question-circle",style="color: #05668D")," The link ",strong("About <analysis>")," next to the title of the Setup of each tab explains that analysis, with a figure. After each run, the ",strong("Next step")," box suggests what to do (post-hoc tests, other tests when the assumptions fail). With several response variables (one test per variable), the p-values are corrected across the variables (",strong("Correction across variables"),", in Parameters)."),
+            grp("Parametric","#05668D",list(
+              `1. Assumptions`="check normality and equal variances before the parametric tests.",
+              `2. t tests`="compare the means of two groups, or one mean with a reference value.",
+              `3. ANOVA`="compare the means of three or more groups, with one or more factors.",
+              `4. Correlation`="linear relation between pairs of numeric variables (Pearson).",
+              `5. Regression`="explain a continuous response with one or more predictors (linear model).",
+              `6. GLM`="the same for counts, presence/absence, proportions or skewed responses.",
+              `7. Mixed models`="regression or GLM for observations grouped in units sampled repeatedly (e.g. stations), with random effects.",
+              `8. GAM`="regression or GLM with smooth curves for responses along gradients (e.g. depth).",
+              `9. Compare models`="rank the models saved from the tabs 5 to 8 by AICc, AIC or BIC.")),
+            grp("Non-parametric","#2f6f3e",list(
+              `1. Two groups`="compare two groups from the ranks (Mann-Whitney, Wilcoxon), or one group with a reference value.",
+              `2. Several groups`="compare three or more groups from the ranks (Kruskal-Wallis with Dunn post-hoc, Friedman).",
+              `3. Rank correlation`="monotonic relation between pairs of variables (Spearman, Kendall).",
+              `4. Contingency tables`="association between two factors (chi-square, Fisher).")),
+            grp("Multivariate","#8a4f9e",list(
+              `1. PERMANOVA`="compare the multivariate composition among groups, with any distance and complex designs.",
+              `2. ANOSIM`="compare the composition among groups from the ranks of the distances.",
+              `3. Mantel`="correlation between two distance matrices (e.g. community and environment).")),
+            p(em("Within each group the tabs follow the usual order of an analysis: check the assumptions, compare groups, relate variables, then models."),style="color: #555555")
         )
       ))
     })
 
-    # ---- setup
-    observeEvent(vals$saved_data,{
+    # ---- data of each tab: every tab has its own Datalist (p_data); Regression and GLM may take the
+    # predictors from another Datalist (p_xdata)
+    last_dl<-reactiveVal(NULL)
+    dl_choices<-reactive({
       ok<-vapply(vals$saved_data,function(d) any(vapply(d,is.numeric,logical(1))),logical(1))
-      ch<-names(vals$saved_data)[ok]
-      updatePickerInput(session,"data_x",choices=ch,selected=first_or(isolate(input$data_x)%||%vals$cur_data,ch))
+      names(vals$saved_data)[ok]
+    })
+    observeEvent(dl_choices(),{
+      ch<-dl_choices()
+      sel<-list()
+      for(p in cs_tab_ids){
+        id<-paste0(p,"_data")
+        sel[[p]]<-first_or(isolate(input[[id]])%||%isolate(last_dl())%||%vals$cur_data,ch)
+        updatePickerInput(session,id,choices=ch,selected=sel[[p]])
+      }
+      # X Datalist of Regression and GLM: the Y Datalist unless another one was chosen
+      for(p in c("rg","gl","mm","gm")){
+        id<-paste0(p,"_xdata")
+        old<-isolate(input[[id]])
+        updatePickerInput(session,id,choices=ch,selected=if(isTRUE(old%in%ch)) old else sel[[p]])
+      }
       updatePickerInput(session,"mt_y_data",choices=ch,selected=first_or(isolate(input$mt_y_data),ch))
       updatePickerInput(session,"mt_z_data",choices=ch,selected=first_or(isolate(input$mt_z_data),ch))
     })
-    data<-reactive({
-      req(input$data_x%in%names(vals$saved_data))
-      vals$saved_data[[input$data_x]]
+    dl_name<-function(p) input[[paste0(p,"_data")]]
+    tab_data<-lapply(stats::setNames(cs_tab_ids,cs_tab_ids),function(p){
+      force(p)
+      reactive({
+        nm<-dl_name(p)
+        req(isTRUE(nm%in%names(vals$saved_data)))
+        vals$saved_data[[nm]]
+      })
     })
-    num_vars<-reactive({
-      d<-data()
-      colnames(d)[vapply(d,is.numeric,logical(1))]
-    })
-    fac_cols<-reactive({
-      fac<-attr(data(),"factors")
+    # X Datalist of Regression and GLM (the Y Datalist until the X picker is set)
+    x_name<-function(p){
+      xd<-input[[paste0(p,"_xdata")]]
+      if(is.null(xd)||!xd%in%names(vals$saved_data)) dl_name(p) else xd
+    }
+    x_data<-function(p){
+      nm<-x_name(p)
+      req(isTRUE(nm%in%names(vals$saved_data)))
+      vals$saved_data[[nm]]
+    }
+    data<-function(p) tab_data[[p]]()
+    num_of<-function(d) colnames(d)[vapply(d,is.numeric,logical(1))]
+    fac_of<-function(d){
+      fac<-attr(d,"factors")
       if(is.null(fac)) character(0) else colnames(fac)
+    }
+    num_vars<-function(p) num_of(data(p))
+    fac_cols<-function(p) fac_of(data(p))
+    fac<-function(p,col) cs_factor(data(p),col)
+    dl_info_txt<-function(d) paste0(nrow(d)," obs., ",length(num_of(d))," numeric, ",length(fac_of(d))," factors")
+    dl_info<-function(d) div(class="cs_dl_info",dl_info_txt(d))
+    for(p in cs_tab_ids) local({
+      p<-p
+      output[[paste0(p,"_data_info")]]<-renderUI(dl_info(data(p)))
+      # the results of a tab are discarded when its Datalist changes
+      observeEvent(dl_name(p),ignoreInit=TRUE,{
+        last_dl(dl_name(p))
+        results[[p]](NULL)
+      })
     })
-    output$data_info<-renderUI({
-      d<-data()
-      div(style="font-size: 12px; color: #555555; padding-top: 22px",
-          em(paste0(nrow(d)," observations, ",length(num_vars())," numeric variables, ",length(fac_cols())," factors")))
+    for(p in c("rg","gl","mm","gm")) local({
+      p<-p
+      output[[paste0(p,"_xdata_info")]]<-renderUI({
+        d<-x_data(p)
+        if(identical(x_name(p),dl_name(p))) return(div(class="cs_dl_info","same Datalist as Y"))
+        ids<-intersect(rownames(data(p)),rownames(d))
+        div(class="cs_dl_info",paste0(length(ids)," observations in common with ",dl_name(p)))
+      })
+      # while X is the Y Datalist, it follows the Y Datalist when this changes
+      prev_y<-reactiveVal(NULL)
+      observeEvent(dl_name(p),{
+        xid<-paste0(p,"_xdata")
+        if(is.null(prev_y())||identical(isolate(input[[xid]]),prev_y()))
+          updatePickerInput(session,xid,selected=dl_name(p))
+        prev_y(dl_name(p))
+      })
     })
-    observeEvent(num_vars(),{
-      ch<-num_vars()
-      upd<-function(id,default,multiple=TRUE){
-        old<-isolate(input[[id]])
-        updatePickerInput(session,id,choices=ch,selected=if(multiple) keep_or(old,ch,default) else first_or(old,ch))
-      }
-      upd("as_vars",ch)
-      upd("tg_vars",ch[1]); upd("nt_vars",ch[1])
-      upd("an_vars",ch[1]); upd("nk_vars",ch[1])
-      upd("pc_vars",ch[seq_len(min(6,length(ch)))]); upd("nc_vars",ch[seq_len(min(6,length(ch)))])
-      upd("rg_y",ch[1],multiple=FALSE)
-      upd("rg_x",character(0))
-      upd("gl_y",ch[1],multiple=FALSE)
-      upd("gl_x",character(0))
-      old<-isolate(input$gl_offset)
-      updatePickerInput(session,"gl_offset",choices=c("None"="none",ch),selected=if(isTRUE(old%in%ch)) old else "none")
-      upd("ao_vars",ch); upd("mt_vars",ch)
+    # choices of the variables and factors of each tab
+    upd_num<-function(p,id,default,multiple=TRUE,ch=num_vars(p)){
+      old<-isolate(input[[id]])
+      updatePickerInput(session,id,choices=ch,selected=if(multiple) keep_or(old,ch,default) else first_or(old,ch))
+    }
+    upd_fac<-function(p,id,none=FALSE,multiple=FALSE,default=NULL,fc=fac_cols(p)){
+      ch<-if(none) c("None"="none",fc) else fc
+      old<-isolate(input[[id]])
+      sel<-if(multiple) keep_or(old,ch,character(0)) else if(!is.null(default)&&!isTRUE(old%in%ch)) default else first_or(old,ch)
+      updatePickerInput(session,id,choices=ch,selected=sel)
+    }
+    first_n<-function(ch,n) ch[seq_len(min(n,length(ch)))]
+    observeEvent(tab_data$as(),{ upd_num("as","as_vars",num_vars("as")); upd_fac("as","as_group",none=TRUE) })
+    observeEvent(tab_data$tg(),{ upd_num("tg","tg_vars",num_vars("tg")[1]); upd_fac("tg","tg_group"); upd_fac("tg","tg_pair") })
+    observeEvent(tab_data$an(),{ upd_num("an","an_vars",num_vars("an")[1]) })
+    observeEvent(tab_data$pc(),{ upd_num("pc","pc_vars",first_n(num_vars("pc"),6)) })
+    observeEvent(tab_data$nt(),{ upd_num("nt","nt_vars",num_vars("nt")[1]); upd_fac("nt","nt_group"); upd_fac("nt","nt_pair") })
+    observeEvent(tab_data$nk(),{ upd_num("nk","nk_vars",num_vars("nk")[1]); fc<-fac_cols("nk"); upd_fac("nk","nk_group"); upd_fac("nk","nk_block",default=fc[min(2,length(fc))]) })
+    observeEvent(tab_data$nc(),{ upd_num("nc","nc_vars",first_n(num_vars("nc"),6)) })
+    observeEvent(tab_data$ct(),{ fc<-fac_cols("ct"); upd_fac("ct","ct_f1"); upd_fac("ct","ct_f2",default=fc[min(2,length(fc))]) })
+    observeEvent(tab_data$pm(),{ upd_num("pm","pm_vars",num_vars("pm")) })
+    observeEvent(tab_data$ao(),{ upd_num("ao","ao_vars",num_vars("ao")); upd_fac("ao","ao_group") })
+    observeEvent(tab_data$mt(),{ upd_num("mt","mt_vars",num_vars("mt")) })
+    for(p in c("rg","gl","mm","gm")) local({
+      p<-p
+      observeEvent(tab_data[[p]](),{
+        upd_num(p,paste0(p,"_y"),NULL,multiple=FALSE)
+        if(p=="gl"){
+          ch<-num_vars("gl"); old<-isolate(input$gl_offset)
+          updatePickerInput(session,"gl_offset",choices=c("None"="none",ch),selected=if(isTRUE(old%in%ch)) old else "none")
+        }
+      })
+      observe({
+        d<-x_data(p)
+        upd_num(p,paste0(p,"_x"),character(0),ch=num_of(d))
+        upd_fac(p,paste0(p,"_f"),multiple=TRUE,fc=fac_of(d)); if(p=="mm") upd_fac(p,"mm_random",multiple=TRUE,fc=fac_of(d))
+      })
     })
-    observeEvent(fac_cols(),{
-      fc<-fac_cols()
-      upd<-function(id,none=FALSE,multiple=FALSE,default=NULL){
-        ch<-if(none) c("None"="none",fc) else fc
-        old<-isolate(input[[id]])
-        sel<-if(multiple) keep_or(old,ch,character(0)) else if(!is.null(default)&&!isTRUE(old%in%ch)) default else first_or(old,ch)
-        updatePickerInput(session,id,choices=ch,selected=sel)
-      }
-      upd("as_group",none=TRUE)
-      upd("tg_group"); upd("tg_pair")
-      upd("nt_group"); upd("nt_pair")
-      upd("nk_group"); upd("nk_block",default=fc[min(2,length(fc))])
-      upd("ct_f1"); upd("ct_f2",default=fc[min(2,length(fc))])
-      upd("rg_f",multiple=TRUE); upd("gl_f",multiple=TRUE)
-      upd("ao_group")
-    })
-    # results are discarded when the Datalist changes
-    results<-list(as=reactiveVal(NULL),tg=reactiveVal(NULL),an=reactiveVal(NULL),pc=reactiveVal(NULL),rg=reactiveVal(NULL),gl=reactiveVal(NULL),
+    # model data of Regression and GLM: one Datalist, or Y and X Datalists matched by ID
+    model_data<-function(p,y,x,f,off=NULL){
+      if(identical(x_name(p),dl_name(p))) return(data(p))
+      cs_model_data(data(p),y,x_data(p),x,f,off,y_name=dl_name(p),x_name=x_name(p))
+    }
+    results<-list(as=reactiveVal(NULL),tg=reactiveVal(NULL),an=reactiveVal(NULL),pc=reactiveVal(NULL),rg=reactiveVal(NULL),gl=reactiveVal(NULL),mm=reactiveVal(NULL),gm=reactiveVal(NULL),cm=reactiveVal(NULL),
                   nt=reactiveVal(NULL),nk=reactiveVal(NULL),nc=reactiveVal(NULL),ct=reactiveVal(NULL),
                   pm=reactiveVal(NULL),ao=reactiveVal(NULL),mt=reactiveVal(NULL))
-    observeEvent(input$data_x,{
-      for(r in results) r(NULL)
-    })
-    fac<-function(col) cs_factor(data(),col)
     run<-function(p,expr){
       r<-tryCatch(expr,error=function(e) conditionMessage(e))
       if(is.character(r)){
         showNotification(paste("Not computed:",r),type="error",duration=8)
         return(invisible(NULL))
       }
-      r$datalist<-input$data_x
+      r$datalist<-if(p%in%c("rg","gl","mm","gm")&&!identical(x_name(p),dl_name(p))) paste0(dl_name(p),"_",x_name(p)) else dl_name(p)
+      # settings of the run, for the Next step box
+      r$ctx<-tryCatch(next_ctx(p),error=function(e) NULL)
+      r$alpha<-alpha(p)
       results[[p]](r)
       updateRadioGroupButtons(session,paste0(p,"_view"),selected="table")
     }
+    # ---- Next step: settings that cs_next_steps needs, and the actions of its buttons
+    nlev_of<-function(p,f) lapply(stats::setNames(f,f),function(x) nlevels(droplevels(as.factor(fac(p,x)))))
+    none_null<-function(v) if(is.null(v)||identical(v,"none")||identical(v,"")) NULL else v
+    next_ctx<-function(p){
+      switch(p,
+        as={ g<-sel_fac("as","as_group")
+             list(group=g,nlev=if(!is.null(g)) nlevels(droplevels(as.factor(fac("as",g)))),data=dl_name("as"),vars=input$as_vars,transf=input$as_transf%||%"none") },
+        an={ m<-input$an_method%||%"anova"; fa<-an_design$factors(); if(!identical(m,"anova")) fa<-fa[1,,drop=FALSE]
+             list(method=m,factors=fa,nlev=nlev_of("an",fa$name),posthoc=input$an_posthoc%||%"tukey",ph_factor=none_null(input$an_ph_factor),
+                  ph_within=none_null(input$an_ph_within),data=dl_name("an"),vars=input$an_vars) },
+        pm={ fa<-pm_design$factors()
+             list(factors=fa,nlev=nlev_of("pm",fa$name),pair=none_null(input$pm_pair),within=none_null(input$pm_within),disp=none_null(input$pm_disp),
+                  data=dl_name("pm"),vars=input$pm_vars) },
+        gl=list(family=input$gl_family),
+        tg=list(data=dl_name("tg"),vars=input$tg_vars,group=input$tg_group,lev1=input$tg_lev1,lev2=input$tg_lev2,pair=input$tg_pair,test=input$tg_test,mu=input$tg_mu),
+        pc=list(data=dl_name("pc"),vars=input$pc_vars),
+        ao=list(data=dl_name("ao"),vars=input$ao_vars,group=input$ao_group),
+        rg={ # GLM family suggested when the variance of the residuals is not constant (none for gaussian)
+             sf<-cs_suggest_family(data("rg")[[input$rg_y]])
+             fam<-if(!identical(sf$family,"gaussian")) sf$family
+             list(data=dl_name("rg"),y=input$rg_y,xdata=input$rg_xdata,x=input$rg_x,f=input$rg_f,family=fam,fam_why=sf$why) },
+        mm=list(data=dl_name("mm"),y=input$mm_y,xdata=input$mm_xdata,x=input$mm_x,f=setdiff(input$mm_f,input$mm_random),family=input$mm_family),
+        gm=list(data=dl_name("gm"),y=input$gm_y,xdata=input$gm_xdata,x=input$gm_x,f=input$gm_f,family=input$gm_family,k=input$gm_k),
+        list())
+    }
+    cs_group_of<-c(as="par",tg="par",an="par",pc="par",rg="par",gl="par",mm="par",gm="par",cm="par",nt="np",nk="np",nc="np",ct="np",pm="mv",ao="mv",mt="mv")
+    next_r<-list()
+    next_do<-function(p,a){
+      # a tool of Biodiversity tools (SIMPER, Indicator species): open its tab and choose the Datalist
+      # (set) and then the factor (later) in that module (module_div)
+      if(!is.null(a$bio)){
+        b<-a$bio
+        vals[[paste0("cur_",b$prefix,"_X")]]<-b$set[[paste0(b$prefix,"_X")]]
+        vals[[paste0("cur_",b$prefix,"_Y")]]<-b$set[[paste0(b$prefix,"_Y")]]
+        vals[[paste0("cur_",b$prefix,"_group")]]<-b$later[[paste0(b$prefix,"_group")]]
+        root<-session$rootScope()
+        shinyjs::runjs("$('a[href=\"#shiny-tab-menu_div\"]').click();")
+        shinyjs::delay(1500,shinyjs::runjs(sprintf("$('#module_divtools a[data-value=\"%s\"]').click();",b$tab)))
+        shinyjs::delay(2500,for(id in names(b$set)) updatePickerInput(root,paste0("module_div-",id),selected=b$set[[id]]))
+        shinyjs::delay(4000,for(id in names(b$later)) updatePickerInput(root,paste0("module_div-",id),selected=b$later[[id]]))
+        return()
+      }
+      tgt<-a$goto%||%p
+      set<-a$set%||%list()
+      dl<-paste0(tgt,"_data")
+      if(!is.null(a$goto)){
+        grp<-cs_group_of[[tgt]]
+        updateTabsetPanel(session,"cs_group",selected=grp)
+        updateTabsetPanel(session,paste0("cs_tabs_",grp),selected=tgt)
+        if(!is.null(set[[dl]])) updatePickerInput(session,dl,selected=set[[dl]])
+        set[[dl]]<-NULL
+      }
+      # numbers go to numericInputs (e.g. the reference value), the rest to pickers
+      apply_set<-function(s) for(id in names(s)) if(!is.null(s[[id]])){
+        if(is.numeric(s[[id]])) updateNumericInput(session,id,value=s[[id]]) else updatePickerInput(session,id,selected=s[[id]])
+      }
+      # in another tab the variables and factors wait for the choices of its Datalist; later: inputs whose
+      # choices depend on those (levels of a factor, variables of the X Datalist)
+      if(!is.null(a$goto)) shinyjs::delay(900,apply_set(set)) else apply_set(set)
+      later<-a$later%||%list()
+      if(length(later)) shinyjs::delay(if(!is.null(a$goto)) 1900 else 900,apply_set(later))
+      if(isTRUE(a$run)) shinyjs::delay((if(!is.null(a$goto)) 2000 else 900)+if(length(later)) 1000 else 0,shinyjs::click(paste0(tgt,"_run")))
+      if(!is.null(a$table)){
+        updateRadioGroupButtons(session,paste0(p,"_view"),selected="table")
+        updatePickerInput(session,paste0(p,"_table"),selected=a$table)
+      }
+      if(!is.null(a$plot)){
+        updateRadioGroupButtons(session,paste0(p,"_view"),selected="plot")
+        updatePickerInput(session,paste0(p,"_plot"),selected=a$plot)
+      }
+    }
+    observeEvent(input$next_click,{
+      k<-strsplit(input$next_click,":",fixed=TRUE)[[1]]
+      st<-isolate(next_r[[k[1]]]())
+      b<-tryCatch(st[[as.integer(k[2])]]$buttons[[as.integer(k[3])]],error=function(e) NULL)
+      if(!is.null(b)) next_do(k[1],b$action)
+    })
     need_vars<-function(v,n=1,what="variable"){
       if(length(v)<n){
         showNotification(paste0("Choose ",if(n>1) paste(n,"or more") else "at least one"," ",what,"(s)."),type="warning")
@@ -11137,38 +11422,84 @@ tool2_tab15$server<-function(id,vals){
       }
       TRUE
     }
+    # what the Setup builds, written below it (Regression and GLM: the formula, in model_ctrl)
+    short_list<-function(v,n=4) if(!length(v)) "..." else if(length(v)>n) paste0(paste(v[1:n],collapse=", "),", ... (",length(v),")") else paste(v,collapse=", ")
+    model_line<-function(txt,extra=NULL) cs_formula_box(txt,extra=extra,title="Model")
+    sel_fac<-function(p,id){ v<-input[[id]]; if(isTRUE(v%in%fac_cols(p))) v else NULL }
+    output$as_model<-renderUI({
+      g<-sel_fac("as","as_group")
+      model_line(paste(short_list(input$as_vars),if(!is.null(g)) paste("~",g)),
+                 if(is.null(g)) "normality of each variable" else paste0("normality within each level of ",g," and homogeneity of variances among them"))
+    })
+    two_groups_line<-function(p,paired){
+      if(isTRUE(input[[paste0(p,"_test")]]%in%c("one_t","wilcoxon_one")))
+        return(model_line(paste(short_list(input[[paste0(p,"_vars")]]),"vs",input[[paste0(p,"_mu")]]%||%"..."),
+                          paste0("each variable compared with the reference value ",input[[paste0(p,"_mu")]]%||%"","; one test per variable")))
+      g<-sel_fac(p,paste0(p,"_group"))
+      model_line(paste(short_list(input[[paste0(p,"_vars")]]),"~",g%||%"..."),
+                 paste0(input[[paste0(p,"_lev1")]]%||%"Group 1"," vs ",input[[paste0(p,"_lev2")]]%||%"Group 2","; one test per variable",
+                        if(isTRUE(input[[paste0(p,"_test")]]%in%paired)) paste0(", pairs: ",input[[paste0(p,"_pair")]]%||%"...")))
+    }
+    output$tg_model<-renderUI(two_groups_line("tg","paired_t"))
+    output$nt_model<-renderUI(two_groups_line("nt","wilcoxon_paired"))
+    output$pc_model<-renderUI({ n<-length(input$pc_vars); model_line(short_list(input$pc_vars),paste0(n*(n-1)/2," pairs tested (Pearson)")) })
+    output$nc_model<-renderUI({ n<-length(input$nc_vars); model_line(short_list(input$nc_vars),paste0(n*(n-1)/2," pairs tested (",input$nc_method%||%"spearman",")")) })
+    output$nk_model<-renderUI({
+      g<-sel_fac("nk","nk_group"); fr<-identical(input$nk_method,"friedman")
+      model_line(paste(short_list(input$nk_vars),"~",g%||%"...",if(fr) paste("| blocks:",input$nk_block%||%"...")),"one test per variable")
+    })
+    output$ct_model<-renderUI(model_line(paste(sel_fac("ct","ct_f1")%||%"...","\u00d7",sel_fac("ct","ct_f2")%||%"..."),"contingency table of the two factors"))
+    output$ao_model<-renderUI(model_line(paste(short_list(input$ao_vars),"~",sel_fac("ao","ao_group")%||%"..."),
+                                         paste0("distances (",input$ao_dist%||%"bray",") among the observations")))
+    output$mt_model<-renderUI({
+      y<-if(identical(input$mt_y_src,"data")) input$mt_y_data else "geographic distance"
+      z<-switch(input$mt_z_src%||%"none",none=NULL,geo="geographic distance",data=input$mt_z_data)
+      model_line(paste0(dl_name("mt")," (",length(input$mt_vars)," variables) vs ",y,if(!is.null(z)) paste0(" | control: ",z)),
+                 "correlation between the two distance matrices")
+    })
 
     # ---- 1. Assumptions
     observeEvent(input$as_run,ignoreInit=TRUE,{
-      v<-input$as_vars[input$as_vars%in%num_vars()]
+      v<-input$as_vars[input$as_vars%in%num_vars("as")]
       req(need_vars(v))
-      g<-if(identical(input$as_group,"none")) NULL else fac(input$as_group)
-      run("as",cs_assumptions(data(),v,g,input$as_transf%||%"none",alpha()))
+      g<-if(identical(input$as_group,"none")) NULL else fac("as",input$as_group)
+      run("as",cs_assumptions(data("as"),v,g,input$as_transf%||%"none",alpha("as")))
     })
 
     # ---- t tests (parametric) and two groups (non-parametric): two levels of a factor
     two_groups_ctrl<-function(p,paired_tests){
       observeEvent(input[[paste0(p,"_group")]],{
-        req(input[[paste0(p,"_group")]]%in%fac_cols())
-        lv<-levels(fac(input[[paste0(p,"_group")]]))
+        req(input[[paste0(p,"_group")]]%in%fac_cols(p))
+        lv<-levels(fac(p,input[[paste0(p,"_group")]]))
         updatePickerInput(session,paste0(p,"_lev1"),choices=lv,selected=lv[1])
         updatePickerInput(session,paste0(p,"_lev2"),choices=lv,selected=lv[min(2,length(lv))])
       })
+      one_tests<-c("one_t","wilcoxon_one")
       observe({
+        one<-isTRUE(input[[paste0(p,"_test")]]%in%one_tests)
         shinyjs::toggle(paste0(p,"_pair_box"),condition=isTRUE(input[[paste0(p,"_test")]]%in%paired_tests))
+        # one sample: no groups (X row), a reference value
+        shinyjs::toggle(paste0(p,"_x_row"),condition=!one)
+        shinyjs::toggle(paste0(p,"_mu_box"),condition=one)
       })
       observeEvent(input[[paste0(p,"_run")]],ignoreInit=TRUE,{
         vv<-input[[paste0(p,"_vars")]]
-        v<-vv[vv%in%num_vars()]
+        v<-vv[vv%in%num_vars(p)]
         req(need_vars(v))
-        if(!isTRUE(input[[paste0(p,"_group")]]%in%fac_cols())){
+        test<-input[[paste0(p,"_test")]]
+        if(isTRUE(test%in%one_tests)){
+          run(p,cs_one_sample(data(p),v,input[[paste0(p,"_mu")]],test,input[[paste0(p,"_alt")]],input[[paste0(p,"_conf")]]%||%0.95,alpha(p),
+                              input[[paste0(p,"_adjvars")]]%||%"holm"))
+          return()
+        }
+        if(!isTRUE(input[[paste0(p,"_group")]]%in%fac_cols(p))){
           showNotification("The Datalist has no Factor-Attribute to define the groups.",type="warning")
           return()
         }
         test<-input[[paste0(p,"_test")]]
-        pair<-if(isTRUE(test%in%paired_tests)) fac(input[[paste0(p,"_pair")]]) else NULL
-        run(p,cs_two_groups(data(),v,fac(input[[paste0(p,"_group")]]),c(input[[paste0(p,"_lev1")]],input[[paste0(p,"_lev2")]]),test,
-                            input[[paste0(p,"_alt")]],input[[paste0(p,"_conf")]]%||%0.95,pair,alpha()))
+        pair<-if(isTRUE(test%in%paired_tests)) fac(p,input[[paste0(p,"_pair")]]) else NULL
+        run(p,cs_two_groups(data(p),v,fac(p,input[[paste0(p,"_group")]]),c(input[[paste0(p,"_lev1")]],input[[paste0(p,"_lev2")]]),test,
+                            input[[paste0(p,"_alt")]],input[[paste0(p,"_conf")]]%||%0.95,pair,alpha(p),input[[paste0(p,"_adjvars")]]%||%"holm"))
       })
     }
     two_groups_ctrl("tg","paired_t")
@@ -11181,8 +11512,8 @@ tool2_tab15$server<-function(id,vals){
         v<-input[[paste0(p,"_",what,i)]]
         if(length(v)!=1||is.na(v)) "none" else as.character(v)
       }
-      observeEvent(fac_cols(),{
-        fc<-fac_cols()
+      observeEvent(fac_cols(p),{
+        fc<-fac_cols(p)
         for(i in 1:4){
           old<-isolate(input[[paste0(p,"_f",i)]])
           sel<-if(isTRUE(old%in%fc)) old else if(i==1&&length(fc)) fc[1] else "none"
@@ -11191,7 +11522,7 @@ tool2_tab15$server<-function(id,vals){
       })
       selected<-reactive({
         f<-vapply(1:4,function(i) pin("f",i),character(1))
-        f[f!="none"&f%in%fac_cols()]
+        f[f!="none"&f%in%fac_cols(p)]
       })
       observe({
         sel<-selected()
@@ -11221,7 +11552,7 @@ tool2_tab15$server<-function(id,vals){
         rows<-list()
         for(i in 1:4){
           f<-pin("f",i)
-          if(identical(f,"none")||!f%in%fac_cols()) next
+          if(identical(f,"none")||!f%in%fac_cols(p)) next
           n<-pin("n",i)
           rows[[length(rows)+1]]<-data.frame(name=f,type=if(identical(pin("t",i),"random")) "random" else "fixed",nest=if(identical(n,"none")) NA else n,stringsAsFactors=FALSE)
         }
@@ -11242,8 +11573,15 @@ tool2_tab15$server<-function(id,vals){
         }
         fa
       }
-      design_data<-function(fa) as.data.frame(lapply(stats::setNames(fa$name,fa$name),function(f) fac(f)),check.names=FALSE)
-      list(factors=factors,data=design_data,selected=selected)
+      design_data<-function(fa) as.data.frame(lapply(stats::setNames(fa$name,fa$name),function(f) fac(p,f)),check.names=FALSE)
+      # all the terms of the design (main effects, interactions "AxB", nested "B(A)")
+      terms<-reactive({
+        sel<-selected()
+        fsel<-vapply(1:4,function(i) pin("f",i),character(1))
+        nests<-vapply(1:4,function(i){ n<-pin("n",i); if(fsel[i]%in%sel&&n%in%sel) n else NA_character_ },character(1))
+        if(length(sel)&&!anyDuplicated(sel)) vapply(cs_pm_terms(sel,nests[fsel%in%sel]),function(t) t$label,"") else character(0)
+      })
+      list(factors=factors,data=design_data,selected=selected,terms=terms)
     }
 
     # ---- 3. ANOVA
@@ -11254,99 +11592,501 @@ tool2_tab15$server<-function(id,vals){
       shinyjs::toggle("an_anova_box",condition=anova)
       shinyjs::toggle("an_adjust_box",condition=!anova)
     })
+    output$an_model<-renderUI({
+      tl<-an_design$terms()
+      if(!identical(input$an_method%||%"anova","anova")) tl<-head(an_design$selected(),1)
+      model_line(paste(short_list(input$an_vars),"~",if(length(tl)) paste(tl,collapse=" + ") else "..."),
+                 paste0(if(identical(input$an_method,"welch")) "Welch's ANOVA" else "ANOVA"," for each variable"))
+    })
     observeEvent(input$an_run,ignoreInit=TRUE,{
-      v<-input$an_vars[input$an_vars%in%num_vars()]
+      v<-input$an_vars[input$an_vars%in%num_vars("an")]
       req(need_vars(v))
       fa<-an_design$factors()
       req(fa)
       m<-input$an_method%||%"anova"
       if(!identical(m,"anova")) fa<-fa[1,,drop=FALSE]
       ph<-input$an_posthoc%||%"tukey"
-      run("an",cs_anova(data(),v,an_design$data(fa),fa,m,input$an_ss%||%"I",exclude=input$an_excl,
+      run("an",cs_anova(data("an"),v,an_design$data(fa),fa,m,input$an_ss%||%"I",exclude=input$an_excl,
                         posthoc=ph,ph_factor=if(identical(ph,"none")) "" else input$an_ph_factor,
                         ph_within=if(identical(input$an_ph_within%||%"none","none")) NULL else input$an_ph_within,
-                        adjust=input$an_adjust%||%"holm",alpha=alpha(),sum_zero=isTRUE(input$an_sumzero)))
+                        adjust=input$an_adjust%||%"holm",alpha=alpha("an"),sum_zero=isTRUE(input$an_sumzero),adjust_vars=input$an_adjvars%||%"holm"))
     })
 
     # ---- Correlation (Pearson) and rank correlation (Spearman, Kendall)
     observeEvent(input$pc_run,ignoreInit=TRUE,{
-      v<-input$pc_vars[input$pc_vars%in%num_vars()]
+      v<-input$pc_vars[input$pc_vars%in%num_vars("pc")]
       req(need_vars(v,2))
-      run("pc",cs_correlation(data(),v,"pearson",input$pc_adjust%||%"holm",0.95,alpha()))
+      run("pc",cs_correlation(data("pc"),v,"pearson",input$pc_adjust%||%"holm",0.95,alpha("pc")))
     })
     observeEvent(input$nc_run,ignoreInit=TRUE,{
-      v<-input$nc_vars[input$nc_vars%in%num_vars()]
+      v<-input$nc_vars[input$nc_vars%in%num_vars("nc")]
       req(need_vars(v,2))
-      run("nc",cs_correlation(data(),v,input$nc_method%||%"spearman",input$nc_adjust%||%"holm",0.95,alpha()))
+      run("nc",cs_correlation(data("nc"),v,input$nc_method%||%"spearman",input$nc_adjust%||%"holm",0.95,alpha("nc")))
     })
 
     # ---- Contingency tables
     observeEvent(input$ct_run,ignoreInit=TRUE,{
-      if(!isTRUE(input$ct_f1%in%fac_cols())||!isTRUE(input$ct_f2%in%fac_cols())||identical(input$ct_f1,input$ct_f2)){
+      if(!isTRUE(input$ct_f1%in%fac_cols("ct"))||!isTRUE(input$ct_f2%in%fac_cols("ct"))||identical(input$ct_f1,input$ct_f2)){
         showNotification("Choose two different Factor-Attribute columns.",type="warning")
         return()
       }
-      run("ct",cs_contingency(fac(input$ct_f1),fac(input$ct_f2),input$ct_f1,input$ct_f2,input$ct_test%||%"chisq",isTRUE(input$ct_sim),2000,alpha(),seed=1))
+      run("ct",cs_contingency(fac("ct",input$ct_f1),fac("ct",input$ct_f2),input$ct_f1,input$ct_f2,input$ct_test%||%"chisq",isTRUE(input$ct_sim),2000,alpha("ct"),seed=1))
     })
 
     # ---- Several groups (non-parametric): Kruskal-Wallis or Friedman
     observe({
-      shinyjs::toggle("nk_block_box",condition=identical(input$nk_method,"friedman"))
+      shinyjs::toggle("nk_block_box",condition=identical(input$nk_method,"friedman")); shinyjs::toggle("nk_posthoc_box",condition=!identical(input$nk_method,"friedman"))
     })
     observeEvent(input$nk_run,ignoreInit=TRUE,{
-      v<-input$nk_vars[input$nk_vars%in%num_vars()]
+      v<-input$nk_vars[input$nk_vars%in%num_vars("nk")]
       req(need_vars(v))
-      if(!isTRUE(input$nk_group%in%fac_cols())){
+      if(!isTRUE(input$nk_group%in%fac_cols("nk"))){
         showNotification("The Datalist has no Factor-Attribute to define the groups.",type="warning")
         return()
       }
       if(identical(input$nk_method,"friedman")){
-        if(!isTRUE(input$nk_block%in%fac_cols())||identical(input$nk_block,input$nk_group)){
+        if(!isTRUE(input$nk_block%in%fac_cols("nk"))||identical(input$nk_block,input$nk_group)){
           showNotification("Choose a Factor-Attribute for the blocks, different from the groups.",type="warning")
           return()
         }
-        run("nk",cs_friedman(data(),v,fac(input$nk_group),fac(input$nk_block),input$nk_group,input$nk_block,input$nk_adjust%||%"holm",alpha()))
+        run("nk",cs_friedman(data("nk"),v,fac("nk",input$nk_group),fac("nk",input$nk_block),input$nk_group,input$nk_block,input$nk_adjust%||%"holm",alpha("nk"),input$nk_adjvars%||%"holm"))
       } else{
         fa<-data.frame(name=input$nk_group,type="fixed",nest=NA,stringsAsFactors=FALSE)
-        dsg<-stats::setNames(data.frame(fac(input$nk_group)),input$nk_group)
-        run("nk",cs_anova(data(),v,dsg,fa,"kruskal",adjust=input$nk_adjust%||%"holm",alpha=alpha()))
+        dsg<-stats::setNames(data.frame(fac("nk",input$nk_group)),input$nk_group)
+        run("nk",cs_anova(data("nk"),v,dsg,fa,"kruskal",adjust=input$nk_adjust%||%"holm",alpha=alpha("nk"),adjust_vars=input$nk_adjvars%||%"holm",kw_posthoc=input$nk_posthoc%||%"dunn"))
       }
     })
 
     # ---- GLM
+    # family suggested from the values of the response, applied only when the user clicks Use
+    # (the same in the mixed model and the GAM, among their own families)
+    fam_choices<-list(gl=cs_glm_families,mm=cs_mixed_families,gm=cs_gam_families)
+    fam_sug<-lapply(stats::setNames(names(fam_choices),names(fam_choices)),function(p) reactive({
+      y<-input[[paste0(p,"_y")]]
+      req(isTRUE(y%in%num_vars(p)))
+      cs_suggest_family_for(data(p)[[y]],p)
+    }))
+    lapply(names(fam_choices),function(p){
+      output[[paste0(p,"_fam_hint")]]<-renderUI({
+        s<-fam_sug[[p]]()
+        req(s)
+        ch<-fam_choices[[p]]
+        req(s$family%in%ch)
+        lab<-sub(" [(].*$","",names(ch)[ch==s$family])
+        # no family of the model suits the response: a warning, not a suggestion
+        if(isTRUE(s$warn)) return(span(style="color: #8a6d3b",icon("exclamation-triangle"),paste0(" ",s$why,".")))
+        if(identical(input[[paste0(p,"_family")]],s$family))
+          return(span(style="color: #2f6f3e",icon("check"),paste0(" Suits the response: ",s$why,".")))
+        span(style="color: #8a6d3b",icon("lightbulb")," Suggested: ",strong(lab,.noWS="after"),paste0(", ",s$why,". "),
+             actionLink(ns(paste0(p,"_fam_use")),"Use",style="font-weight: bold"))
+      })
+      observeEvent(input[[paste0(p,"_fam_use")]],{
+        s<-fam_sug[[p]](); req(s)
+        updatePickerInput(session,paste0(p,"_family"),selected=s$family)
+      })
+    })
     observeEvent(input$gl_family,{
       lk<-cs_glm_links[[input$gl_family]]
       req(lk)
       updatePickerInput(session,"gl_link",choices=lk,selected=lk[1])
     })
     observeEvent(input$gl_run,ignoreInit=TRUE,{
-      req(isTRUE(input$gl_y%in%num_vars()))
-      x<-setdiff(input$gl_x[input$gl_x%in%num_vars()],input$gl_y)
-      f<-input$gl_f[input$gl_f%in%fac_cols()]
+      req(isTRUE(input$gl_y%in%num_vars("gl")))
+      xd<-x_data("gl")
+      off<-if(identical(input$gl_offset%||%"none","none")||!input$gl_offset%in%num_vars("gl")) NULL else input$gl_offset
+      x<-setdiff(input$gl_x[input$gl_x%in%num_of(xd)],c(input$gl_y,off))
+      f<-input$gl_f[input$gl_f%in%fac_of(xd)]
       if(!length(x)&&!length(f)){
         showNotification("Choose at least one predictor (numeric or factor).",type="warning")
         return()
       }
-      off<-if(identical(input$gl_offset%||%"none","none")||!input$gl_offset%in%num_vars()) NULL else input$gl_offset
-      run("gl",cs_glm(data(),input$gl_y,x,f,input$gl_family%||%"poisson",input$gl_link,off,isTRUE(input$gl_std),alpha()))
+      run("gl",cs_glm(model_data("gl",input$gl_y,x,f,off),input$gl_y,x,f,input$gl_family%||%"poisson",input$gl_link,off,isTRUE(input$gl_std),alpha("gl"),inter=input$gl_inter))
+    })
+
+    # ---- Regression and GLM: where Y and X come from, interactions and the formula
+    model_ctrl<-function(p){
+      gl<-identical(p,"gl")
+      preds<-reactive({
+        y<-input[[paste0(p,"_y")]]
+        off<-if(gl&&!identical(input$gl_offset%||%"none","none")) input$gl_offset else NULL
+        xx<-input[[paste0(p,"_x")]]; ff<-input[[paste0(p,"_f")]]
+        xd<-x_data(p)
+        # mixed model: a random factor is not also a fixed one
+        ff<-setdiff(ff,if(identical(p,"mm")) input$mm_random)
+        list(y=if(isTRUE(y%in%num_vars(p))) y else "Y",x=setdiff(xx[xx%in%num_of(xd)],c(y,off)),f=ff[ff%in%fac_of(xd)],off=off)
+      })
+      observe({
+        pr<-preds()
+        ch<-cs_inter_choices(c(pr$x,pr$f))
+        id<-paste0(p,"_inter")
+        old<-isolate(input[[id]])
+        updatePickerInput(session,id,choices=ch,selected=old[old%in%ch])
+      })
+      output[[paste0(p,"_model")]]<-renderUI({
+        pr<-preds()
+        inter<-cs_valid_inter(input[[paste0(p,"_inter")]],c(pr$x,pr$f))
+        if(!length(pr$x)&&!length(pr$f))
+          return(cs_formula_box(paste(pr$y,"~ ..."),extra="Choose at least one predictor (X)."))
+        fam<-if(gl){
+          fm<-input$gl_family%||%"poisson"
+          paste0("family = ",if(identical(fm,"negbin")) "negative binomial" else fm," (link = ",input$gl_link%||%cs_glm_links[[fm]][1],")")
+        }
+        # mixed model: random intercepts (1 | a/b); GAM: smooth terms s(x)
+        if(identical(p,"mm")){
+          rnd<-input$mm_random
+          return(cs_formula_box(paste0(cs_formula_text(pr$y,pr$x,pr$f,inter)," + (1 | ",if(length(rnd)) paste(rnd,collapse="/") else "...",")"),
+                                extra=if(!length(rnd)) "Choose the random factor(s) (Z)." else paste0("family = ",input$mm_family%||%"gaussian","; random intercepts",
+                                                                                                    if(length(rnd)>1) paste0(" (",paste(rev(rnd),collapse=" within "),")"))))
+        }
+        if(identical(p,"gm")){
+          if(!length(pr$x)) return(cs_formula_box(paste(pr$y,"~ ..."),extra="Choose at least one numeric predictor (the smooth terms s())."))
+          return(cs_formula_box(cs_gam_text(pr$y,pr$x,pr$f,inter),extra=paste0("family = ",input$gm_family%||%"gaussian","; s() = smooth (non-linear) term")))
+        }
+        cs_formula_box(cs_formula_text(pr$y,pr$x,pr$f,inter,pr$off),
+                       expanded=if(length(inter)) cs_formula_text(pr$y,pr$x,pr$f,inter,pr$off,expanded=TRUE),
+                       extra=fam)
+      })
+    }
+    model_ctrl("rg")
+    model_ctrl("gl")
+    model_ctrl("mm")
+    model_ctrl("gm")
+    # ---- 7. Mixed models
+    observe(shinyjs::toggle("mm_method_box",condition=identical(input$mm_family%||%"gaussian","gaussian")))
+    observeEvent(input$mm_run,ignoreInit=TRUE,{
+      req(isTRUE(input$mm_y%in%num_vars("mm")))
+      xd<-x_data("mm")
+      rnd<-input$mm_random[input$mm_random%in%fac_of(xd)]
+      if(!length(rnd)){
+        showNotification("Choose the random factor(s) (Z): the units that group the observations, e.g. station.",type="warning")
+        return()
+      }
+      x<-setdiff(input$mm_x[input$mm_x%in%num_of(xd)],input$mm_y)
+      f<-setdiff(input$mm_f[input$mm_f%in%fac_of(xd)],rnd)
+      if(!length(x)&&!length(f)){
+        showNotification("Choose at least one fixed predictor (numeric or factor).",type="warning")
+        return()
+      }
+      run("mm",cs_mixed(model_data("mm",input$mm_y,x,c(f,rnd)),input$mm_y,x,f,rnd,input$mm_family%||%"gaussian",input$mm_method%||%"REML",
+                        isTRUE(input$mm_std),alpha("mm"),inter=input$mm_inter))
+    })
+    # ---- 8. GAM
+    observeEvent(input$gm_run,ignoreInit=TRUE,{
+      req(isTRUE(input$gm_y%in%num_vars("gm")))
+      xd<-x_data("gm")
+      x<-setdiff(input$gm_x[input$gm_x%in%num_of(xd)],input$gm_y)
+      f<-input$gm_f[input$gm_f%in%fac_of(xd)]
+      if(!length(x)){
+        showNotification("Choose at least one numeric predictor: each one gets a smooth term s().",type="warning")
+        return()
+      }
+      run("gm",cs_gam(model_data("gm",input$gm_y,x,f),input$gm_y,x,f,input$gm_family%||%"gaussian",input$gm_k%||%10,alpha("gm"),inter=input$gm_inter))
+    })
+
+    # ---- 9. Compare models: models saved from the Results of Regression, GLM, Mixed models and GAM
+    # (a summary of each model, cs_model_info, kept during the session), compared by AICc, AIC or BIC
+    saved_models<-reactiveVal(list())
+    n_saved<-reactiveVal(0)
+    cm_known<-reactiveVal(character(0))
+    for(p in cs_model_tabs) local({
+      p<-p
+      observeEvent(input[[paste0(p,"_save")]],ignoreInit=TRUE,{
+        r<-results[[p]]()
+        req(r$model)
+        m<-r$model
+        m$data<-dl_name(p); m$xdata<-x_name(p); m$tab<-p
+        same<-vapply(saved_models(),function(o) identical(o[c("kind","formula","family","method","data","ids")],m[c("kind","formula","family","method","data","ids")]),logical(1))
+        if(any(same)){
+          showNotification(paste0("This model is already saved as ",names(saved_models())[same][1],"."),type="warning")
+          return()
+        }
+        n_saved(n_saved()+1)
+        nm<-paste0("M",n_saved())
+        s<-saved_models(); s[[nm]]<-m; saved_models(s)
+        showNotification(span("Model saved as ",strong(nm),
+                              if(!is.na(m$AIC)) paste0(" (AIC = ",round(m$AIC,2),").") else paste0(": ",m$note,", it cannot be compared by AIC."),
+                              " Save other models of the same response, then compare them in ",
+                              actionLink(ns("cm_goto"),"9. Compare models"),".",.noWS="inside"),duration=8)
+      })
+    })
+    observeEvent(input$cm_goto,{
+      updateTabsetPanel(session,"cs_group",selected="par")
+      updateTabsetPanel(session,"cs_tabs_par",selected="cm")
+    })
+    cm_label<-function(nm,m) paste0(nm," - ",m$kind,if(!identical(m$kind,"Regression")) paste0(" (",m$family,if(identical(m$kind,"Mixed model")) paste0(", ",m$method),")"),
+                                   ": ",m$formula," (n = ",m$n,")")
+    observeEvent(saved_models(),{
+      s<-saved_models()
+      ch<-if(length(s)) stats::setNames(names(s),vapply(names(s),function(nm) cm_label(nm,s[[nm]]),"")) else character(0)
+      old<-isolate(input$cm_models)
+      # the models already chosen stay chosen, and a new one is added to them
+      sel<-union(intersect(old,names(s)),setdiff(names(s),isolate(cm_known())))
+      cm_known(names(s))
+      updatePickerInput(session,"cm_models",choices=ch,selected=sel)
+    })
+    observeEvent(input$cm_remove,{
+      rm<-input$cm_models
+      if(!length(rm)){
+        showNotification("Choose the models to remove.",type="warning")
+        return()
+      }
+      s<-saved_models(); s[rm]<-NULL; saved_models(s)
+    })
+    output$cm_model<-renderUI({
+      s<-saved_models()
+      if(!length(s)) return(cs_formula_box("No model saved yet.",extra="Fit a model in Regression, GLM, Mixed models or GAM and click Save model in its Results.",title="Saved models"))
+      ch<-s[intersect(input$cm_models,names(s))]
+      ys<-unique(vapply(ch,function(m) paste0(m$data,": ",m$y),""))
+      cs_formula_box(paste0(length(ch)," of ",length(s)," saved models chosen",if(length(ys)) paste0("; response: ",paste(ys,collapse=", "))),
+                     extra=if(length(ys)>1) "Only models of the same response (and the same observations) are compared." else
+                       "Models are compared by their likelihood: the same response and observations, no quasi families or GLMM (PQL).",
+                     title="Saved models")
+    })
+    observeEvent(input$cm_run,ignoreInit=TRUE,{
+      s<-saved_models()
+      m<-s[intersect(input$cm_models,names(s))]
+      if(length(m)<2){
+        showNotification("Choose two or more saved models.",type="warning")
+        return()
+      }
+      run("cm",cs_compare_models(m,input$cm_crit%||%"AICc"))
+    })
+    # ---- help of each tab (? next to the title of its Setup): what the analysis does, how to set it up,
+    # how to read the results, and a didactic figure (inst/www/cs-concept-<tab>.png, made by
+    # iMESc_help/source/figures_src/fig_classic_stats.R)
+    cs_help<-function(p){
+      addResourcePath("imesc_www","inst/www")
+      sec<-function(title,...) div(style="border-left: 5px solid #05668D; background: #fafafa; padding: 8px 12px; margin-bottom: 10px;",
+                                   h4(title,style="margin-top: 0; color: #05668D;"),...)
+      fig<-function(caption) div(style="text-align: center; margin: 4px 0 12px 0;",
+                                 tags$img(src=paste0("imesc_www/cs-concept-",p,".png"),style="max-width: 100%; height: auto;"),
+                                 p(em(caption),style="font-size: 12px; color: #5f6b75; margin-top: 4px;"))
+      li<-function(term,...) tags$li(strong(term,.noWS="after"),": ",...)
+      refs<-function(...) div(style="font-size: 11.5px; color: #555555; margin-top: 6px",strong("References"),tags$ul(lapply(list(...),tags$li)))
+      glm<-identical(p,"gl")
+      body<-switch(p,
+        as=list(
+          p("Checks whether the data meet the assumptions of the parametric tests (t tests, ANOVA, Regression): values (or residuals) close to a normal distribution, and similar variances among the groups."),
+          fig("Q-Q plots of a normal and of a skewed variable, and groups with equal and with unequal spreads (synthetic data)."),
+          sec("Setup",tags$ul(li("Y","the numeric variables to check."),
+                              li("X (optional)","a factor: normality is checked within each group, and the homogeneity of variances among the groups."))),
+          sec("Reading the results",tags$ul(
+            li("Normality","Shapiro-Wilk test (p below the significance level = not normal), Q-Q plots and histograms."),
+            li("Variances","Levene (centred on the median, Brown & Forsythe), Bartlett (sensitive to non-normality) and Fligner-Killeen (non-parametric)."),
+            li("Large samples","small, harmless departures become significant: look at the Q-Q plots too."),
+            li("When the assumptions fail","use a transformation (Parameters), Welch's tests, or the Non-parametric tabs."))),
+          refs("Brown M.B., Forsythe A.B. (1974). Robust tests for the equality of variances. JASA 69: 364-367.","Zar J.H. (2010). Biostatistical Analysis, 5th ed. Pearson.")),
+        tg=list(
+          p("Compares the means of two groups, e.g. the density of a species in two seasons."),
+          fig("Independent groups: the test compares the difference of the means with its standard error. Paired units: the test uses the difference within each unit."),
+          sec("Setup",tags$ul(li("Y","numeric variables (one test per variable)."),
+                              li("X","a factor and the two levels to compare (Group 1 and Group 2)."),
+                              li("Pairs","for the paired test, the factor that identifies the units (e.g. station), each with one observation in each group."))),
+          sec("Parameters",tags$ul(li("Welch","default; the variances may differ."),li("Student","assumes equal variances."),li("Paired","the same units measured twice."))),
+          sec("Reading the results",tags$ul(li("t and p","p below the significance level = the means differ."),
+                                            li("Difference","difference of the means and its confidence interval."),
+                                            li("Cohen's d","effect size: about 0.2 small, 0.5 medium, 0.8 large."))),
+          refs("Zar J.H. (2010). Biostatistical Analysis, 5th ed. Pearson.")),
+        an=list(
+          p("Compares the means of three or more groups, in designs with one or more factors, fixed or random, crossed or nested."),
+          fig("F compares the variation between the group means with the variation within the groups: large when the groups differ, small when they overlap."),
+          sec("Setup",tags$ul(li("Y","numeric variables (one ANOVA per variable)."),
+                              li("X (Design)","up to 4 factors of the Factor-Attribute. Fixed: levels chosen on purpose (treatments, zones, seasons). Random: levels that represent a population (sites, blocks). Nested in: levels that occur only within one level of another factor (e.g. Site nested in Zone). Crossed factors give interactions."))),
+          sec("Reading the results",tags$ul(
+            li("ANOVA table","F and p of each term; the denominator of each F comes from the expected mean squares, as in the GAD package (Underwood 1997)."),
+            li("Interaction","when significant, interpret the effect of a factor within each level of the other (Within levels of)."),
+            li("Post-hoc","Tukey HSD or Student-Newman-Keuls: which groups differ."),
+            li("Components of variation","the importance of each source of variation."),
+            li("Welch's ANOVA","one factor with unequal variances."))),
+          refs("Underwood A.J. (1997). Experiments in Ecology. Cambridge University Press.","Cornfield J., Tukey J.W. (1956). Average values of mean squares in factorials. Ann. Math. Stat. 27: 907-949.")),
+        pc=list(
+          p("Measures the strength and the direction of the linear relation between pairs of numeric variables: Pearson's r, from -1 to 1."),
+          fig("Positive, null and negative linear relations. In the curved example the relation is strong but r is near zero: r measures only straight-line relations."),
+          sec("Setup",tags$ul(li("Variables","two or more numeric variables; every pair is tested (no X or Y: the analysis is symmetric)."))),
+          sec("Reading the results",tags$ul(
+            li("r and p","sign = direction, absolute value = strength; p corrected for the number of pairs (Holm by default)."),
+            li("Plots","correlation matrix and scatter plots: always look at them (curves and outliers distort r)."),
+            li("Caution","correlation does not mean causation; for monotonic but curved relations, use Rank correlation."))),
+          refs("Zar J.H. (2010). Biostatistical Analysis, 5th ed. Pearson.")),
+        rg=,gl=list(
+          p(if(glm) "A GLM relates a response (Y) to one or more predictors (X) when the response is not normal: counts, presence/absence, proportions or positive skewed values. The linear predictor is linked to the mean of Y by the link function, and the variance follows the chosen family."
+            else "A linear model relates a continuous response (Y) to one or more predictors (X). With one numeric predictor it is the simple regression; with several, the multiple regression; with factor predictors it compares groups (ANCOVA when numeric and factor predictors are combined)."),
+          fig(if(glm) "Counts with the Poisson family (log link), and presence/absence with the binomial family (logit link). The dashed straight line is what a Gaussian model would predict."
+              else "A simple regression and its residuals; a factor added to the model (parallel lines); and an interaction (a different slope in each season)."),
+          sec("Setup",
+              p("The ",strong("Y")," row takes the Datalist and the response (a variable of its Numeric-Attribute)",if(glm) ", the family, the link and the offset",". The ",strong("X")," row takes the predictors, from the Y Datalist itself (the default) or from another Datalist, e.g. Y = a species of nema_araca and X = the environmental variables of envi_araca; with two Datalists the observations are matched by their IDs."),
+              tags$ul(
+                if(glm) li("Family and Link","counts: Poisson, or quasi-Poisson / negative binomial when overdispersed (variance > mean, usual in abundances); presence/absence or proportions: binomial; positive skewed values (biomass, concentrations): Gamma; continuous values: Gaussian (= 5. Regression)."),
+                li("Numeric and Factor predictors","one or more of each, added to the model with +."),
+                li("Interactions","a pair a \u00d7 b lets the effect of a depend on b; it is written a * b, the same as a + b + a:b. Only pairs of the chosen predictors are offered, so the main effects stay in the model."),
+                if(glm) li("Offset","the sampling effort (area, volume, time) when Y is a count: the model then describes the density."),
+                li("Model formula","the box below the Setup shows the model, in R notation, before you click RUN >>."))),
+          sec("Reading the results",tags$ul(
+            li("Coefficients",paste0("change of ",if(glm) "the linear predictor (log of the mean with the log link; log of the odds with the logit link)" else "Y"," per unit of a numeric predictor, or the difference of a factor level from the first level",
+                                     if(glm) "; exp(Estimate) gives rate ratios (log link) and odds ratios (logit link)." else "; with Standardize, per standard deviation of the predictor.")),
+            li("Model fit",if(glm) "deviance explained (analogous to R squared), dispersion (Pearson; > 1.5 in Poisson or binomial means overdispersion) and AIC to compare models of the same response." else "R squared and adjusted R squared, the F test of the whole model and AIC."),
+            li(if(glm) "Tests of the terms (drop1)" else "ANOVA (sequential)",if(glm) "test of removing each term; with interactions, only the interactions and the predictors outside them are tested." else "each term tested after the previous ones (the order matters when the predictors are correlated)."),
+            li("Interactions","when significant, do not interpret the main effects alone; see the Fitted lines by group plot."),
+            li("Diagnostics",if(glm) "residuals vs fitted, Q-Q of the deviance residuals and Cook's distance." else "residual checks (Shapiro-Wilk, Breusch-Pagan), collinearity (VIF > 5), residual plots and Cook's distance."))),
+          p(em("For several responses at once (e.g. all the species), use the constrained ordinations of Descriptive tools: RDA, dbRDA or CCA."),style="color: #555555")),
+        mm=list(
+          p("A mixed model is a regression (or GLM) for observations grouped in units sampled repeatedly, such as stations, transects or campaigns. The observations of a unit are more alike than those of different units, so they are not independent; a regression that ignores this treats them as independent replicates (pseudoreplication) and gives too small p-values. A random intercept for each unit takes this into account."),
+          fig("Each station has its own level (random intercept) around the overall line; the slope of the predictor is shared. Ignoring the stations mixes the variation among them with the effect of the predictor."),
+          sec("Setup",tags$ul(
+            li("Y","the Datalist, the response and the family: Gaussian (linear mixed model) for continuous values; Poisson, binomial or Gamma for a GLMM."),
+            li("X","the fixed predictors, numeric and factors, and their interactions, as in the Regression."),
+            li("Z (random factors)","the factors that group the observations (e.g. station), with 3 or more levels, whose levels are a sample of many possible ones. With two or more, each one is nested in the previous one (e.g. area, then station)."))),
+          sec("Parameters",tags$ul(li("Estimation","REML (default) gives better estimates of the variances; ML is needed to compare by AIC models with different fixed effects."))),
+          sec("Reading the results",tags$ul(
+            li("Fixed effects","the coefficients, read as in the Regression (or the GLM, with exp(Estimate) for log and logit links)."),
+            li("Tests of the fixed terms","F test of each term (sequential)."),
+            li("Variance components","the variance among the groups and the residual one; the ICC is the share among the groups. A large ICC means the observations of a group are strongly related."),
+            li("Model fit","marginal R squared (fixed effects only) and conditional R squared (fixed + random), AIC and BIC (Gaussian)."),
+            li("Random effects plot","the deviation of each group from the overall intercept."),
+            li("GLMM","fitted by penalized quasi-likelihood (PQL): there is no AIC, and with few observations per group or binary data the estimates are approximate."))),
+          refs("Pinheiro J.C., Bates D.M. (2000). Mixed-Effects Models in S and S-PLUS. Springer.",
+               "Zuur A.F., Ieno E.N., Walker N.J., Saveliev A.A., Smith G.M. (2009). Mixed Effects Models and Extensions in Ecology with R. Springer.",
+               "Nakagawa S., Schielzeth H. (2013). A general and simple method for obtaining R2 from generalized linear mixed-effects models. Methods Ecol. Evol. 4: 133-142.")),
+        gm=list(
+          p("A GAM (generalized additive model) is a GLM in which the effect of each numeric predictor is a smooth curve, s(x), estimated from the data, instead of a straight line. It is suited to responses along environmental gradients (depth, salinity, temperature), which often rise and fall or level off."),
+          fig("A straight line misses a response that peaks at intermediate values of the gradient; the smooth term follows it. The edf measures how curved it is (1 = straight)."),
+          sec("Setup",tags$ul(
+            li("Y","the Datalist, the response and the family, as in the GLM; Tweedie for non-negative values with many zeros (densities, biomass)."),
+            li("X","numeric predictors (each one a smooth term) and factors (parametric terms)."),
+            li("Interactions","numeric \u00d7 factor: one smooth per level, s(x, by = f); numeric \u00d7 numeric: a tensor interaction ti(x1, x2); factor \u00d7 factor: f1:f2."))),
+          sec("Parameters",tags$ul(li("Basis dimension (k)","the maximum flexibility of each smooth; the smoothness itself is chosen by REML."))),
+          sec("Reading the results",tags$ul(
+            li("Smooth terms","edf (effective degrees of freedom: 1 = straight line, larger = more curved) and the test of each smooth."),
+            li("Partial effects plot","the shape of each smooth on the scale of the link, with its confidence band; the rug marks the observations."),
+            li("Model fit","adjusted R squared, deviance explained and AIC."),
+            li("Basis dimension check","when k may be too small (k-index < 1 with a small p and edf close to k'), increase k."))),
+          refs("Wood S.N. (2017). Generalized Additive Models: An Introduction with R, 2nd ed. CRC Press.",
+               "Zuur A.F., Ieno E.N., Walker N.J., Saveliev A.A., Smith G.M. (2009). Mixed Effects Models and Extensions in Ecology with R. Springer.")),
+        cm=list(
+          p("Information criteria rank models fitted to the same data by balancing the fit (the log-likelihood) and the number of parameters (k): AIC = -2 logLik + 2k, the lower the better. Unlike the p-values of the terms, they compare models that are not nested, such as different sets of predictors, a GLM and a GAM, or models with and without a random factor."),
+          fig("Four candidate models of the same response: the quadratic one (M3) gets most of the weight; the cubic one (M4) fits no better and is penalized for its extra parameter."),
+          sec("Setup",tags$ul(
+            li("Save model","in the Results of Regression, GLM, Mixed models and GAM, after the run. Each saved model gets a name (M1, M2...) and is kept during the session."),
+            li("Saved models","choose two or more models of the same response, fitted to the same observations. Missing values in a predictor leave observations out, so a model with that predictor uses fewer observations and is not compared."),
+            li("Not compared","quasi families and GLMM (PQL) have no likelihood. Mixed models fitted by REML are compared only with other REML models with the same fixed effects: to compare fixed effects, choose ML in the Parameters of Mixed models."))),
+          sec("Parameters",tags$ul(li("Criterion","AICc (default): AIC corrected for small samples, recommended when n/k < 40; AIC; BIC, which penalizes the parameters more and favours simpler models."))),
+          sec("Reading the results",tags$ul(
+            li("\u0394 (delta)","the difference to the best model: below 2, similar support; 4 to 7, considerably less; above 10, essentially none."),
+            li("Weight","the probability that each model is the best one of the set (Akaike weights, summing to 1)."),
+            li("Evidence ratio","how many times the best model is more likely than each other model."),
+            li("Not compared","the chosen models left out, and why."))),
+          p(em("A criterion only ranks the models of the set: the best one may still fit poorly, so check its residuals. When the differences are small, prefer the simplest model or report the models together."),style="color: #555555"),
+          refs("Burnham K.P., Anderson D.R. (2002). Model Selection and Multimodel Inference, 2nd ed. Springer.",
+               "Hurvich C.M., Tsai C.-L. (1989). Regression and time series model selection in small samples. Biometrika 76: 297-307.",
+               "Zuur A.F., Ieno E.N., Walker N.J., Saveliev A.A., Smith G.M. (2009). Mixed Effects Models and Extensions in Ecology with R. Springer.")),
+        nt=list(
+          p("Compares two groups without assuming normality: the values are replaced by their ranks, so extreme values have little influence. Mann-Whitney U (Wilcoxon rank-sum) for independent groups; Wilcoxon signed-rank for paired units."),
+          fig("One extreme value pulls the mean of Group 2, but in the ranks it is just the largest one."),
+          sec("Setup",tags$ul(li("Y","numeric variables (one test per variable)."),li("X","a factor and the two levels to compare."),li("Pairs","for the paired test, the factor that identifies the units."))),
+          sec("Reading the results",tags$ul(li("U (or V) and p","p below the significance level = the values of one group tend to be larger."),
+                                            li("Effect size","r = |Z|/sqrt(N): about 0.1 small, 0.3 medium, 0.5 large."))),
+          refs("Zar J.H. (2010). Biostatistical Analysis, 5th ed. Pearson.")),
+        nk=list(
+          p("Compares three or more groups without assuming normality, from the ranks: Kruskal-Wallis for independent groups (the non-parametric one-way ANOVA) and Friedman for groups within blocks (e.g. treatments at each site)."),
+          fig("Kruskal-Wallis ranks all the values together and compares the mean ranks; Friedman ranks the values within each block, removing the differences among the blocks."),
+          sec("Setup",tags$ul(li("Y","numeric variables (one test per variable)."),li("X","the factor of the groups."),li("Blocks","for Friedman, the factor of the blocks (one observation per group in each block)."))),
+          sec("Reading the results",tags$ul(li("H (or chi-square) and p","p below the significance level = at least one group differs."),
+                                            li("Effect size","epsilon squared (Kruskal-Wallis) or Kendall's W (Friedman)."),
+                                            li("Pairwise tests","Wilcoxon tests between the groups, with p-values corrected for the number of pairs."))),
+          refs("Zar J.H. (2010). Biostatistical Analysis, 5th ed. Pearson.")),
+        nc=list(
+          p("Measures monotonic relations (one variable always increases, or always decreases, with the other), straight or curved, and is little affected by extreme values: Spearman's rho and Kendall's tau."),
+          fig("A curved but monotonic relation: in the ranks it becomes a straight line, and Spearman's rho is close to 1."),
+          sec("Setup",tags$ul(li("Variables","two or more numeric variables; every pair is tested."))),
+          sec("Reading the results",tags$ul(li("rho or tau and p","from -1 to 1, with p corrected for the number of pairs."),
+                                            li("Kendall","preferred with small samples or many tied values; its values are lower than Spearman's."))),
+          refs("Zar J.H. (2010). Biostatistical Analysis, 5th ed. Pearson.")),
+        ct=list(
+          p("Tests the association between two factors from the counts of observations in each combination, e.g. whether a taxon occurs more in some zones in one season."),
+          fig("Observed counts with the counts expected without association, and the standardized residuals: the cells that differ most from the expected."),
+          sec("Setup",tags$ul(li("Factors","two factors of the Factor-Attribute (the analysis is symmetric)."))),
+          sec("Reading the results",tags$ul(li("Chi-square and p","p below the significance level = the factors are associated."),
+                                            li("Cramer's V","strength of the association: about 0.1 small, 0.3 medium, 0.5 large."),
+                                            li("Standardized residuals","beyond -2 or 2: the cell has clearly more (positive) or fewer (negative) observations than expected."),
+                                            li("Fisher's exact test","for small tables or expected counts below 5."))),
+          refs("Zar J.H. (2010). Biostatistical Analysis, 5th ed. Pearson.")),
+        pm=list(
+          p("Tests whether the multivariate composition (e.g. the community of a sample) differs among groups, with any distance measure: a partitioning of the variation of the samples in the space of the chosen distance (Anderson 2001), as in PERMANOVA+."),
+          fig("A significant PERMANOVA can come from different centroids (location) or from different spreads (dispersion); PERMDISP tells them apart."),
+          sec("Setup",tags$ul(li("Y","the variables of the samples (e.g. species abundances)."),
+                              li("X (Design)","up to 4 factors, fixed or random, crossed or nested, as in the ANOVA tab."))),
+          sec("Parameters",tags$ul(li("Transformation and distance","e.g. square root and Bray-Curtis for abundances."),
+                                   li("Permutations","P-values by permutation of the residuals under a reduced model (default), of the raw data or of the residuals under the full model."),
+                                   li("Sums of squares","Type I, II or III (default) for unbalanced designs."))),
+          sec("Reading the results",tags$ul(
+            li("Pseudo-F and P","each term tested over the denominator given by the expected mean squares. With few unique permutations (< 100) use the Monte Carlo P."),
+            li("Components of variation","S() fixed and V() random terms; their square roots, in units of the distance, compare the sources of variation."),
+            li("Pair-wise tests","pseudo-t between pairs of levels, within the levels of another factor when there is an interaction."),
+            li("PERMDISP","a significant PERMDISP means that PERMANOVA effects may reflect dispersion and/or location; Pseudo-F2 tests the centroids allowing different dispersions (one-way)."),
+            li("Plots","PCO of the samples, distances among centroids, residual PCO and components of variation."))),
+          refs("Anderson M.J. (2001). A new method for non-parametric multivariate analysis of variance. Austral Ecology 26: 32-46.",
+               "Anderson M.J. (2006). Distance-based tests for homogeneity of multivariate dispersions. Biometrics 62: 245-253.",
+               "Anderson M.J., Gorley R.N., Clarke K.R. (2008). PERMANOVA+ for PRIMER: Guide to Software and Statistical Methods. PRIMER-E.",
+               "Anderson M.J., ter Braak C.J.F. (2003). Permutation tests for multi-factorial analysis of variance. J. Stat. Comput. Simul. 73: 85-113.",
+               "Anderson M.J., Walsh D.C.I., Clarke K.R., Gorley R.N., Guerra-Castro E. (2017). Some solutions to the multivariate Behrens-Fisher problem for dissimilarity-based analyses. Aust. N. Z. J. Stat. 59: 57-79.")),
+        ao=list(
+          p("Tests whether the composition differs among groups from the ranks of the distances between samples: if the groups differ, samples are closer to the samples of their own group."),
+          fig("Ranked distances among 12 samples of 3 groups: small within the groups (outlined), large between them; R summarizes the contrast."),
+          sec("Setup",tags$ul(li("Y","the variables of the samples (e.g. species abundances)."),li("X","the factor of the groups."))),
+          sec("Reading the results",tags$ul(li("R and p","R from -1 to 1; p by permutation of the samples among the groups."),
+                                            li("Interpretation","R > 0.75 well separated groups, 0.5-0.75 overlapping but clearly different, 0.25-0.5 overlapping, < 0.25 barely separable (Clarke & Gorley 2001)."),
+                                            li("Pairwise R","between every pair of groups."),
+                                            li("Caution","like PERMANOVA, it also responds to differences in dispersion."))),
+          refs("Clarke K.R. (1993). Non-parametric multivariate analyses of changes in community structure. Australian Journal of Ecology 18: 117-143.",
+               "Clarke K.R., Gorley R.N. (2001). PRIMER v5: User Manual/Tutorial. PRIMER-E.")),
+        mt=list(
+          p("Tests the correlation between two distance matrices of the same samples, e.g. whether samples with similar environments also have similar communities, or whether composition changes with geographic distance. The partial Mantel test controls for a third matrix."),
+          fig("The two distance matrices and the scatter of their pairwise distances: Mantel r is the correlation between them."),
+          sec("Setup",tags$ul(li("X","a Datalist and its variables (first matrix)."),
+                              li("Y","another Datalist, or the geographic distance among the samples (second matrix)."),
+                              li("Z (optional)","a third matrix to control for (partial Mantel)."))),
+          sec("Reading the results",tags$ul(li("r and p","Pearson or Spearman correlation between the distances; p by permuting the samples of one matrix."),
+                                            li("Caution","Mantel r is usually low, and it tests relations between distances, not between the original variables."))),
+          refs("Mantel N. (1967). The detection of disease clustering and a generalized regression approach. Cancer Research 27: 209-220.",
+               "Legendre P., Legendre L. (2012). Numerical Ecology, 3rd ed. Elsevier."))
+      )
+      showModal(modalDialog(
+        title=cs_tab_names[[p]],easyClose=TRUE,footer=modalButton("Close"),size="l",
+        div(style="line-height: 1.45; font-size: 13px;",body)))
+    }
+    for(p in cs_tab_ids) local({
+      p<-p
+      observeEvent(input[[paste0(p,"_help")]],cs_help(p))
+    })
+    # palettes of iMESc in the Plot options (Default keeps the colours of the plot)
+    observeEvent(vals$colors_img,{
+      for(p in cs_tab_ids){
+        id<-paste0(p,"_pal")
+        sel<-isolate(input[[id]])
+        updatePickerInput(session,id,choices=c("default",vals$colors_img$val),choicesOpt=list(content=c("Default",vals$colors_img$img)),
+                          selected=if(isTRUE(sel%in%vals$colors_img$val)) sel else "default")
+      }
     })
 
     # ---- 5. Regression
     observeEvent(input$rg_run,ignoreInit=TRUE,{
-      req(isTRUE(input$rg_y%in%num_vars()))
-      x<-setdiff(input$rg_x[input$rg_x%in%num_vars()],input$rg_y)
-      f<-input$rg_f[input$rg_f%in%fac_cols()]
+      req(isTRUE(input$rg_y%in%num_vars("rg")))
+      xd<-x_data("rg")
+      x<-setdiff(input$rg_x[input$rg_x%in%num_of(xd)],input$rg_y)
+      f<-input$rg_f[input$rg_f%in%fac_of(xd)]
       if(!length(x)&&!length(f)){
         showNotification("Choose at least one predictor (numeric or factor).",type="warning")
         return()
       }
-      run("rg",cs_regression(data(),input$rg_y,x,f,isTRUE(input$rg_std),alpha()))
+      run("rg",cs_regression(model_data("rg",input$rg_y,x,f),input$rg_y,x,f,isTRUE(input$rg_std),alpha("rg"),inter=input$rg_inter))
     })
 
     # ---- 6. PERMANOVA
-    observeEvent(num_vars(),{
-      ch<-num_vars()
-      updatePickerInput(session,"pm_vars",choices=ch,selected=keep_or(isolate(input$pm_vars),ch,ch))
+    output$pm_model<-renderUI({
+      tl<-pm_design$terms()
+      cv<-if(!identical(input$pm_cov_data%||%"none","none")) input$pm_cov_vars
+      model_line(paste(dl_name("pm"),paste0("(",length(input$pm_vars)," variables)"),"~",paste(c(cv,if(length(tl)) tl else "..."),collapse=" + ")),
+                 paste0("multivariate response: distances (",input$pm_dist%||%"bray",") among the observations",if(length(cv)) "; covariates fitted first"))
     })
     observeEvent(vals$saved_data,{
       ch<-names(vals$saved_data)
@@ -11360,11 +12100,11 @@ tool2_tab15$server<-function(id,vals){
     })
     pm_design<-design_ctrl("pm",lists_none=c("pm_pair","pm_within","pm_disp"))
     observeEvent(input$pm_run,ignoreInit=TRUE,{
-      v<-input$pm_vars[input$pm_vars%in%num_vars()]
+      v<-input$pm_vars[input$pm_vars%in%num_vars("pm")]
       req(need_vars(v))
       factors<-pm_design$factors()
       req(factors)
-      d<-data()
+      d<-data("pm")
       dsg<-pm_design$data(factors)
       cov<-NULL
       if(!identical(input$pm_cov_data%||%"none","none")&&length(input$pm_cov_vars)){
@@ -11384,32 +12124,34 @@ tool2_tab15$server<-function(id,vals){
       withProgress(message="Running PERMANOVA...",value=0.5,{
         run("pm",cs_permanova(d[,v,drop=FALSE],dsg,factors,cov,input$pm_dist%||%"bray",input$pm_transf%||%"none",input$pm_ss%||%"III",
                               input$pm_method%||%"reduced",max(99,round(input$pm_perm%||%999)),input$pm_seed,isTRUE(input$pm_mc),
-                              isTRUE(input$pm_sumzero),pair,within,disp,input$pm_disp_type%||%"centroid",isTRUE(input$pm_pseudo_f2),alpha(),
+                              isTRUE(input$pm_sumzero),pair,within,disp,input$pm_disp_type%||%"centroid",isTRUE(input$pm_pseudo_f2),alpha("pm"),
                               exclude=input$pm_excl))
       })
     })
 
     # ---- ANOSIM
     observeEvent(input$ao_run,ignoreInit=TRUE,{
-      v<-input$ao_vars[input$ao_vars%in%num_vars()]
+      v<-input$ao_vars[input$ao_vars%in%num_vars("ao")]
       req(need_vars(v))
-      if(!isTRUE(input$ao_group%in%fac_cols())){
+      if(!isTRUE(input$ao_group%in%fac_cols("ao"))){
         showNotification("The Datalist has no Factor-Attribute to define the groups.",type="warning")
         return()
       }
-      run("ao",cs_anosim(data()[,v,drop=FALSE],fac(input$ao_group),input$ao_dist%||%"bray",input$ao_transf%||%"none",
-                         max(99,round(input$ao_perm%||%999)),input$ao_seed,input$ao_adjust%||%"holm",alpha()))
+      run("ao",cs_anosim(data("ao")[,v,drop=FALSE],fac("ao",input$ao_group),input$ao_dist%||%"bray",input$ao_transf%||%"none",
+                         max(99,round(input$ao_perm%||%999)),input$ao_seed,input$ao_adjust%||%"holm",alpha("ao")))
     })
 
     # ---- Mantel
     observe({
       shinyjs::toggle("mt_y_box",condition=identical(input$mt_y_src,"data"))
       shinyjs::toggle("mt_z_box",condition=identical(input$mt_z_src,"data"))
+      shinyjs::toggle("mt_y_par",condition=identical(input$mt_y_src,"data"))
+      shinyjs::toggle("mt_z_par",condition=identical(input$mt_z_src,"data"))
     })
     # distance matrix of a Datalist (all its numeric variables, or 'vars'), or the geographic distance
     mt_matrix<-function(src,name,vars,transf,method){
       if(identical(src,"geo")){
-        co<-attr(data(),"coords")
+        co<-attr(data("mt"),"coords")
         if(is.null(co)||ncol(co)<2) stop("the Datalist has no Coords-Attribute")
         co<-co[stats::complete.cases(co[,1:2]),,drop=FALSE]
         return(list(ids=rownames(co),fun=function(ids) cs_geo_dist(co[ids,,drop=FALSE]),label="geographic distance"))
@@ -11422,19 +12164,19 @@ tool2_tab15$server<-function(id,vals){
       list(ids=rownames(x),fun=function(ids) cs_dist(x[ids,,drop=FALSE],method,transf),label=name)
     }
     observeEvent(input$mt_run,ignoreInit=TRUE,{
-      v<-input$mt_vars[input$mt_vars%in%num_vars()]
+      v<-input$mt_vars[input$mt_vars%in%num_vars("mt")]
       req(need_vars(v))
       perm<-max(99,round(input$mt_perm%||%999))
       run("mt",{
-        mx<-mt_matrix("data",input$data_x,v,input$mt_transf%||%"none",input$mt_dist%||%"bray")
+        mx<-mt_matrix("data",dl_name("mt"),v,input$mt_transf%||%"none",input$mt_dist%||%"bray")
         my<-mt_matrix(input$mt_y_src%||%"geo",input$mt_y_data,NULL,input$mt_y_transf%||%"standardize",input$mt_y_dist%||%"euclidean")
         mz<-if(identical(input$mt_z_src%||%"none","none")) NULL else mt_matrix(input$mt_z_src,input$mt_z_data,NULL,input$mt_z_transf%||%"standardize",input$mt_z_dist%||%"euclidean")
         ids<-intersect(mx$ids,my$ids)
         if(!is.null(mz)) ids<-intersect(ids,mz$ids)
         if(length(ids)<5) stop("fewer than 5 observations in common between the matrices")
         r<-cs_mantel(mx$fun(ids),my$fun(ids),if(is.null(mz)) NULL else mz$fun(ids),
-                     labels=c(paste0(input$data_x," (",input$mt_dist,")"),my$label,if(is.null(mz)) "" else mz$label),
-                     method=input$mt_method%||%"pearson",perm=perm,seed=input$mt_seed,alpha=alpha())
+                     labels=c(paste0(dl_name("mt")," (",input$mt_dist,")"),my$label,if(is.null(mz)) "" else mz$label),
+                     method=input$mt_method%||%"pearson",perm=perm,seed=input$mt_seed,alpha=alpha("mt"))
         r$notes<-c(r$notes,paste0(length(ids)," observations in common between the matrices."))
         r
       })
@@ -11445,7 +12187,7 @@ tool2_tab15$server<-function(id,vals){
       p<-p
       result<-results[[p]]
       id<-function(x) paste0(p,"_",x)
-      box_caret_server(id("par")); box_caret_server(id("res"))
+      box_caret_server(id("setup")); box_caret_server(id("par")); box_caret_server(id("res")); box_caret_server(id("plotopts"))
       observeEvent(result(),{
         r<-result()
         updatePickerInput(session,id("table"),choices=names(r$tables),selected=first_or(isolate(input[[id("table")]]),names(r$tables)))
@@ -11457,20 +12199,53 @@ tool2_tab15$server<-function(id,vals){
         plot<-identical(input[[id("view")]],"plot")
         shinyjs::toggle(id("table_box"),condition=!plot)
         shinyjs::toggle(id("plot_box"),condition=plot)
+        shinyjs::toggle(id("plotopts_box"),condition=plot)
         shinyjs::toggle(id("down_table"),condition=!plot)
         shinyjs::toggle(id("down_plot"),condition=plot)
         shinyjs::toggle(id("plot_var_box"),condition=plot&&length(result()$plot_vars)>0)
       })
+      # Next step box: suggestions from the result, with buttons (next_click -> next_do)
+      steps<-reactive({
+        r<-result()
+        if(is.null(r)||is.null(r$ctx)) return(list())
+        tryCatch(cs_next_steps(p,r,r$ctx,r$alpha%||%0.05),error=function(e) list())
+      })
+      next_r[[p]]<<-steps
+      output[[id("next")]]<-renderUI({
+        st<-steps()
+        if(!length(st)) return(NULL)
+        div(class="cs_next",
+            div(class="cs_next_title",icon("arrow-right")," Next step"),
+            lapply(seq_along(st),function(i){
+              s<-st[[i]]
+              div(class="cs_next_item",s$text,
+                  if(length(s$buttons)) div(lapply(seq_along(s$buttons),function(j)
+                    tags$button(type="button",class="btn cs_next_btn",s$buttons[[j]]$label,
+                                onclick=sprintf("Shiny.setInputValue('%s','%s:%d:%d',{priority:'event'})",ns("next_click"),p,i,j)))))
+            }))
+      })
+      # results that no longer match the Setup or the Parameters are discarded (see cs_cfg)
+      observeEvent(input[[id("changed")]],ignoreInit=TRUE,{
+        if(!is.null(isolate(result()))) result(NULL)
+      })
+      # RUN >> blinks while there are no results; Save model appears with the results of a model
+      observe({
+        if(is.null(result())) shinyjs::addClass(id("run_btn"),"save_changes") else shinyjs::removeClass(id("run_btn"),"save_changes")
+        if(p%in%cs_model_tabs) shinyjs::toggle(id("save_box"),condition=!is.null(result()$model))
+      })
       output[[id("status")]]<-renderUI({
         r<-result()
-        if(is.null(r)) return(div(style="font-size: 12px; color: #555555; padding: 4px",em("Choose the parameters and click Run.")))
+        if(is.null(r)) return(div(style="font-size: 12px; color: #555555; padding: 4px",em("Build the analysis in the Setup, choose the Parameters and click RUN >>"),
+                                  div(style="margin-top: 2px",paste0("New to ",cs_tab_names[[p]],"? "),
+                                      tags$a(href="#",onclick=sprintf("$('#%s').click(); return false;",ns(paste0(p,"_help"))),paste("About",cs_tab_names[[p]])))))
         div(style="background: #f5faf3; border-left: 4px solid #81b37a; padding: 6px 8px; margin-bottom: 8px; font-size: 12px",
             lapply(r$messages,function(m) div(m)),
             if(length(r$notes)) div(style="color: #8a6d3b; font-size: 11px; margin-top: 4px",icon("circle-info")," ",paste(r$notes,collapse="; ")))
       })
       cur_table<-reactive({
         r<-result()
-        validate(need(!is.null(r),"Choose the parameters and click Run."))
+        # without results the status line above already says what to do
+        validate(need(!is.null(r),""))
         tb<-r$tables[[first_or(input[[id("table")]],names(r$tables))]]
         validate(need(!is.null(tb)&&nrow(tb)>0,"Nothing to show."))
         tb
@@ -11480,8 +12255,15 @@ tool2_tab15$server<-function(id,vals){
       },striped=TRUE,bordered=TRUE,spacing="xs",na="")
       cur_plot<-reactive({
         r<-result()
-        validate(need(!is.null(r),"Choose the parameters and click Run."))
-        r$plot_fun(first_or(input[[id("plot")]],r$plots),input[[id("plot_var")]],input[[id("base_size")]]%||%12)
+        validate(need(!is.null(r),""))
+        # the theme is read by cs_theme while the plot is built
+        op<-options(imesc_cs_theme=input[[id("theme")]]%||%"theme_bw")
+        on.exit(options(op),add=TRUE)
+        g<-r$plot_fun(first_or(input[[id("plot")]],r$plots),input[[id("plot_var")]],input[[id("base_size")]]%||%12)
+        pal<-input[[id("pal")]]
+        suppressMessages(cs_style_plot(g,pal=if(!is.null(pal)&&!identical(pal,"default")) vals$newcolhabs[[pal]],
+                                       point_size=input[[id("pt_size")]],legend=input[[id("legend")]]%||%"default",ncol=input[[id("ncol")]],
+                                       grid=input[[id("grid")]]%||%TRUE,title=input[[id("title")]],xlab=input[[id("xlab")]],ylab=input[[id("ylab")]]))
       })
       output[[id("plt")]]<-renderPlot({
         suppressWarnings(suppressMessages(print(cur_plot())))
@@ -11490,6 +12272,7 @@ tool2_tab15$server<-function(id,vals){
         r<-result()
         if(identical(input[[id("view")]],"plot")){
           h<-if(is.null(r)) 400 else r$plot_height(first_or(input[[id("plot")]],r$plots),input[[id("plot_var")]])
+          if(isTRUE(input[[id("height")]]>=100)) h<-input[[id("height")]]
           return(plotOutput(ns(id("plt")),height=paste0(h,"px")))
         }
         div(style="overflow-x: auto; max-height: 520px; overflow-y: auto; font-size: 12px",tableOutput(ns(id("tbl"))))
@@ -11499,14 +12282,14 @@ tool2_tab15$server<-function(id,vals){
         vals$hand_plot<-"generic_gg"
         module_ui_figs("downfigs")
         callModule(module_server_figs,"downfigs",vals=vals,generic=cur_plot(),message="Classic Statistics plot",
-                   name_c=paste0("stats_",p,"_",input[[id("plot")]]%||%"plot"),datalist_name=input$data_x)
+                   name_c=paste0("stats_",p,"_",input[[id("plot")]]%||%"plot"),datalist_name=result()$datalist)
       })
       observeEvent(input[[id("down_table")]],ignoreInit=TRUE,{
         req(result())
         vals$hand_down<-"generic"
         module_ui_downcenter("downcenter")
         callModule(module_server_downcenter,"downcenter",vals=vals,message="Download Classic Statistics table",
-                   data=cur_table(),name=paste0("stats_",p,"_",gsub("[^A-Za-z0-9]+","_",input[[id("table")]]%||%"table"),"_",input$data_x))
+                   data=cur_table(),name=paste0("stats_",p,"_",gsub("[^A-Za-z0-9]+","_",input[[id("table")]]%||%"table"),"_",result()$datalist))
       })
     })
   })

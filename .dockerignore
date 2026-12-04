@@ -1,0 +1,11 @@
+.git
+.github
+.Rproj.user
+.Rhistory
+.RData
+*.Rproj
+map_files
+tests
+drivers_fza_mlotst.png
+Rplots.pdf
+inst/Rplots.pdf

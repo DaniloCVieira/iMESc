@@ -45,14 +45,17 @@ shiny::runApp()
 
 ### Option 3: Docker
 
-The Docker image already contains R and all the packages iMESc needs:
+The Docker image already contains R, all the packages iMESc needs and the app itself, so nothing is installed when it starts. A new image is published automatically whenever iMESc is updated.
 
 ``` bash
-docker pull vieiradc/imesc
-docker run -d -p 3838:3838 vieiradc/imesc
+docker run --rm --pull always --name imesc -p 3838:3838 vieiradc/imesc
 ```
 
-Then open <http://localhost:3838> in your browser.
+Then open <http://localhost:3838> in your browser (not the `0.0.0.0` address printed in the console).
+
+-   `--pull always` checks Docker Hub before starting and downloads only the parts of the image that changed, so you always run the latest version. After an app update this is usually a few MB; only when R packages are added is the package layer (about 1.5 GB) downloaded again. Without it, `docker run` keeps using the copy already on your computer.
+-   To stop iMESc, press **Ctrl+C** in the terminal, or run `docker stop imesc` in another one. `--rm` removes the container when it stops.
+-   If port 3838 is already in use (error "port is already allocated"), stop the other container (`docker ps` lists them) or use another port, e.g. `-p 3839:3838` and <http://localhost:3839>.
 
 ### Windows, macOS and Linux
 

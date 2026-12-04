@@ -43,6 +43,27 @@ To keep a fixed version or to work offline after the first launch: download this
 shiny::runApp()
 ```
 
+### Windows, macOS and Linux (Options 1 and 2)
+
+iMESc runs on all three systems. With Options 1 and 2, R installs the packages on your computer, which on macOS and Linux may need extra tools; Option 3 (Docker) needs none of this.
+
+-   **Windows**: nothing else is needed; the R packages are installed as ready-made binaries.
+-   **macOS** (Intel or Apple silicon): install the R build for your processor from [CRAN](https://cran.r-project.org/bin/macosx/). If R asks to compile a package from source, install the Xcode Command Line Tools first (`xcode-select --install` in the Terminal).
+-   **Linux**: some R packages (spatial, graphics and optimisation) are compiled from source and need system libraries. On Debian/Ubuntu, iMESc checks them on start-up and, if any is missing, stops and prints the `sudo apt install` command to run. To install them in advance:
+
+    ``` bash
+    sudo apt update && sudo apt install -y build-essential gfortran cmake pkg-config \
+      libfontconfig1-dev libfreetype-dev libssl-dev libabsl-dev libnlopt-dev \
+      libgdal-dev gdal-bin libgeos-dev libproj-dev libsqlite3-dev libudunits2-dev \
+      libcurl4-openssl-dev libglpk-dev libmagick++-dev gsfonts libpng-dev zlib1g-dev pandoc
+    ```
+
+    On other distributions (Fedora, Arch, ...), install the equivalent packages (GDAL, GEOS, PROJ, udunits2, SQLite, GLPK, NLopt, ImageMagick, OpenSSL, curl, fontconfig and freetype development files).
+
+### The first launch (Options 1 and 2)
+
+With Options 1 and 2, the first launch checks the R packages iMESc needs and installs the missing or outdated ones. This can take several minutes (longer on Linux, where packages are compiled); later launches start in a few seconds. See [Setup](https://danilocvieira.github.io/iMESc_help/#setup) in the user manual for troubleshooting.
+
 ### Option 3: Docker
 
 The Docker image contains R, all the packages iMESc needs and the app itself, so only Docker has to be installed. The first run downloads the image (about 2 GB); after that, iMESc starts in a few seconds, without installing any R package. A new image is published automatically whenever iMESc is updated.
@@ -63,27 +84,6 @@ Notes:
 -   To stop iMESc, press **Ctrl+C** in the terminal, or run `docker stop imesc` in another one. `--rm` removes the container when it stops.
 -   If port 3838 is already in use (error "port is already allocated"), stop the other container (`docker ps` lists them) or use another port, e.g. `-p 3839:3838` and <http://localhost:3839>.
 -   Docker Hub limits downloads without an account per network address. In a class where many computers share the same network, the download may be refused with "toomanyrequests"; create a free account at [Docker Hub](https://hub.docker.com/) and run `docker login` once on each computer.
-
-### Windows, macOS and Linux
-
-iMESc runs on all three systems (Options 1 and 2 need only R and RStudio; Option 3 needs only Docker).
-
--   **Windows**: nothing else is needed; the R packages are installed as ready-made binaries.
--   **macOS** (Intel or Apple silicon): install the R build for your processor from [CRAN](https://cran.r-project.org/bin/macosx/). If R asks to compile a package from source, install the Xcode Command Line Tools first (`xcode-select --install` in the Terminal).
--   **Linux**: some R packages (spatial, graphics and optimisation) are compiled from source and need system libraries. On Debian/Ubuntu, iMESc checks them on start-up and, if any is missing, stops and prints the `sudo apt install` command to run. To install them in advance:
-
-    ``` bash
-    sudo apt update && sudo apt install -y build-essential gfortran cmake pkg-config \
-      libfontconfig1-dev libfreetype-dev libssl-dev libabsl-dev libnlopt-dev \
-      libgdal-dev gdal-bin libgeos-dev libproj-dev libsqlite3-dev libudunits2-dev \
-      libcurl4-openssl-dev libglpk-dev libmagick++-dev gsfonts libpng-dev zlib1g-dev pandoc
-    ```
-
-    On other distributions (Fedora, Arch, ...), install the equivalent packages (GDAL, GEOS, PROJ, udunits2, SQLite, GLPK, NLopt, ImageMagick, OpenSSL, curl, fontconfig and freetype development files).
-
-### The first launch
-
-With Options 1 and 2, the first launch checks the R packages iMESc needs and installs the missing or outdated ones. This can take several minutes (longer on Linux, where packages are compiled); later launches start in a few seconds. See [Setup](https://danilocvieira.github.io/iMESc_help/#setup) in the user manual for troubleshooting.
 
 ### Usage statistics
 

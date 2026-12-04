@@ -80,6 +80,30 @@ tiphelp_icon <- function(icon,text, placement = "bottom") {
   )
 }
 
+# Table "Tab | What it shows | Use it to" for the module help windows; rows = list(c(tab, what, use), ...)
+help_tabs_table <- function(rows) {
+  td <- function(x, extra = "") tags$td(x, style = paste0("padding: 5px 10px 5px 0; vertical-align: top;", extra))
+  tags$table(
+    style = "width: 100%; border-collapse: collapse",
+    tags$thead(tags$tr(tags$th("Tab", style = "padding: 4px 10px 4px 0"), tags$th("What it shows", style = "padding: 4px 10px 4px 0"),
+                       tags$th("Use it to", style = "padding: 4px 0")), style = "border-bottom: 1px solid #ccc"),
+    tags$tbody(lapply(rows, function(r) tags$tr(td(strong(r[1]), " white-space: nowrap"), td(r[2]), td(r[3], " color: #5f6b75"))))
+  )
+}
+
+# "?" next to a module title (h4.imesc_title): same size and colour as the Data Bank one; opens the
+# module help window (observeEvent on the link id) and shows a tooltip on hover
+title_help <- function(id, text = "Click for more details", placement = "right") {
+  tags$span(
+    actionLink(id, label = NULL, icon = icon("fas fa-question-circle"), style = "color: #2c7fb8;"),
+    class = "help-tip",
+    style = "margin-left: 2px; cursor: help;",
+    `data-placement` = placement,
+    `data-html` = "true",
+    `data-original-title` = text
+  )
+}
+
 
 
 tipright <- function(text, placement = "right") {

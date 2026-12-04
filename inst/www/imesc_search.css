@@ -1,0 +1,162 @@
+/* Global search (inst/R/module16_search.R, inst/www/imesc_search.js) */
+
+/* box in the sidebar: set apart from the menu (it is a utility, not a module) */
+.imesc-search-side {
+  position: relative;
+  margin: 30px 12px 0 12px;
+}
+.imesc-search-side input {
+  width: 100%;
+  height: 30px;
+  padding: 4px 52px 4px 32px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 12px;
+  outline: none;
+  transition: background .15s, border-color .15s;
+}
+.imesc-search-side input::placeholder { color: rgba(255, 255, 255, 0.65); }
+.imesc-search-side input:focus {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+.imesc-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 9px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+}
+.imesc-search-kbd {
+  position: absolute;
+  right: 9px;
+  top: 7px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 10px;
+  line-height: 16px;
+  pointer-events: none;
+}
+.sidebar-mini.sidebar-collapse .main-sidebar .imesc-search-side { display: none; }
+
+/* floating box (Ctrl+K with the sidebar collapsed) */
+.imesc-search-side.imesc-search-floating {
+  display: block !important;
+  position: fixed;
+  z-index: 100001;
+  top: 70px;
+  left: 50%;
+  width: min(480px, calc(100vw - 16px));
+  margin: 0;
+  transform: translateX(-50%);
+}
+.imesc-search-side.imesc-search-floating input,
+.imesc-search-side.imesc-search-floating input:focus {
+  background: #05668D;
+  border-color: #05668D;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+/* results */
+#imesc_search_panel {
+  display: none;
+  position: fixed;
+  z-index: 100000;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #d5dde3;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  font-size: 12px;
+  color: #333333;
+}
+#imesc_search_panel .iss-group {
+  padding: 8px 12px 3px 12px;
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #05668D;
+}
+#imesc_search_panel .iss-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+}
+#imesc_search_panel .iss-item.iss-on {
+  background: #eef6fa;
+  border-left-color: #05668D;
+}
+#imesc_search_panel .iss-main { flex: 1 1 auto; min-width: 0; }
+#imesc_search_panel .iss-name { font-size: 13px; color: #1f2d36; }
+#imesc_search_panel .iss-name b { color: #05668D; }
+#imesc_search_panel .iss-path { font-size: 11px; color: #7a8a94; }
+#imesc_search_panel .iss-desc { font-size: 11px; color: #555555; }
+#imesc_search_panel .iss-help {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1px solid #b9c7cf;
+  color: #05668D;
+  font-weight: bold;
+  text-align: center;
+  line-height: 18px;
+}
+#imesc_search_panel .iss-help:hover { background: #05668D; color: #ffffff; }
+#imesc_search_panel .iss-findhelp {
+  margin-top: 4px;
+  padding: 7px 12px;
+  border-top: 1px solid #eef1f3;
+  color: #05668D;
+  cursor: pointer;
+}
+#imesc_search_panel .iss-findhelp:hover { background: #eef6fa; }
+#imesc_search_panel .iss-empty { padding: 10px 12px 2px 12px; color: #7a8a94; }
+#imesc_search_panel .iss-foot {
+  display: flex;
+  gap: 12px;
+  padding: 5px 12px;
+  border-top: 1px solid #eef1f3;
+  background: #f8fafb;
+  font-size: 10px;
+  color: #8a98a1;
+  position: sticky;
+  bottom: 0;
+}
+
+/* destination highlight */
+.iss-flash { animation: iss-flash 1.8s ease-out; }
+@keyframes iss-flash {
+  0%, 35% { box-shadow: 0 0 0 3px rgba(5, 102, 141, 0.55); }
+  100% { box-shadow: 0 0 0 3px rgba(5, 102, 141, 0); }
+}
+body.iss-busy, body.iss-busy * { cursor: progress !important; }
+
+/* messages */
+.iss-toast {
+  position: fixed;
+  z-index: 100002;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  max-width: 520px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: #1f2d36;
+  color: #ffffff;
+  font-size: 13px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  transition: opacity .6s;
+}
+.iss-toast.iss-warn { background: #8a6d3b; }
+.iss-toast-out { opacity: 0; }

@@ -59,6 +59,7 @@ sptools_autocorr$ui<-function(id){
   padj_choices<-c("None"="none","FDR (Benjamini-Hochberg)"="BH","Holm"="holm","Bonferroni"="bonferroni")
   div(
     style="background: white",
+    class="inline_pickers",
     # shown only when observations share their location (e.g. repeated sampling of a station)
     hidden(div(
       id=ns("ac_mean_box"),style="padding: 5px 10px 0px 10px",
@@ -120,7 +121,7 @@ sptools_autocorr$ui<-function(id){
       tabPanel(
         "Local Moran (LISA)",value="local",
         column(
-          4,class="mp0",
+          4,class="mp0",style="height: 80vh;overflow-y: auto",
           ac_weights_ui(ns,"l"),
           box_caret(
             ns("box_l_opts"),
@@ -132,11 +133,16 @@ sptools_autocorr$ui<-function(id){
               pickerInput_fromtop(ns("l_padj"),tiphelp5("p adjustment:","Correction for the many local tests (one per observation)."),choices=padj_choices,selected="none"),
               pickerInput_fromtop(ns("l_alt"),"Alternative:",choices=alt_choices),
               pickerInput_fromtop(ns("l_what"),"Map:",choices=c("Clusters"="cluster","Local Moran's I"="Ii")),
-              numericInput(ns("l_point_size"),"Point size:",value=2.5,min=0.5,step=0.5),
-              checkboxInput(ns("l_shapes"),"Show base and layer shapes",value=TRUE),
-              numericInput(ns("l_base_size"),"Base size:",value=12,min=6,step=1)
+              numericInput(ns("l_point_size"),"Point size:",value=2.5,min=0.5,step=0.5)
             )
           ),
+          # the map options of the Spatial Tools ggplot maps (same modules, ids inside this module)
+          div(id=ns("l_gg_options"),
+          sptools_shapes$ui(ns("l_shapes_mod")),
+          sptools_gg_opts$ui(ns("l_gg_opts")),
+          sptools_gg_scalebar$ui(ns("l_scalebar")),
+          sptools_gg_north$ui(ns("l_north_mod")),
+          sptools_gg_legend$ui(ns("l_legend_mod"))),
           box_caret(
             ns("box_l_save"),
             color="#c3cc74ff",
@@ -151,17 +157,29 @@ sptools_autocorr$ui<-function(id){
         ),
         column(
           8,class="mp0",
+          # one box with the engines as tabs, as the Plot Engine box of the map tabs
           box_caret(
             ns("box_l_map"),
-            title="LISA map",
-            button_title=actionLink(ns("down_l_plot"),"Download",icon("download")),
-            div(plotOutput(ns("l_plot"),height="420px"),uiOutput(ns("l_counts")))
-          ),
-          box_caret(
-            ns("box_l_table"),
-            title="Local statistics",
-            button_title=actionLink(ns("down_l_table"),"Download",icon("fas fa-table")),
-            div(style="max-height: 300px; overflow: auto",tableOutput(ns("l_table")))
+            title="Plot Engine:",
+            button_title=div(
+              hidden(div(id=ns("l_down_leaf_btn"),ll_down_plot$ui(ns("l_leaf_png")))),
+              div(id=ns("l_down_plot_btn"),actionLink(ns("down_l_plot"),"Download",icon("download"))),
+              hidden(div(id=ns("l_down_table_btn"),actionLink(ns("down_l_table"),"Download",icon("fas fa-table"))))
+            ),
+            fluidRow(div(style="margin-top:-31px;margin-left: 130px",
+              div(class="navmap2 lisa_engine",
+                tags$style(".lisa_engine .container-fluid{width: auto !important}"),
+                navbarPage(
+                  id=ns("l_engine"),title=NULL,selected="ggplot",
+                  tabPanel("Leaflet",value="leaflet",
+                           div(sptools_providers$ui(ns("l_providers"))),
+                           div(style="padding-top: 70px",leaflet::leafletOutput(ns("l_leaflet"),height="420px"))),
+                  tabPanel("GGplot",value="ggplot",plotOutput(ns("l_plot"),height="460px")),
+                  tabPanel("Local statistics",value="table",div(style="max-height: 460px; overflow: auto",tableOutput(ns("l_table"))))
+                )
+              )
+            )),
+            uiOutput(ns("l_counts"))
           )
         )
       ),
@@ -245,7 +263,7 @@ sptools_autocorr$server<-function(id,vals){
   moduleServer(id,function(input,output,session){
     ns<-session$ns
     for(b in c("box_g_weights","box_g_opts","box_g_res","box_g_plot","box_g_all",
-               "box_l_weights","box_l_opts","box_l_save","box_l_map","box_l_table",
+               "box_l_weights","box_l_opts","box_l_save","box_l_map",
                "box_c_opts","box_c_plot","box_c_table","box_v_opts","box_v_plot","box_v_table")){
       box_caret_server(b)
     }
@@ -503,14 +521,81 @@ sptools_autocorr$server<-function(id,vals){
       tryCatch(ac_local(ac_x(),W_l(),alpha=input$l_alpha%||%0.05,p_adjust=input$l_padj,alternative=input$l_alt),
                error=function(e) validate(need(FALSE,conditionMessage(e))))
     })
+    # ---- LISA map options: the Spatial Tools modules, with their own observers here (the update
+    # servers of Spatial Tools follow the Leaflet/GGplot mode of the map tabs, which LISA does not have)
+    sptools_gg_opts$server("l_gg_opts")
+    sptools_gg_north$server_update("l_north_mod")
+    sptools_gg_scalebar$server_update("l_scalebar",vals)
+    moduleServer("l_legend_mod",function(input,output,session){
+      box_caret_server("gg_box_legend",hide_content=T)
+    })
+    moduleServer("l_shapes_mod",function(input,output,session){
+      # the base/layer box carets are registered by sptools_shapes$server
+      observe({
+        shinyjs::toggle("base_options",condition=isTRUE(input$base_shape))
+        shinyjs::toggle("layer_options",condition=isTRUE(input$layer_shape))
+        shinyjs::toggle("base_fillOpacity",condition=!isFALSE(input$base_fill))
+        shinyjs::toggle("layer_fillOpacity",condition=!isFALSE(input$layer_fill))
+        shinyjs::toggle("base_weight",condition=!isFALSE(input$base_stroke))
+        shinyjs::toggle("layer_weight",condition=!isFALSE(input$layer_stroke))
+      })
+      observeEvent(vals$data_map,{
+        d<-vals$data_map
+        updateCheckboxInput(session,"base_shape",value=!is.null(attr(d,"base_shape")))
+        updateCheckboxInput(session,"layer_shape",value=!is.null(attr(d,"layer_shape")))
+      })
+    })
+    moduleServer("l_gg_opts",function(input,output,session){
+      shinyjs::hide("zlab")
+      observe({
+        bw<-isTRUE(input$axis_style%in%"bw_blocks")
+        shinyjs::toggle("box_guides",condition=bw)
+        shinyjs::toggle("div_x.n.breaks",condition=bw)
+        shinyjs::toggle("div_y.n.breaks",condition=bw)
+        shinyjs::toggle("div_axis_width",condition=bw)
+      })
+    })
+    observeEvent(list(input$l_what,local_res()),{
+      r<-local_res()
+      main<-if(isTRUE(input$l_what=="Ii")) "Local Moran's I" else "Local Moran's I (LISA) clusters"
+      sub<-paste0("p < ",attr(r,"alpha"),if(attr(r,"p_adjust")!="none") paste0(" (",attr(r,"p_adjust")," adjusted)") else "")
+      updateTextInput(session,"l_gg_opts-main",value=main)
+      updateTextInput(session,"l_gg_opts-subtitle",value=sub)
+      updateTextInput(session,"l_legend_mod-leg_title",value=if(isTRUE(input$l_what=="Ii")) "Local I" else "LISA cluster")
+    })
     l_plot<-reactive({
       req(input$l_what)
       d<-ac_data()
-      shapes<-isTRUE(input$l_shapes)
       ac_plot_lisa(local_res(),ac_coords(),
-                   base_shape=if(shapes) attr(d,"base_shape") else NULL,
-                   layer_shape=if(shapes) attr(d,"layer_shape") else NULL,
-                   base_size=input$l_base_size%||%12,point_size=input$l_point_size%||%2.5,what=input$l_what)
+                   base_shape=attr(d,"base_shape"),layer_shape=attr(d,"layer_shape"),
+                   point_size=input$l_point_size%||%2.5,what=input$l_what,
+                   shape_args=sptools_shapes$server("l_shapes_mod",vals),
+                   titles=sptools_gg_opts$server_titles("l_gg_opts"),
+                   axes=sptools_gg_opts$server_axes("l_gg_opts"),
+                   scalebar=sptools_gg_scalebar$server("l_scalebar"),
+                   north=sptools_gg_north$server("l_north_mod"),
+                   legend=sptools_gg_legend$server("l_legend_mod"))
+    })
+    l_providers<-sptools_providers$server("l_providers")
+    l_leaf<-reactive({
+      req(input$l_what)
+      pr<-l_providers()
+      ac_leaflet_lisa(local_res(),ac_coords(),what=input$l_what,providers=pr$providers,zoomSnap=pr$zoomSnap,point_size=input$l_point_size%||%2.5)
+    })
+    output$l_leaflet<-leaflet::renderLeaflet(l_leaf())
+    ll_down_plot$server("l_leaf_png",map=l_leaf)
+    # the ggplot options and the download links follow the engine tab
+    observeEvent(input$l_engine,{
+      shinyjs::toggle("l_gg_options",condition=input$l_engine=="ggplot")
+      shinyjs::toggle("l_down_plot_btn",condition=input$l_engine=="ggplot")
+      shinyjs::toggle("l_down_leaf_btn",condition=input$l_engine=="leaflet")
+      shinyjs::toggle("l_down_table_btn",condition=input$l_engine=="table")
+    })
+    # Leaflet by default when the Datalist has no shapes (the ggplot map would have no coastline)
+    observeEvent(vals$data_map,{
+      d<-vals$data_map
+      has_shape<-!is.null(attr(d,"base_shape"))||!is.null(attr(d,"layer_shape"))
+      updateNavbarPage(session,"l_engine",selected=if(has_shape) "ggplot" else "leaflet")
     })
     output$l_plot<-renderPlot(l_plot())
     output$l_counts<-renderUI({

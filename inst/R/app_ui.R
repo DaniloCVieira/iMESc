@@ -12,6 +12,7 @@ app_ui<-ui<-function(request) {
     includeCSS("inst/www/styles.css"),
     includeCSS("inst/www/styles2.css"),
     includeCSS("inst/www/styles3.css"),
+    includeCSS("inst/www/imesc_search.css"),
      # Define browser tab title and favicon
     tags$head(
       tags$title("iMESc") # Define o título da janela do navegador
@@ -257,6 +258,8 @@ app_ui<-ui<-function(request) {
               )
           )
         ),
+        # global search (module16_search.R): set apart below the menu, it is a utility, not a module
+        imesc_search_ui(),
         # link to the help site at the foot of the sidebar, written as in its title (Alata, "help!" as
         # superscript); a plain link opens it in the user's browser (browseURL would open it on the server)
         tags$a(class="imesc-help-side",href="https://danilocvieira.github.io/iMESc_help",target="_blank",

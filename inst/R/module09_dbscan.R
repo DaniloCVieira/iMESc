@@ -1079,7 +1079,7 @@ dbscan_module$ui<-function(id){
   ns<-NS(id)
   div(
     h4("Density-based clustering (DBSCAN / HDBSCAN)",
-       tiphelp_icon(actionLink(ns("help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 14px"),"Click for more details","right"),
+       title_help(ns("help"),"Click for more details"),
        class="imesc_title"),
     box_caret(
       ns("box_setup"),title="Model setup",color="#374061ff",inline=F,

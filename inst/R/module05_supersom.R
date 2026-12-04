@@ -127,7 +127,7 @@ imesc_supersom$ui<-function(id, vals){
   div(
 
     h4("Self-Organizing Maps",
-       tiphelp_icon(actionLink(ns("som_overview_help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 14px"),"Click for more details","right"),
+       title_help(ns("som_overview_help"),"Click for more details"),
        class="imesc_title"),
 
     div(   tags$style(HTML("
@@ -157,7 +157,7 @@ padding-left: 3px;
                        inline=F,
                        title="Model Setup",
                        button_title =
-                         switchInput(ns("mysupersom"),"supersom",size="mini", inline=T,labelWidth="75px",handleWidth="30px"),
+                         div(style="display: inline-flex; align-items: center; gap: 2px",switchInput(ns("mysupersom"),"supersom",size="mini", inline=T,labelWidth="75px",handleWidth="30px"),tags$span(class="help-tip",style="margin-left: 4px; cursor: help;",`data-placement`="bottom",`data-original-title`="What is SuperSOM and when to use it: click for details",actionLink(ns("supersom_concept_help"),label=NULL,icon=icon("fas fa-question-circle",style="font-size: 16px; color: #2c7fb8;")))),
 
                        div(
 
@@ -879,6 +879,42 @@ imesc_supersom$server<-function (id,vals ){
         footer = modalButton("close"),
         size = "l",
         easyClose = TRUE
+      ))
+    })
+    observeEvent(ignoreInit = T,input$supersom_concept_help, {
+      addResourcePath("imesc_www","inst/www")
+      showModal(modalDialog(
+        title = "SuperSOM: one map for several layers",
+        easyClose = TRUE, size = "l",
+        footer = modalButton("Close"),
+        div(
+          style = "font-size: 13px; line-height: 1.45",
+          p("A SuperSOM (kohonen::supersom) is a self-organizing map trained on two or more layers at once. Each layer is a Datalist with the same observations (rows) but its own variables, for example the fauna and the environment of the same sites. Every neuron keeps one codebook vector per layer, and the best-matching unit (BMU) of an observation is the neuron with the smallest weighted sum of the distances of all layers."),
+          tags$img(src = "imesc_www/supersom-concept.png", style = "max-width: 100%; height: auto; margin: 4px 0 10px 0"),
+          h5(strong("When to use it")),
+          tags$ul(
+            tags$li("You have two or more blocks of variables measured on the same observations and want one typology that reflects all of them (e.g. sites grouped by fauna AND environment)."),
+            tags$li("The blocks differ in number of variables, units or scale. Instead of pasting them into one table (where the largest block would dominate the distances), each layer gets its own weight, and normalizeLayers rescales the layer distances to a comparable size."),
+            tags$li("You want to estimate a layer that was not measured: in 3. Predict, new observations with only some layers (e.g. only the environment) are mapped with those layers, and the codebook of the missing layer gives the prediction.")
+          ),
+          h5(strong("When not to use it")),
+          tags$ul(
+            tags$li("A single table: keep the switch off and train a regular SOM."),
+            tags$li("A prediction that must be validated and compared with other algorithms: use the Supervised Algorithms module. SuperSOM predictions are the codebook values of the BMU, so they can only take values found in the codebook.")
+          ),
+          h5(strong("Example 1: fauna and environment")),
+          p("Araca Bay example: nematode genera (nema_araca, Hellinger-transformed) and sediment variables (envi_araca, scaled) sampled at the same stations."),
+          tags$ol(
+            tags$li("Turn on supersom, set Layer 1 = nematodes and Layer 2 = environment, weights 0.5 and 0.5, normalizeLayers = TRUE, and train."),
+            tags$li("In 2. Results, the codebook of each layer shows, neuron by neuron, which genera are dominant and under which sediment conditions (e.g. muddier, organic-rich stations on one side of the map)."),
+            tags$li("Cluster the neurons (Hierarchical Clustering or k-Means) to get groups of stations with similar fauna and similar environment."),
+            tags$li("In 3. Predict, a Datalist with only the sediment variables of new stations returns the expected nematode composition of each one.")
+          ),
+          h5(strong("Example 2: a light spatial layer")),
+          p("Layer 1 = fauna with a high weight (e.g. 0.95); Layer 2 = Longitude, Latitude and depth with a low weight (e.g. 0.05). The fauna organizes the map, and the spatial layer only separates neurons whose fauna is similar, so the groups come out more continuous in space. Because every neuron also stores coordinates and depth, a grid of points with only Longitude, Latitude and bathymetry can be passed to 3. Predict to map the expected fauna over the whole area (upscaling)."),
+          p(style = "color: #5f6b75", "Keep the spatial weight low: as it grows, the map starts to group sites by position instead of by fauna. The predicted map is only as good as the spatial coverage of the training sites; check it against observations that were not used in the training."),
+          p(style = "color: #5f6b75", "Tip: the weights are rescaled to sum to 1, and every layer needs a weight above 0. Raising the weight of a layer (e.g. 0.7 and 0.3) makes the map follow that layer more closely.")
+        )
       ))
     })
     observeEvent(ignoreInit = T,input$supersomhelp, {

@@ -54,7 +54,7 @@ databank_module$ui <- function(id) {
       h4(
         "Data Bank",
         class = "imesc_title",
-        tiphelp("Visualize, edit, and download data tables using interactive sheets for Numeric, Factor, and Coordinate attributes")
+        title_help(ns("databank_help"), "View, edit and download the attributes of a Datalist: click for details")
       ),
       box_caret(
         ns("bank_tools"),
@@ -188,6 +188,28 @@ databank_module$server <- function(id, vals) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     available_models <- SL_models$models
+
+    observeEvent(input$databank_help, {
+      addResourcePath("imesc_www", "inst/www")
+      showModal(modalDialog(
+        title = "Data Bank: browse the attributes of a Datalist",
+        easyClose = TRUE, size = "l",
+        footer = modalButton("Close"),
+        div(
+          style = "font-size: 13px; line-height: 1.45",
+          p("The Data Bank is where you look inside a Datalist. A Datalist is a data table (the Numeric-Attribute) plus everything attached to the same observations: factors, coordinates, dates, shapes, trained models and notes."),
+          tags$img(src = "imesc_www/databank-help.png", style = "max-width: 100%; height: auto; margin: 4px 0 10px 0"),
+          tags$ul(
+            tags$li(strong("Choose the Datalist"), " in the picker of the Datalist Attributes box, then click the buttons next to it to switch between attributes. Hover a button to see its name."),
+            tags$li(strong("Temporal, SOM and Supervised Models"), " buttons appear only when the Datalist has that attribute."),
+            tags$li(strong("Rows, columns and NAs"), " of the table on screen are shown in the header of the view."),
+            tags$li(strong("Editing:"), " double-click a cell of the Numeric or Factor table to change it. The change is written to the Datalist itself, so keep a copy (or a savepoint) if you need the original values."),
+            tags$li(strong("Download"), " the table on screen (or the shapes plot) with the link at the top right of the view.")
+          ),
+          p(style = "color: #5f6b75", "To create, merge, rename or delete Datalists, use the tools of the Pre-processing module.")
+        )
+      ))
+    })
 
     tab_titles <- c(
       tab1 = "Numeric-Attribute",

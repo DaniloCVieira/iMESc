@@ -40,7 +40,7 @@ k_means_module$ui<-function(id){
   div(
 
     h4("K-Means",
-       tiphelp_icon(actionLink(ns("kmeans_help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 14px"),"Click for more details","right"),
+       title_help(ns("kmeans_help"),"Click for more details"),
        class="imesc_title"),
 
     box_caret(

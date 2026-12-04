@@ -4677,7 +4677,7 @@ hc_module$ui<-function(id){
                          ")),
 
          h4("Hierarchical Clustering",
-            tiphelp_icon(actionLink(ns("hc_title_help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 14px"),"Click for more details","right"),
+            title_help(ns("hc_title_help"),"Click for more details"),
             class="imesc_title"),
 
          #actionLink(ns('save_bug'),"save_bug"),

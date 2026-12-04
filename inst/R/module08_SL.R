@@ -12472,7 +12472,7 @@ sl_module$ui<-function(id){
   ns<-NS(id)
   div(
     h4("Supervised Algorithms",
-       tiphelp_icon(actionLink(ns("sl_overview_help"),label=NULL,icon=icon("fas fa-question-circle"),style="margin-left: 8px; font-size: 14px"),"Click for more details","right"),
+       title_help(ns("sl_overview_help"),"Click for more details"),
        class="imesc_title"),
 
 

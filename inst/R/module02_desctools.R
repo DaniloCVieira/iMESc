@@ -40,7 +40,7 @@ desctools$ui<-function(id){
 
 
 
-      h4("Descriptive Tools", class="imesc_title"),
+      h4("Descriptive Tools",title_help(ns("desc_help"),"What each tab does: click for details"), class="imesc_title"),
 
       div(
         style="background: white",
@@ -153,6 +153,33 @@ desctools$server<-function (id,vals ){
     box_caret_server("box_setup1")
 
     ns<-session$ns
+
+    observeEvent(input$desc_help,{
+      showModal(modalDialog(
+        title="Descriptive Tools: what each tab does",
+        easyClose=TRUE,size="l",
+        footer=modalButton("Close"),
+        div(style="font-size: 13px; line-height: 1.45",
+            p("Descriptive tools summarise and visualise the data of a Datalist: distributions, relations between variables, ordinations and time series. The ordinations (MDS, PCA, RDA and CCA) are descriptive: iMESc runs no permutation test of these models. A few tabs do report tests: the significance of the correlations (Correlation plot), of the fitted vectors (envfit, in MDS), of the breaks and of the piecewise model (segRDA) and of the trends (Mann-Kendall, in Temporal Descriptives). For hypothesis tests on groups and models, see Classic Statistics in the Pre-processing tools."),
+            help_tabs_table(list(
+              c("1. Summaries","Summary statistics of the Datalist and of its Numeric, Factor and Temporal attributes.","check the data: ranges, missing values, levels and sampling periods."),
+              c("2. Boxplot","The distribution of variables (median, quartiles, outliers), optionally by the levels of a factor.","compare groups and spot outliers."),
+              c("3. Ridges","Density curves of the variables, optionally by the levels of a factor.","compare the shape of the distributions (skewness, several modes)."),
+              c("4. Pair plot","Scatter plots of every pair of variables, with their distributions and correlations.","see the relations among a few variables at once."),
+              c("5. Correlation plot","The correlation matrix of the variables as a coloured grid.","find groups of correlated (redundant) variables."),
+              c("6. MDS","Non-metric multidimensional scaling: the observations placed so that their distances reflect the chosen dissimilarity (e.g. Bray-Curtis); optional fitted vectors of variables (envfit).","see how similar the observations are, e.g. the species composition of the samples."),
+              c("7. PCA","Principal component analysis: the main gradients of the numeric variables and the contribution of each variable.","reduce many correlated variables to a few axes and see which variables drive them."),
+              c("8. RDA","Redundancy analysis (or distance-based RDA): the part of the variation of a set of variables (Y) explained by other variables (X).","see how much the environment explains, e.g., the species composition."),
+              c("9. segRDA","Piecewise RDA along an ordered gradient (e.g. depth or distance), with the dissimilarity profile that locates the breaks.","find thresholds and transitions (ecotones) along a gradient."),
+              c("10. CCA","Canonical correspondence analysis: species composition constrained by explanatory variables, assuming unimodal responses.","relate species to the environment along long gradients."),
+              c("11. Temporal Descriptives","Time series of a variable: trend, Mann-Kendall test, seasonal decomposition (STL) and cross-correlation between two series (needs a Temporal-Attribute).","describe trends, seasonality and lags between variables."),
+              c("12. Scatter plot","Two variables against each other, with a fitted regression (e.g. linear or polynomial), its confidence band and equation, and colours or panels by a factor.","look at one relationship in detail."),
+              c("13. Histogram","The frequency distribution of a variable.","check skewness and choose a transformation.")
+            )),
+            p(style="margin-top: 10px; color: #5f6b75",em("Each tab has its own setup; most plots have a Download link and Plot options. The Descriptive tools section of the help describes every option."))
+        )
+      ))
+    })
 
     vals$rid_plot<-NULL
     vals$rda_plot <-NULL

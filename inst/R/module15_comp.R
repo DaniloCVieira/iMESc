@@ -42,12 +42,12 @@ compare_models$ui<-function(id){
   module_progress("Loading module: Compare")
   ns<-NS(id)
   div(
-    h4("Compare models", class="imesc_title"),
+    h4("Compare models",title_help(ns("comp_help"),"Click for more details"), class="imesc_title"),
 
     box_caret(
       ns("box_setup1"),inline=F,
       color="#374061ff",
-      title=span("Model Group Selection",actionLink(ns("comp_help"),icon("fas fa-question-circle"))),
+      title="Model Group Selection",
       div(style="display: flex",class="picker-tip",
           uiOutput(ns('validate_boxsetup')),
           div(

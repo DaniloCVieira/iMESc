@@ -47,7 +47,7 @@ sptools_data$ui<-function(id){
   ns<-NS(id)
 
   div(
-    h4("Spatial Tools", class="imesc_title"),
+    h4("Spatial Tools",title_help(ns("tabs_help"),"What each tab does: click for details"), class="imesc_title"),
     div(class="spatial_tools spatial_setup",
         id=ns('map_setup'),
 
@@ -94,6 +94,40 @@ sptools_data$ui<-function(id){
 sptools_data$server<-function(id,vals){
   moduleServer(id,function(input, output, session){
     requireNamespace("leaflet")
+
+    observeEvent(input$tabs_help,{
+      addResourcePath("imesc_www","inst/www")
+      # one card per tab: example image (inst/www/sp-example-<id>.png, made with the FZA example data) + what it shows + use it to
+      tab_card<-function(id,name,what,use){
+        src<-paste0("imesc_www/sp-example-",id,".png")
+        thumb<-if(file.exists(file.path("inst/www",paste0("sp-example-",id,".png")))){
+          tags$a(href=src,target="_blank",title="Open the example in full size",
+                 tags$img(src=src,style="width: 170px; height: 125px; object-fit: contain; background: white; border: 1px solid #dfe5ea; border-radius: 4px"))
+        } else div(style="width: 170px; height: 125px; border: 1px dashed #dfe5ea; border-radius: 4px")
+        div(style="display: flex; gap: 12px; padding: 8px; background: #f6f8f9; border: 1px solid #e3e8ec; border-radius: 6px",
+            div(style="flex: none",thumb),
+            div(div(strong(name),style="font-size: 14px; margin-bottom: 3px"),div(what),div(style="color: #5f6b75; margin-top: 4px",em("Use it to "),use)))
+      }
+      showModal(modalDialog(
+        title="Spatial Tools: what each tab does",
+        easyClose=TRUE,size="l",
+        footer=modalButton("Close"),
+        div(style="font-size: 13px; line-height: 1.45",
+            p("All tabs use the variable chosen in the Data setup (a Datalist with a Coords-Attribute, the attribute, the variable and the optional filters). The first four tabs show the observations as they are; Interpolation and Autocorrelation analyse them; the 3D tabs reuse maps saved in Raster and Interpolation. The examples use the FZA example data (click an image to enlarge it); Surface and Stack use a high-resolution bathymetry grid."),
+            div(style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px",
+              tab_card("circles","Circles","One circle per observation, coloured (and optionally sized) by the variable.","see where the high and low values are; the first look at any variable."),
+              tab_card("pies","Pies","A pie chart at each location with the proportions of the levels of a factor.","map composition, e.g. sediment classes or the groups found by a cluster analysis."),
+              tab_card("scatter3d","Scatter3D","The observations as points in 3D: longitude, latitude and the value of the variable.","see the values as heights; spot extreme values and gradients."),
+              tab_card("raster","Raster","The observations converted to a regular grid of cells.","map regularly spaced data, such as satellite or model grids; the map can be saved for the 3D tabs."),
+              tab_card("interp","Interpolation","A continuous surface predicted between the observations: kriging (with its standard error), IDW or machine-learning methods (KNN, SVM, Gaussian process, ...).","estimate the variable where it was not sampled; the map can be saved for the 3D tabs."),
+              tab_card("autocorr","Autocorrelation","Global and local Moran's I (LISA), Geary's C, the correlogram and the semivariogram.","test whether nearby observations are more similar than expected by chance; find hot and cold spots; choose the range for kriging or the block size for spatial cross-validation."),
+              tab_card("surface","Surface (3D)","A saved map drawn as a 3D surface, coloured by the same or by another saved map.","show a surface (e.g. bathymetry) with a second variable as its colour."),
+              tab_card("stack","Stack (3D)","Several saved maps stacked as layers along the Z axis.","compare maps of different variables, depths or periods in one view.")
+            ),
+            p(style="margin-top: 10px; color: #5f6b75",em("Circles, Pies, Raster and Interpolation can be drawn with Leaflet (interactive, on a web basemap) or GGplot (static, with the Base, Layer and Extra shapes; axes in the B&W Blocks style by default). Surface and Stack need at least one map saved in Raster or Interpolation. The Spatial Tools section of the help describes every option."))
+        )
+      ))
+    })
 
 
     observeEvent(input$data_map,{
@@ -463,6 +497,7 @@ sptools_panels$ui<-function(id){
 sptools_panels$server<-function(id,vals){
   moduleServer(id,function(input, output, session){
     #data_plot=NULL
+
 
 
     ns<-session$ns
@@ -3859,6 +3894,7 @@ sptools_gg_legend$server<-function(id){
 }
 sptools_gg_legend$server_update<-function(id,vals){
   moduleServer(id,function(input,output,session){
+    box_caret_server("gg_box_legend",hide_content=T)
     data<-reactive({
       req(vals$data_map)
       vals$data_map
@@ -3922,7 +3958,7 @@ sptools_gg_opts$ui<-function(id){
       div(
         div(
           id=ns('div_axis_style'),
-          pickerInput(ns("axis_style"),"Style",c("B&W Blocks"="bw_blocks","Classic"="default"),selected="default"),
+          pickerInput(ns("axis_style"),"Style",c("B&W Blocks"="bw_blocks","Classic"="default"),selected="bw_blocks"),
           div(id=ns("div_axis_width"),numericInput(ns("axis_width"),label="Width",value=0.1))
         ),
 

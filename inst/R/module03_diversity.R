@@ -83,7 +83,7 @@ diversity_tool$ui<-function(id){
   ns<-NS(id)
   div(
 
-    h4("Biodiversity Tools", class="imesc_title"),
+    h4("Biodiversity Tools",title_help(ns("bio_help"),"What each tab does: click for details"), class="imesc_title"),
 
     tabsetPanel(
       #selected="tab_isp",
@@ -310,7 +310,7 @@ diversity_tool$ui<-function(id){
                    box_caret(
                      ns("box3_isp"),inline=F,
                      color="#374061ff",
-                     title="Model Setup",
+                     title=span("Model Setup",actionLink(ns("isp_help"),icon("fas fa-question-circle"))),
                      div(
                        div(style="display: flex;gap:15px",class="setup_box picker-flex",
                            div(style="display: flex;",
@@ -542,6 +542,51 @@ diversity_tool$server<-function (id,vals ){
             p(strong("Discriminating species"),"(table under the options): species with p <= 0.1 in at least one contrast, assigned to the group where they are more abundant and ranked by their average contribution. ",
               strong("Top")," is the total number listed, shared among the groups; the Results table shows these species."),
             p(em("Caution: abundant species tend to have large contributions simply because they vary a lot; check ratio and p before interpreting a species as discriminating."),style="color: #5f6b75")
+        )
+      ))
+    })
+
+    observeEvent(input$bio_help,{
+      showModal(modalDialog(
+        title="Biodiversity Tools: what each tab does",
+        easyClose=TRUE,size="l",
+        footer=modalButton("Close"),
+        div(style="font-size: 13px; line-height: 1.45",
+            p("Classic analyses of community data: a Datalist with the observations (sites, samples) in rows and the species (or other taxa) in columns, as abundances or presence/absence. Groups and environmental variables can come from other Datalists, matched by observation ID."),
+            help_tabs_table(list(
+              c("1. Diversity indices","Abundance (N), richness (S), Margalef, Simpson, Shannon, Pielou's evenness (J'), dominance, Chao1, Fisher's alpha and other indices for each observation.","compare the diversity of sites, zones or periods (e.g. in a boxplot or a map)."),
+              c("2. Niche Analysis","Outlying Mean Index (OMI): the position (marginality) and breadth (tolerance) of the niche of each species along the environmental gradients.","see which species are specialists or generalists and where they occur along the environment."),
+              c("3. Simper Analysis","The contribution of each species to the Bray-Curtis dissimilarity between two groups of observations.","find the species that make groups different, e.g. after a PERMANOVA or a cluster analysis."),
+              c("4. Indicator species analysis","The species associated with each group (or combination of groups), with their indicator value and a permutation test.","find the species typical of each habitat, zone or cluster.")
+            )),
+            p(style="margin-top: 10px; color: #5f6b75",em("The ? icon in the setup of tabs 2, 3 and 4 explains that analysis in detail. The Biodiversity Tools section of the help describes every option."))
+        )
+      ))
+    })
+
+    observeEvent(input$isp_help,{
+      showModal(modalDialog(
+        title="Indicator species analysis",
+        easyClose=TRUE,
+        footer=modalButton("Close"),
+        div(style="font-size: 13px; line-height: 1.45",
+            p("Indicator species analysis (indicspecies::multipatt) answers: ",strong("which species characterise each group of observations?"),
+              " A species is a good indicator of a group when it occurs mainly in that group (specificity) and in most of its observations (fidelity). Each species is assigned to the group, or combination of groups, with which it is most strongly associated, and a permutation test says whether this association is stronger than expected by chance."),
+            p("Use it to describe habitats, zones, seasons or clusters (e.g. from hierarchical clustering or a SOM) by their typical species. It complements SIMPER: SIMPER shows which species make two groups ",em("different"),"; indicator species shows which species are ",em("typical")," of each group."),
+            h4("Settings"),
+            tags$ul(
+              tags$li(strong("X: "),"the species data (abundance or presence/absence); ",strong("Y: "),"the factor with the groups, matched to X by observation ID."),
+              tags$li(strong("Indicator Value: "),"the association index; IndVal.g (default) suits groups of different sizes. The ? icon next to it describes each index."),
+              tags$li(strong("min.order, max.order: "),"the combinations of groups tested: with max.order = 2, a species can also be an indicator of two groups together (e.g. two neighbouring habitats). ",strong("duleg")," tests the single groups only."),
+              tags$li(strong("nperm, seed: "),"number of permutations of the test and its seed (the same seed gives the same p-values).")
+            ),
+            h4("Reading the results"),
+            tags$ul(
+              tags$li(strong("Plot: "),"the indicator species of each group or combination of groups; the bubble size is the indicator value. ",strong("Top per group")," limits the species shown."),
+              tags$li(strong("Summary: "),"the species with p <= Sig.level in each group or combination, with the indicator value (",strong("stat"),") and the p-value, ordered by the indicator value. A name such as A+B means the species is associated with groups A and B together."),
+              tags$li(strong("Results: "),"the full output of multipatt for all species.")
+            ),
+            p(em("Cautions: one test is run per species and the p-values are not corrected for multiple tests, so with many species a few will be significant by chance; prefer species with a high indicator value. Rare species can hardly be significant. If the groups were obtained by clustering the same species data, the test is circular and the p-values are too optimistic: use them only to rank the species."),style="color: #5f6b75")
         )
       ))
     })

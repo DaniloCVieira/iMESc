@@ -338,28 +338,86 @@ ac_plot_variogram<-function(v,base_size=12,col="#2c7bb6",sized=FALSE){
     ggplot2::theme_bw(base_size=base_size)
 }
 
-ac_cluster_colors<-c("High-High"="#d7191c","Low-Low"="#2c7bb6","High-Low"="#fdae61","Low-High"="#abd9e9","Not significant"="gray80")
+ac_cluster_colors<-c("High-High"="#d7191c","Low-Low"="#2c7bb6","High-Low"="#fdae61","Low-High"="#abd9e9","Not significant"="#cccccc")
 
-ac_plot_lisa<-function(loc,coords,base_shape=NULL,layer_shape=NULL,base_size=12,point_size=2.5,what=c("cluster","Ii")){
+# LISA map built with the same pieces as the Spatial Tools ggplot maps (gg_rst, gg_add_titles,
+# gg_style_axes, add_bar_scale, gg_add_north of fun_gg_rst.R). The option lists come from the same
+# modules (shapes, titles, axes, scale bar, north, legend); empty lists give the Spatial Tools defaults.
+ac_plot_lisa<-function(loc,coords,base_shape=NULL,layer_shape=NULL,point_size=2.5,what=c("cluster","Ii"),
+                       shape_args=NULL,titles=list(),axes=list(),scalebar=list(),north=list(),legend=list(),bg="white"){
   what<-match.arg(what)
   df<-data.frame(lon=as.numeric(coords[,1]),lat=as.numeric(coords[,2]),cluster=loc$cluster,Ii=loc$Ii)
   df<-df[!is.na(df$cluster),]
-  g<-ggplot2::ggplot()
-  if(!is.null(base_shape)) g<-g+ggplot2::geom_sf(data=sf::st_as_sf(base_shape),fill="gray95",colour="gray60")
-  if(!is.null(layer_shape)) g<-g+ggplot2::geom_sf(data=sf::st_as_sf(layer_shape),fill="gray80",colour="gray60")
+  def_shape<-function(on,color) list(shape=isTRUE(on),color=color,weight=1,border_col="gray40",fillOpacity=1,stroke=TRUE,fill=TRUE)
+  base_args<-if(is.null(shape_args$base_shape_args)) def_shape(!is.null(base_shape),"gray95") else shape_args$base_shape_args
+  layer_args<-if(is.null(shape_args$layer_shape_args)) def_shape(!is.null(layer_shape),"gray80") else shape_args$layer_shape_args
+  if(is.null(base_shape)) base_args$shape<-FALSE
+  if(is.null(layer_shape)) layer_args$shape<-FALSE
+  # a one-column data.frame with the attributes read by the map helpers (coords and shapes)
+  md<-data.frame(z=seq_len(nrow(df)))
+  attr(md,"coords")<-data.frame(x=df$lon,y=df$lat)
+  attr(md,"base_shape")<-base_shape
+  attr(md,"layer_shape")<-layer_shape
+  crs.info<-"+proj=longlat +datum=WGS84 +no_defs"
+  lim<-get_limits2(md,base_args,layer_args,NULL)
+  xlim<-c(lim$xmin,lim$xmax); ylim<-c(lim$ymin,lim$ymax)
+  leg_title<-legend$leg_title
+  if(is.null(leg_title)||!nzchar(leg_title)) leg_title<-if(what=="cluster") "LISA cluster" else "Local I"
+  legend.text_size<-legend$legend.text_size%||%10
+  legend.position<-legend$legend.position%||%"right"
+  p<-ggplot2::ggplot()
+  p<-add_gg_shape(p,base_args,base_shape,xlim,ylim,crs.info)
   if(what=="cluster"){
-    g<-g+ggplot2::geom_point(data=df,ggplot2::aes(x=lon,y=lat,fill=cluster),shape=21,colour="gray30",size=point_size)+
-      ggplot2::scale_fill_manual(values=ac_cluster_colors,drop=FALSE,name="LISA cluster")
+    p<-p+ggplot2::geom_point(data=df,ggplot2::aes(x=lon,y=lat,fill=cluster),shape=21,colour="gray30",size=point_size,show.legend=TRUE)+
+      ggplot2::scale_fill_manual(values=ac_cluster_colors,drop=FALSE,name=leg_title)
   } else{
-    g<-g+ggplot2::geom_point(data=df,ggplot2::aes(x=lon,y=lat,fill=Ii),shape=21,colour="gray30",size=point_size)+
-      ggplot2::scale_fill_gradient2(low="#2c7bb6",mid="white",high="#d7191c",midpoint=0,name="Local I")
+    p<-p+ggplot2::geom_point(data=df,ggplot2::aes(x=lon,y=lat,fill=Ii),shape=21,colour="gray30",size=point_size)+
+      ggplot2::scale_fill_gradient2(low="#2c7bb6",mid="white",high="#d7191c",midpoint=0,name=leg_title)
   }
-  # the extent of the observations (the shapes may cover a larger area)
-  rx<-range(df$lon); ry<-range(df$lat)
-  px<-diff(rx)*0.05+1e-6; py<-diff(ry)*0.05+1e-6
-  g<-if(!is.null(base_shape)||!is.null(layer_shape)) g+ggplot2::coord_sf(xlim=rx+c(-px,px),ylim=ry+c(-py,py),crs=4326,default_crs=4326,expand=FALSE) else g+ggplot2::coord_quickmap()
-  g+ggplot2::labs(title=if(what=="cluster") "Local Moran's I (LISA) clusters" else "Local Moran's I",
-                  subtitle=paste0("p < ",attr(loc,"alpha"),if(attr(loc,"p_adjust")!="none") paste0(" (",attr(loc,"p_adjust")," adjusted)") else ""),
-                  x="Longitude",y="Latitude")+
-    ggplot2::theme_bw(base_size=base_size)
+  p<-add_gg_shape(p,layer_args,layer_shape,xlim,ylim,crs.info)
+  p<-p+ggplot2::theme_bw()+ggplot2::theme(
+    panel.grid=ggplot2::element_blank(),
+    panel.background=ggplot2::element_rect(fill=bg),
+    panel.border=ggplot2::element_rect(fill=NA,color="black",linewidth=0.5,linetype="solid"),
+    legend.text=ggplot2::element_text(size=legend.text_size),
+    legend.title=ggplot2::element_text(size=legend.text_size+1))
+  p<-if(identical(legend.position,"none")) p+ggplot2::guides(fill="none") else p+ggplot2::theme(legend.position=legend.position)
+  p<-p+ggplot2::coord_sf(xlim=xlim,ylim=ylim,expand=FALSE)
+  if(is.null(titles$main)) titles$main<-if(what=="cluster") "Local Moran's I (LISA) clusters" else "Local Moran's I"
+  if(is.null(titles$subtitle)) titles$subtitle<-paste0("p < ",attr(loc,"alpha"),if(attr(loc,"p_adjust")!="none") paste0(" (",attr(loc,"p_adjust")," adjusted)") else "")
+  p<-do.call(gg_add_titles,c(list(p=p),titles))
+  if(is.null(axes$axis_style)) axes$axis_style<-"bw_blocks"
+  axes<-axes[!vapply(axes,is.null,logical(1))]
+  p<-do.call(gg_style_axes,c(list(p=p,data=md,base_shape_args=base_args,layer_shape_args=layer_args,args_extra_shape=NULL),axes[setdiff(names(axes),c("data","zlab"))]))
+  if(is.null(scalebar$position)){
+    step<-tryCatch(step_scale_bar(md,base_args,layer_args,NULL),error=function(e) NULL)
+    scalebar<-list(position="bottomright",unit=attr(step,"unit")%||%"km",position_label="above",n_bins=2,bins_km=as.numeric(step%||%100),
+                   bar_height=0.2,pad_x=0.05,pad_y=0.025,size_scalebar_text=3)
+  }
+  p<-tryCatch(do.call(add_bar_scale,c(list(p=p,data=md),scalebar)),error=function(e) p)
+  if(is.null(north$n_location)) north<-list(n_location="tl",n_which_north="grid",n_width=40,n_height=40,n_pad_x=0.1,n_pad_y=0.15,n_cex.text=10)
+  do.call(gg_add_north,c(list(p=p),north))
+}
+
+# LISA map on a Leaflet basemap (for Datalists without shapes); same colours as the ggplot map
+ac_leaflet_lisa<-function(loc,coords,what=c("cluster","Ii"),providers="OpenStreetMap.HOT",zoomSnap=0.25,point_size=2.5){
+  what<-match.arg(what)
+  df<-data.frame(id=rownames(coords),lon=as.numeric(coords[,1]),lat=as.numeric(coords[,2]),cluster=loc$cluster,Ii=loc$Ii,p=loc$p)
+  df<-df[!is.na(df$cluster),]
+  popup<-paste0("<b>",df$id,"</b><br>Cluster: ",df$cluster,"<br>Local I: ",signif(df$Ii,3),"<br>p: ",signif(df$p,3))
+  m<-leaflet::leaflet(options=leaflet::leafletOptions(zoomSnap=zoomSnap%||%0.25))
+  m<-leaflet::addProviderTiles(m,providers%||%"OpenStreetMap.HOT")
+  dx<-max(diff(range(df$lon)),0.002)*0.08; dy<-max(diff(range(df$lat)),0.002)*0.08
+  m<-leaflet::fitBounds(m,min(df$lon)-dx,min(df$lat)-dy,max(df$lon)+dx,max(df$lat)+dy)
+  if(what=="cluster"){
+    cols<-unname(ac_cluster_colors[as.character(df$cluster)])
+    m<-leaflet::addCircleMarkers(m,lng=df$lon,lat=df$lat,radius=point_size*2.4,fillColor=cols,fillOpacity=0.9,color="#333333",weight=1,opacity=1,popup=popup)
+    m<-leaflet::addLegend(m,"topright",colors=unname(ac_cluster_colors),labels=names(ac_cluster_colors),title="LISA cluster",opacity=0.9)
+  } else{
+    lim<-max(abs(df$Ii),na.rm=TRUE)
+    pal<-leaflet::colorNumeric(c("#2c7bb6","white","#d7191c"),domain=c(-lim,lim))
+    m<-leaflet::addCircleMarkers(m,lng=df$lon,lat=df$lat,radius=point_size*2.4,fillColor=pal(df$Ii),fillOpacity=0.9,color="#333333",weight=1,opacity=1,popup=popup)
+    m<-leaflet::addLegend(m,"topright",pal=pal,values=c(-lim,lim),title="Local I",opacity=0.9)
+  }
+  m
 }

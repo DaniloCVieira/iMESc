@@ -45,17 +45,24 @@ shiny::runApp()
 
 ### Option 3: Docker
 
-The Docker image contains R, all the packages iMESc needs and the app itself. The first run downloads the image (about 2 GB); after that, iMESc starts in a few seconds, without installing any R package. A new image is published automatically whenever iMESc is updated.
+The Docker image contains R, all the packages iMESc needs and the app itself, so only Docker has to be installed. The first run downloads the image (about 2 GB); after that, iMESc starts in a few seconds, without installing any R package. A new image is published automatically whenever iMESc is updated.
 
-``` bash
-docker run --rm --pull always --name imesc -p 3838:3838 vieiradc/imesc
-```
+1.  Install Docker: [Docker Desktop](https://www.docker.com/products/docker-desktop/) on Windows and macOS, or [Docker Engine](https://docs.docker.com/engine/install/) on Linux. A Docker account is not needed.
+2.  Open Docker Desktop and leave it running (on Linux, the Docker service must be running).
+3.  In a terminal (PowerShell on Windows, Terminal on macOS and Linux), run:
 
-Then open <http://localhost:3838> in your browser (not the `0.0.0.0` address printed in the console).
+    ``` bash
+    docker run --rm --pull always --name imesc -p 3838:3838 vieiradc/imesc
+    ```
+
+4.  When the terminal shows `Access iMESc in http://127.0.0.1:3838/`, open <http://localhost:3838> in your browser (not the `0.0.0.0` address).
+
+Notes:
 
 -   `--pull always` checks Docker Hub before starting and downloads only the parts of the image that changed, so you always run the latest version. After an app update this is usually a few MB; only when R packages are added is the package layer (about 1.5 GB) downloaded again. Without it, `docker run` keeps using the copy already on your computer.
 -   To stop iMESc, press **Ctrl+C** in the terminal, or run `docker stop imesc` in another one. `--rm` removes the container when it stops.
 -   If port 3838 is already in use (error "port is already allocated"), stop the other container (`docker ps` lists them) or use another port, e.g. `-p 3839:3838` and <http://localhost:3839>.
+-   Docker Hub limits downloads without an account per network address. In a class where many computers share the same network, the download may be refused with "toomanyrequests"; create a free account at [Docker Hub](https://hub.docker.com/) and run `docker login` once on each computer.
 
 ### Windows, macOS and Linux
 

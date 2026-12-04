@@ -45,7 +45,7 @@ shiny::runApp()
 
 ### Option 3: Docker
 
-The Docker image already contains R, all the packages iMESc needs and the app itself, so nothing is installed when it starts. A new image is published automatically whenever iMESc is updated.
+The Docker image contains R, all the packages iMESc needs and the app itself. The first run downloads the image (about 2 GB); after that, iMESc starts in a few seconds, without installing any R package. A new image is published automatically whenever iMESc is updated.
 
 ``` bash
 docker run --rm --pull always --name imesc -p 3838:3838 vieiradc/imesc

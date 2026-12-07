@@ -78,10 +78,10 @@ get_chart_data <- function(data,factor_chart=2, distance = 50, fun="sum") {
   }
   if(fun=="sum"){
     resultado <- dplyr::group_by(dfk, x, y)
-    resultado <- dplyr::summarise(resultado, dplyr::across( dplyr::everything(), sum, na.rm = TRUE), .groups = 'drop')
+    resultado <- dplyr::summarise(resultado, dplyr::across( dplyr::everything(), function(v) sum(v, na.rm = TRUE)), .groups = 'drop')
   } else if(fun=="mean"){
     resultado <- dplyr::group_by(dfk, x, y)
-    resultado <- dplyr::summarise(resultado, dplyr::across( dplyr::everything(), mean, na.rm = TRUE), .groups = 'drop')}
+    resultado <- dplyr::summarise(resultado, dplyr::across( dplyr::everything(), function(v) mean(v, na.rm = TRUE)), .groups = 'drop')}
 
 
   #colnames(resultado)<-gsub("_split_",".",colnames(resultado))

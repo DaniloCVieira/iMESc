@@ -8,7 +8,9 @@ plot_ridges<-function(data,fac,palette,newcolhabs,ncol=3, title="",base_size=11)
   ggplot(df, aes(x = value, y = class)) +
     ggridges::geom_density_ridges(aes(fill = class),show.legend = T) +
     scale_fill_manual(values = c(col))+
-    ggtitle(NULL)+facet_wrap(~variable,ncol=ncol)+
+    # each variable on its own x scale (variables of different units), as the boxplot does on y
+    ggtitle(NULL)+facet_wrap(~variable,ncol=ncol,scales="free_x")+
+    labs(x="Value",y=fac)+
     guides(fill=guide_legend(title=fac))+ggtitle(title)+theme(
       strip.text.x = element_text(size = base_size),
       strip.text.y = element_text(size = base_size),
@@ -174,7 +176,7 @@ cordata_filter<-function(data,cor_method="pearson",cor_cutoff=0.75,cor_use='na.o
   cordata<-cor(data, use=cor_use,method =met)
   pic<-caret::findCorrelation(cordata,
                        cutoff = cor_cutoff, # the absolute value of a correlation we'd deem as high
-                       verbose = T,
+                       verbose = FALSE,
                        names = F,
                        exact = T)
 
@@ -183,13 +185,13 @@ cordata_filter<-function(data,cor_method="pearson",cor_cutoff=0.75,cor_use='na.o
 
   if(ret=="lower"){
     if(!length(pic)>0){
-      attr(cordata,"war")<-paste0("All correlations < =",cor_cutoff)
+      attr(cordata,"war")<-paste0("all absolute correlations are <= ",cor_cutoff,": no variable was removed.")
       return(cordata)
     }
     data.new<-data[,-pic,drop=FALSE]
   } else{
     if(!length(pic)>0){
-      attr(cordata,"war")<-paste0("Note: All correlations > =",cor_cutoff)
+      attr(cordata,"war")<-paste0("no absolute correlation is above ",cor_cutoff,": all variables are shown.")
       return(cordata)
     }
     data.new<-data[,pic,drop=FALSE]

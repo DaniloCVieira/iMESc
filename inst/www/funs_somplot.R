@@ -809,12 +809,37 @@ pclus<-function(somC,  cex=1, pch=16, labels.ind=NULL,bg_palette="turbo", factor
 }
 
 
+# Quality measures of a SOM (first codebook) for the training data, as in aweSOM::somQuality (Boelaert, 2022):
+# quantization error (mean squared distance to the BMU), percentage of variance explained, topographic error
+# (share of observations whose second-best unit is not adjacent to the BMU) and Kaski-Lagus error.
+som_quality<-function(som,traindat){
+  if(is.null(som)) return(NULL)
+  codes<-som$codes[[1]]
+  grid_dist<-kohonen::unit.distances(som$grid,FALSE)
+  neigh<-round(grid_dist,3)==1
+  data_dist_neigh<-as.matrix(dist(codes))
+  data_dist_neigh[!neigh]<-NA
+  bmu<-som$unit.classif
+  sqdist<-rowSums((traindat-codes[bmu,])^2,na.rm=TRUE)
+  err.quant<-mean(sqdist)
+  totalvar<-mean(rowSums(t(t(traindat)-colMeans(traindat,na.rm=TRUE))^2,na.rm=TRUE))
+  err.varratio<-100-round(100*err.quant/totalvar,2)
+  bmu2<-apply(traindat,1,function(row){
+    d<-colMeans((t(codes)-row)^2,na.rm=TRUE)
+    order(d)[2]
+  })
+  err.topo<-mean(!neigh[cbind(bmu,bmu2)])
+  err.kaski<-e1071::allShortestPaths(data_dist_neigh)$length[cbind(bmu,bmu2)]
+  err.kaski<-mean(err.kaski+sqrt(sqdist))
+  cellpop<-table(factor(som$unit.classif,levels=1:nrow(som$grid$pts)))
+  list(err.quant=err.quant,err.varratio=err.varratio,err.topo=err.topo,err.kaski=err.kaski,cellpop=cellpop)
+}
 #' @export
 errors_som<-function(m){
   res<-sapply(1:length(m$data), function(i) {
     mtemp<-m
     mtemp$codes<-list(m$codes[[i]])
-    aweerros<-aweSOM::somQuality(mtemp,m$data[[i]])[1:4]
+    aweerros<-som_quality(mtemp,m$data[[i]])[1:4]
 
   })
   colnames(res)<-names(m$data)
@@ -827,7 +852,7 @@ errors_som<-function(m){
 #' @export
 pchanges<-function(m){
   opar<-par(no.readonly=TRUE)
-  m$errorsom<-aweSOM::somQuality(m,as.matrix(m$data[[1]]))[1:4]
+  m$errorsom<-som_quality(m,as.matrix(m$data[[1]]))[1:4]
   weights<-table(factor(m$unit.classif, levels=1:nrow(m$grid$pts)))
   m$errorsom$neu.uti<-  sum(weights==0)/nrow(m$grid$pts)
 

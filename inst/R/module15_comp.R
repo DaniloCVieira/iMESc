@@ -251,7 +251,10 @@ compare_models$server<-function(id,vals){
 
     ## tab1
     summary_models<-reactive({
-      summary(resample_models())
+      # caret is not attached: resamples() must be called as caret::resamples (it failed in a fresh session)
+      res<-resample_models()
+      req(inherits(res,"resamples"))
+      summary(res)
     })
     observeEvent(resample_models(),{
       choices=names(summary_models()$statistics)
@@ -259,7 +262,7 @@ compare_models$server<-function(id,vals){
     })
     output$tab1_out<-renderUI({
       req(summary_models())
-      req(input$summary_show)%in%names(summary_models()$statistics)
+      req(input$summary_show%in%names(summary_models()$statistics))
       div(
         strong(input$summary_show),
         div(class="half-drop-inline",
@@ -387,7 +390,7 @@ compare_models$server<-function(id,vals){
 
 
       results<-try({
-        resamples(model_list)
+        caret::resamples(model_list)
       },silent=T)
       attr(results,"model_tags")<-  sapply(model_list,function(x) attr(x,"model_tag"))
       attr(results,"supervisor")<-  sapply(model_list,function(x) attr(x,"supervisor"))
@@ -601,7 +604,7 @@ get_ggcompdata<-function(results,gg_metric=NULL){
 
   if(!inherits(results,"resamples")){
     req(inherits(results,"list"))
-    results<-resamples(results)
+    results<-caret::resamples(results)
   }
   if(is.null(gg_metric)){
     gg_metric<-results$metrics

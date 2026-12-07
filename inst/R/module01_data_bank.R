@@ -416,7 +416,7 @@ databank_module$server <- function(id, vals) {
     output$selected_attr <- renderUI(get_title_attr())
 
     output$comments_downs <- downloadHandler(
-      filename = function() paste(input$data_bank, "_comment", Sys.Date(), ".txt", sep = ""),
+      filename = function() paste(input$data_bank, "_comment_", Sys.Date(), ".txt", sep = ""),
       content = function(file) {
         res <- attr(getdata_bank(), "notes")
         res <- gsub("<br/>", "\n", res)
@@ -426,7 +426,6 @@ databank_module$server <- function(id, vals) {
     )
 
     output$summary_sl <- renderUI({
-      print(input$sl_radiotype)
       table <- table_sl_metrics()
       pic <- which(grepl(paste0(input$sl_metrics, collapse = "|"), colnames(table)))
       pic2 <- which(grepl("model_tag|model_name", colnames(table)))
@@ -663,7 +662,9 @@ databank_module$server <- function(id, vals) {
     output$split_data_out <- renderUI({
       data <- getdata_bank()
       req(input$col_interval)
-      div(class = "picker25", fixed_dt_con$ui(ns("numeric"), data, input$col_interval, label = "Show Group:"))
+      # keeps the group on screen when the table is re-rendered after a cell edit
+      div(class = "picker25", fixed_dt_con$ui(ns("numeric"), data, input$col_interval, label = "Show Group:",
+                                              selected = isolate(input[["numeric-data_container"]])))
     })
 
     output$DT_data <- DT::renderDataTable(
@@ -683,7 +684,7 @@ databank_module$server <- function(id, vals) {
       )))),
       rownames = TRUE,
       class = "cell-border compact stripe",
-      editable = TRUE
+      editable = list(target = "cell", disable = list(columns = 0))
     )
 
     output$DT_factors <- DT::renderDataTable(
@@ -697,7 +698,7 @@ databank_module$server <- function(id, vals) {
       options = dt_opts_fixed,
       rownames = TRUE,
       class = "cell-border compact stripe",
-      editable = TRUE
+      editable = list(target = "cell", disable = list(columns = 0))
     )
 
     output$DTcoords <- DT::renderDataTable(
@@ -1467,7 +1468,7 @@ sl_metrics_container<-function(table){
 
 }
 fixed_dt_con<-list()
-fixed_dt_con$ui<-function(id,data,max_length=100, label="Show columns:"){
+fixed_dt_con$ui<-function(id,data,max_length=100, label="Show columns:",selected=NULL){
   if(is.null(data)){
     return(NULL)
   }
@@ -1475,9 +1476,10 @@ fixed_dt_con$ui<-function(id,data,max_length=100, label="Show columns:"){
   choices_containers<-sapply(vecs,function(x) paste(range(x),collapse="-"))
   choices_names<-names(choices_containers)
   names(choices_names)<-choices_containers
+  if(!isTRUE(selected %in% choices_names)) selected<-NULL
   ns<-NS(id)
   div(
-    pickerInput_fromtop(ns("data_container"),label , choices_names)
+    pickerInput_fromtop(ns("data_container"),label , choices_names,selected=selected)
 
   )
 }

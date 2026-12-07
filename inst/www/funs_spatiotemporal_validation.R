@@ -1628,7 +1628,9 @@ stcv_to_caret <- function(cv_obj, drop_empty = TRUE) {
     time_part <- if (!is.null(x$split_time_id)) {
       paste0("T", x$split_time_id)
     } else if (!is.null(x$time_test_block)) {
-      paste0("T", gsub("[^A-Za-z0-9]+", "_", x$time_test_block))
+      # block labels are already "T1", "T2", ... (avoid "TT2"), as done for the spatial part
+      tb <- gsub("[^A-Za-z0-9]+", "_", x$time_test_block)
+      if (grepl("^T", tb)) tb else paste0("T", tb)
     } else {
       paste0("Split", x$split_id)
     }

@@ -165,6 +165,8 @@ tool2_tab12$server<-function(id,vals){
       old<-isolate(input$vars)
       updatePickerInput(session,"vars",choices=ch,selected=if(length(old)&&all(old%in%ch)) old else ch)
     })
+    # saving another Datalist re-triggers data(): the detection is cleared only when the data changed
+    last_out_data<-reactiveVal(NULL)
     observeEvent(data(),{
       fac<-attr(data(),"factors")
       ch<-c("None"="none",if(!is.null(fac)) colnames(fac))
@@ -173,7 +175,13 @@ tool2_tab12$server<-function(id,vals){
       tch<-if(!is.null(tt)&&ncol(tt)) colnames(tt) else character(0)
       updatePickerInput(session,"time_col",choices=tch,selected=first_or(isolate(input$time_col),tch))
       shinyjs::toggle("time_box",condition=length(tch)>0)
-      result(NULL)
+      if(!identical(data(),last_out_data())){
+        result(NULL)
+        # the preview belongs to the result: kept alone, the Preview view failed after a save
+        # ("attempt to select less than one element in get1index")
+        treated(NULL)
+      }
+      last_out_data(data())
     })
     group_vec<-reactive({
       if(identical(input$group%||%"none","none")) return(NULL)
@@ -417,7 +425,7 @@ tool2_tab12$server<-function(id,vals){
       if(identical(view,"plots")) return(plotOutput(ns("plot"),height=paste0(plot_height(),"px")))
       if(identical(view,"preview")){
         tr<-treated()
-        info<-if(!is.null(tr)){
+        info<-if(!is.null(tr)&&!is.null(result())){
           d<-vals$saved_data[[result()$datalist]]
           if(identical(input$action,"remove")) paste0(nrow(d)-nrow(tr)," observation(s) removed; ",nrow(tr)," remain.")
           else paste0(attr(tr,"n_flags")," flagged value(s) treated (",switch(input$action,cap="capped at the limits",median="replaced by the median","replaced by NA"),").")
@@ -2767,6 +2775,11 @@ tool2_tab1$server <- function(id, vals) {
       # models that refer to a Datalist by name follow the new names
       saved_data <- imesc_models_follow_rename(saved_data, old_names, new_names)
       names(saved_data) <- new_names
+      # the current Datalist follows its new name (before, the first Datalist became current)
+      cur <- isolate(vals$cur_data)
+      if (length(cur) == 1 && cur %in% old_names) {
+        vals$cur_data <- new_names[match(cur, old_names)]
+      }
       vals$saved_data <- saved_data[ord]
 
       done_modal()
@@ -2993,7 +3006,10 @@ tool2_tab2$server <- function(id, vals) {
 
     output$newdata <- renderUI({
       req(r_merge())
-      basic_summary2(r_merge())
+      # the summary showed "Datalist name: <first selected Datalist>" (attribute copied by data_migrate)
+      d <- r_merge()
+      attr(d, "datalist") <- NULL
+      basic_summary2(d)
     })
 
     output$out_newdatalist <- renderUI({
@@ -4696,10 +4712,16 @@ tool2_tab4$server <- function(id, vals) {
     ns <- session$ns
 
     output$replace_data <- renderUI({
+      # keeps the chosen Datalist when the Datalists change (after a replacement it jumped to
+      # the first Datalist, so the next upload went to another Datalist)
+      choices <- names(vals$saved_data)
+      sel <- isolate(input$replace_data)
+      if (!isTRUE(sel %in% choices)) sel <- isolate(vals$cur_data)
       selectInput(
         session$ns("replace_data"),
         "Datalist:",
-        choices = names(vals$saved_data)
+        choices = choices,
+        selected = if (isTRUE(sel %in% choices)) sel else NULL
       )
     })
 
@@ -5848,7 +5870,8 @@ tool2_tab5$server<-function(id,vals){
                                   gsub_pattern=gsub_pattern,
                                   gsub_by=gsub_by
       )
-      newfac<-data.frame(factor(newfac,levels=levels))
+      # a Replace pattern can give equal labels for different combinations (factor() then failed)
+      newfac<-data.frame(factor(newfac,levels=unique(levels)))
       colnames(newfac)<-input$newcolumn_name
       shinyjs::removeClass("concatane_go_btn", "save_changes")
       shinyjs::show('concatane_save_btn')
@@ -6045,7 +6068,10 @@ tool2_tab6$server<-function(id,vals){
 
 
     output$datalist_out<-renderUI({
-      selectInput(session$ns("datalist"),span(tiphelp("It shows only Datalist with saved models", 'left'),"Datalist:"),choices=names(get_model_list()), selected=names(get_model_list())[2])
+      # keeps the chosen Datalist after Apply (it used to jump to the second Datalist)
+      choices<-names(get_model_list())
+      cur<-isolate(input$datalist)
+      selectInput(session$ns("datalist"),span(tiphelp("It shows only Datalist with saved models", 'left'),"Datalist:"),choices=choices, selected=if(length(cur)==1&&cur%in%choices) cur else choices[1])
 
 
     })
@@ -6219,7 +6245,10 @@ tool2_tab7$server<-function(id,vals){
     message<-reactiveVal()
     output$newdata<-renderUI({
       req(getnewdata())
-      basic_summary2(getnewdata())
+      # without the copied name of the source Datalist ("Datalist name: <source>" in the dialog)
+      d<-getnewdata()
+      attr(d,"datalist")<-NULL
+      basic_summary2(d)
     })
     output$out_newdatalit<-renderUI({
       req(input$create_replace)
@@ -8392,6 +8421,18 @@ tool2_tab10$server<-function(id,vals){
 
 
     feature_recipe<-reactiveVal(list())
+    # steps whose variables are not in the newly selected Datalist were kept and silently skipped
+    observeEvent(input$data_x,{
+      steps<-feature_recipe()
+      req(length(steps)>0)
+      dat<-vals$saved_data[[input$data_x]]
+      req(!is.null(dat))
+      keep<-vapply(steps,function(s) all(s$vars%in%colnames(dat)),logical(1))
+      if(!all(keep)){
+        feature_recipe(steps[keep])
+        showNotification(paste0(sum(!keep)," recipe step(s) removed: their variables are not in ",input$data_x,"."),type="warning")
+      }
+    },ignoreInit=TRUE)
 
     feature_vars<-reactive({
       dat<-data_x()
@@ -9362,7 +9403,7 @@ tool2_tab11$server<-function(id,vals){
               tags$li(strong("Nearest, Spatial context, Local anomaly, Distance:")," observations at ",strong("other locations")," (distance greater than 0). When a site was sampled several times, its own records at other dates are never its neighbours."),
               tags$li(strong("k nearest")," uses the k closest observations; ",strong("radius")," uses all the observations within the distance."),
               tags$li("In data with repeated sampling, Nearest, Spatial context (without Same time) and Local anomaly ignore the dates: the neighbours can be earlier or later observations (figure, a)."),
-              tags$li(strong("Space-time lag")," uses the observations at an earlier time: with ",strong("Observed time levels"),", lag 1 is the previous distinct value of the temporal column; with ",strong("Real time interval"),", the lag is subtracted from the time value (days for dates, seconds for date-times) and the observations at that time (± Match tolerance) are used. The site's own earlier record is included.")),
+              tags$li(strong("Space-time lag")," uses the observations at an earlier time: with ",strong("Observed time levels"),", lag 1 is the previous distinct value of the temporal column; with ",strong("Real time interval"),", the lag is subtracted from the time value (days for dates, seconds for date-times) and the observations at that time (\u00b1 Match tolerance) are used. The site's own earlier record is included.")),
             div(style="padding: 10px 12px; background: #fff8e6; border-left: 5px solid #c3a53b; margin: 12px 0;",
                 h4("Leakage",style="margin-top: 0; color: #7a5a00;"),
                 p("A neighbour value is a valid predictor only if it would be known when the model is used. Neighbours from the test set, from later dates or from the same date in a forecast make the validation optimistic. Never build these features from the response variable."),
@@ -9440,6 +9481,18 @@ tool2_tab11$server<-function(id,vals){
     })
 
     st_recipe<-reactiveVal(list())
+    # steps whose variables are not in the newly selected Datalist were kept and silently skipped
+    observeEvent(input$data_x,{
+      steps<-st_recipe()
+      req(length(steps)>0)
+      dat<-vals$saved_data[[input$data_x]]
+      req(!is.null(dat))
+      keep<-vapply(steps,function(s) all(s$vars%in%colnames(dat)),logical(1))
+      if(!all(keep)){
+        st_recipe(steps[keep])
+        showNotification(paste0(sum(!keep)," recipe step(s) removed: their variables are not in ",input$data_x,"."),type="warning")
+      }
+    },ignoreInit=TRUE)
 
     feature_vars<-reactive({
       dat<-data_x()
@@ -9808,6 +9861,11 @@ tool2_tab11$server<-function(id,vals){
       add_step("spatial_anomaly","Local anomaly",list(mode=input$anom_mode,k=input$anom_k,radius=input$anom_radius,types=input$anom_types))
     })
     observeEvent(input$add_st_lag,{
+      # without a Temporal-Attribute the step was added but silently created no column
+      if(is.null(time_vector(data_x()))){
+        showNotification("Space-time lag requires a Temporal-Attribute: the selected Datalist has none.",type="warning",duration=8)
+        return()
+      }
       if(identical(input$st_lag_basis,"interval")&&is.null(time_numeric(time_vector(data_x())))){
         showNotification("Real interval lag requires a numeric, Date, POSIX date-time, or date-like Temporal-Attribute column.",type="warning",duration=8)
         return(NULL)
@@ -10718,6 +10776,8 @@ tool2_tab14$server<-function(id,vals){
     })
 
     output$print_code<-renderUI({
+      # nothing to show before [run] / after [clear] (renderPrint printed "NULL")
+      if(is.null(r_code())) return(NULL)
       renderPrint(r_code())
     })
   })
@@ -12121,6 +12181,8 @@ tool2_tab15$server<-function(id,vals){
       pair<-if(identical(input$pm_pair%||%"none","none")) NULL else input$pm_pair
       within<-if(identical(input$pm_within%||%"none","none")) NULL else input$pm_within
       disp<-if(identical(input$pm_disp%||%"none","none")) NULL else input$pm_disp
+      # permutation tests on large data can run for many minutes (ANOSIM on 2400 obs. took > 10 min)
+      if(nrow(d)>1000) showNotification(paste0("PERMANOVA of ",nrow(d)," observations with permutations: this can take many minutes."),type="warning",duration=10)
       withProgress(message="Running PERMANOVA...",value=0.5,{
         run("pm",cs_permanova(d[,v,drop=FALSE],dsg,factors,cov,input$pm_dist%||%"bray",input$pm_transf%||%"none",input$pm_ss%||%"III",
                               input$pm_method%||%"reduced",max(99,round(input$pm_perm%||%999)),input$pm_seed,isTRUE(input$pm_mc),
@@ -12137,6 +12199,8 @@ tool2_tab15$server<-function(id,vals){
         showNotification("The Datalist has no Factor-Attribute to define the groups.",type="warning")
         return()
       }
+      # permutation tests on large data can run for many minutes (ANOSIM on 2400 obs. took > 10 min)
+      if(nrow(data("ao"))>1000) showNotification(paste0("ANOSIM of ",nrow(data("ao"))," observations with permutations: this can take many minutes."),type="warning",duration=10)
       run("ao",cs_anosim(data("ao")[,v,drop=FALSE],fac("ao",input$ao_group),input$ao_dist%||%"bray",input$ao_transf%||%"none",
                          max(99,round(input$ao_perm%||%999)),input$ao_seed,input$ao_adjust%||%"holm",alpha("ao")))
     })
@@ -12166,6 +12230,8 @@ tool2_tab15$server<-function(id,vals){
     observeEvent(input$mt_run,ignoreInit=TRUE,{
       v<-input$mt_vars[input$mt_vars%in%num_vars("mt")]
       req(need_vars(v))
+      # permutation tests on large data can run for many minutes (ANOSIM on 2400 obs. took > 10 min)
+      if(nrow(data("mt"))>1000) showNotification(paste0("Mantel test of ",nrow(data("mt"))," observations with permutations: this can take many minutes."),type="warning",duration=10)
       perm<-max(99,round(input$mt_perm%||%999))
       run("mt",{
         mx<-mt_matrix("data",dl_name("mt"),v,input$mt_transf%||%"none",input$mt_dist%||%"bray")
@@ -12856,7 +12922,7 @@ tool3$ui <- function(id){
 
             p(em()),
 
-            uiOutput(ns("sync_ids")),
+            uiOutput(ns("sync_ids_out")),
             uiOutput(ns("print_sync")),
 
             hidden(
@@ -12891,7 +12957,7 @@ tool3$ui <- function(id){
                       -webkit-box-shadow: inset 0px 0px 5px #797979ff;",
 
                       div(
-                        "Expand a factor (▸) and untick the levels to remove ",
+                        "Expand a factor (\u25b8) and untick the levels to remove ",
 
                         tipify_ui(
                           icon(
@@ -12966,10 +13032,10 @@ tool3$ui <- function(id){
           )
         )
 
-        # Importante:
-        # A aba "Filter by time" NÃO fica aqui.
-        # Ela será inserida/removida dinamicamente no server
-        # com insertTab() e removeTab().
+        # Important:
+        # The "Filter by time" tab is not defined here:
+        # it is inserted/removed dynamically in the server
+        # with insertTab() and removeTab().
       ),
 
       div(
@@ -13270,7 +13336,8 @@ tool3$server <- function(id, vals = NULL){
     # Remove Zero Variance
     # -------------------------------------------------------------------------
 
-    observeEvent(input$zero_var, {
+    # also recomputed when the Datalist changes (the IDs of the previous Datalist were kept)
+    observeEvent(list(input$zero_var, data()), {
 
       if (isTRUE(input$zero_var)) {
 
@@ -13338,7 +13405,7 @@ tool3$server <- function(id, vals = NULL){
     # them when the IDs differ), even after leaving the tab or switching Datalists.
     sync_none <- "__imesc_no_match__"
 
-    output$sync_ids <- renderUI({
+    output$sync_ids_out <- renderUI({
 
       dls <- names(vals$saved_data)
       sel <- isolate(input$sync_ids)
@@ -13405,9 +13472,9 @@ tool3$server <- function(id, vals = NULL){
 
       div(
         span(
-          em(primary_datalist, style = "color: SeaGreen"),
-          "does not contain the following IDs from",
           em(secondary_datalist, style = "color: SeaGreen"),
+          "does not contain the following IDs from",
+          em(primary_datalist, style = "color: SeaGreen"),
           ":"
         ),
 
@@ -13415,7 +13482,7 @@ tool3$server <- function(id, vals = NULL){
           style = "height: 200px; overflow-y:scroll",
 
           renderTable(
-            data.frame(unmached_is = vtool3$rm_match)
+            data.frame("Unmatched IDs" = vtool3$rm_match, check.names = FALSE)
           )
         )
       )
@@ -13526,7 +13593,19 @@ tool3$server <- function(id, vals = NULL){
       updatePickerInput(
         session,
         "subset_factor",
-        choices = colnames(factors())
+        choices = colnames(factors()),
+        selected = colnames(factors())[1]
+      )
+      # a new Datalist restarts the subset (all levels of the first factor): the levels and
+      # the removed IDs of the previous Datalist were kept when the factor names were the same
+      vtool3$rm_subset <- NULL
+      req(ncol(factors()) > 0)
+      choices <- levels(droplevels(as.factor(factors()[, 1])))
+      updatePickerInput(
+        session,
+        "subset_level",
+        choices = choices,
+        selected = choices
       )
     })
 
@@ -13842,7 +13921,7 @@ tool4$ui<-function(id){
         ),
         tabPanel(span("Match Columns with Datalist"),value="tab7",
                  div(class="half-drop",
-                     uiOutput(ns('sync_ids')),
+                     uiOutput(ns('sync_ids_out')),
                      uiOutput(ns("print_sync")),
                      hidden(actionLink(ns("unsync_ids"),"Display Unmatched Columns")),
                      uiOutput(ns("update_tab2")),
@@ -13870,7 +13949,7 @@ tool4$server<-function(id,vals=NULL){
       apply(data(),2, function(x) var(x,na.rm=T))==0
     })
 
-    observeEvent(input$zero_var,{
+    observeEvent(list(input$zero_var,data()),{
       if(isTRUE(input$zero_var)){
         ids_zv<-colnames(data())[zero_var_cols()]
       } else{
@@ -13955,7 +14034,7 @@ tool4$server<-function(id,vals=NULL){
       renderPrint(removed_cols(rm_raresing()))
     })
 
-    observeEvent(list(input$rareabund,input$pct_abund),{
+    observeEvent(list(input$rareabund,input$pct_abund,data()),{
 
       if(isTRUE(input$rareabund)){
         cols_rm<-pp_pctAbund(data(), input$pct_abund/100)
@@ -13964,7 +14043,7 @@ tool4$server<-function(id,vals=NULL){
         rm_rareabund(NULL)
       }
     })
-    observeEvent(list(input$rarefreq,input$pct_freq),{
+    observeEvent(list(input$rarefreq,input$pct_freq,data()),{
       if(isTRUE(input$rarefreq)){
         cols_rm<-pp_pctFreq(data(), input$pct_freq/100)
         rm_rarefreq(cols_rm)
@@ -13972,7 +14051,7 @@ tool4$server<-function(id,vals=NULL){
         rm_rarefreq(NULL)
       }
     })
-    observeEvent(input$raresing,{
+    observeEvent(list(input$raresing,data()),{
       if(isTRUE(input$raresing)){
         cols_rm<-pp_singles(data())
         rm_raresing(cols_rm)
@@ -14138,7 +14217,7 @@ tool4$server<-function(id,vals=NULL){
         shinyjs::removeClass("run_cor_btn","save_changes")
 
 
-      })
+      },silent=TRUE)
     })
 
 
@@ -14158,10 +14237,11 @@ tool4$server<-function(id,vals=NULL){
       down_corr<-data.frame(var=colnames(data())[!pic])
       down_corr$remove<-F
       df<-data.frame(rbind(up_corr,down_corr))
-      colnames(df)[1]<-"Removed cols"
+      # both columns are shown: with df[1] only, the table titled "Removed cols" listed every variable
+      colnames(df)<-c("Variable","Removed")
       div(
         head_data$ui(session$ns("table-corr"),1:3),
-        head_data$server('table-corr',df[1])
+        head_data$server('table-corr',df)
       )
 
     })
@@ -14199,7 +14279,7 @@ tool4$server<-function(id,vals=NULL){
     ##
 
 
-    output$sync_ids<-renderUI({
+    output$sync_ids_out<-renderUI({
       choices<-names(vals$saved_data)
       pic<-sapply(vals$saved_data,function(x)
         any(   colnames(x)%in%colnames(vals$pp_data))
@@ -14207,8 +14287,13 @@ tool4$server<-function(id,vals=NULL){
 
 
       choices<-choices[pic]
-
-      selectInput(session$ns("sync_ids"),"Choose a Datalist for Column matching",choices)
+      # starts with no Datalist chosen (as in Filter observations): the first Datalist was
+      # selected on opening, removing the columns absent from it without the user asking
+      sel<-isolate(input$sync_ids)
+      if(!isTRUE(sel%in%choices)) sel<-"__imesc_no_match__"
+      selectInput(session$ns("sync_ids"),"Choose a Datalist for Column matching",
+                  c(list("None (keep all columns)"="__imesc_no_match__"),as.list(stats::setNames(choices,choices))),
+                  selected=sel)
     })
 
     output$print_sync<-renderUI({
@@ -14243,13 +14328,13 @@ tool4$server<-function(id,vals=NULL){
 
       div(
         span(
-          em(primary_datalist,style="color: SeaGreen"),
+          em(secondary_datalist,style="color: SeaGreen"),
           "does not contain the following Columns from",
-          em(secondary_datalist,style="color: SeaGreen"), ":"
+          em(primary_datalist,style="color: SeaGreen"), ":"
         ),
         div(style="height: 200px; overflow-y:scroll;",
             renderTable(
-              data.frame(unmached_is=rm_col_match())
+              data.frame("Unmatched columns"=rm_col_match(),check.names=FALSE)
             )
         )
 
@@ -14289,10 +14374,19 @@ tool4$server<-function(id,vals=NULL){
 
     })
 
-    observeEvent(input$sync_ids,{
-      req(input$sync_ids)
-      match<-colnames(data())%in%colnames(vals$saved_data[[input$sync_ids]])
+    # recomputed when the chosen Datalist or the current data change
+    observe({
+      sel<-input$sync_ids
+      d<-data()
+      if(is.null(sel)||!isTRUE(sel%in%names(vals$saved_data))){
+        col_match(NULL)
+        rm_col_match(NULL)
+        shinyjs::hide('unsync_ids')
+        return()
+      }
+      match<-colnames(d)%in%colnames(vals$saved_data[[sel]])
       col_match(match)
+      rm_col_match(colnames(d)[!match])
     })
     ##
 
@@ -14425,6 +14519,16 @@ tool5$server<-function(id,vals){
           if(length(const)){
             div(embrown(paste0("Warning: ",length(const)," constant column(s) (e.g. ",paste(head(const,3),collapse=", "),") have max = min and will result in NaN with Range.")))
           }
+        },
+        # e.g. negative values with the square root or log(x+1): the NaNs were created silently
+        {
+          res<-r_transf_end()
+          if(is.data.frame(res)){
+            new_na<-sum(is.na(as.matrix(res)))-sum(is.na(as.matrix(data())))
+            if(isTRUE(new_na>0)){
+              div(embrown(paste0("Warning: the transformation produced ",new_na," missing value(s) (NaN), e.g. from negative values with log or square root. Check the columns used before saving.")))
+            }
+          }
         }
       )
     })
@@ -14526,7 +14630,7 @@ tool5$server<-function(id,vals){
         data
 
 
-      })
+      },silent=TRUE)
     })
     output$transf_order<-renderUI({
       div(
@@ -15205,7 +15309,7 @@ tool7$server<-function(id,vals=NULL){
 
 
 
-      })
+      },silent=TRUE)
     })
 
     observeEvent(args_part(),{
@@ -15466,6 +15570,14 @@ tool8$server <- function(id, vals = NULL){
     observeEvent(agg_args(), {
       shinyjs::addClass("run_agg_btn", "save_changes")
     })
+    # a result belongs to the data and options it was run with: after switching Datalist, Save
+    # stored the aggregation of the previous Datalist under the new name
+    observeEvent(data(), {
+      r_agg(NULL)
+    })
+    observeEvent(agg_args(), ignoreInit = TRUE, {
+      r_agg(NULL)
+    })
 
     observeEvent(input$run_agg, {
       shinyjs::removeClass("run_agg_btn", "save_changes")
@@ -15665,7 +15777,7 @@ tool8$server <- function(id, vals = NULL){
         attr(df, "time") <- time
 
         r_agg(df)
-      })
+      },silent=TRUE)
     })
 
     # -------------------------------------------------------------------------
@@ -15863,7 +15975,9 @@ tool9$server<-function (id,vals){
         palette_name<-paste("palette",i)
       }
       vals$once_cols<-NULL
-      vals$newcolhabs[[palette_name]]<-colorRampPalette(vals$newpalette_colors,alpha=T)
+      # colorRampPalette needs two colours (a one-colour palette failed when used): repeat it
+      cols<-vals$newpalette_colors
+      vals$newcolhabs[[palette_name]]<-colorRampPalette(rep(cols,length.out=max(2,length(cols))),alpha=T)
 
     })
     observeEvent(input$restart_palette,ignoreInit = T,{
@@ -15902,7 +16016,9 @@ tool9$server<-function (id,vals){
       req(vals$newpalette_colors)
       renderPlot({
         par(mar=c(0,0,0,0),mai=c(0,0,0,0),mgp=c(0,0,0),xpd=T,ann=F, bg=NA, fg=NA)
-        image(t(matrix(seq(0,1,length.out=100), nrow=1)), axes=F,col=  colorRampPalette(  vals$newpalette_colors,alpha=T)(100))
+        cols<-vals$newpalette_colors
+        req(length(cols)>0)
+        image(t(matrix(seq(0,1,length.out=100), nrow=1)), axes=F,col=  colorRampPalette(  rep(cols,length.out=max(2,length(cols))),alpha=T)(100))
       }, height =30)})
 
 
@@ -16147,8 +16263,9 @@ tool10$server<-function (id,vals){
         }
       }
       mybooks$saved_data<-vnew$saved_data
-      newvals<-mybooks
-      if(is.null(newvals$cur_data)){newvals$cur_data<-names(vals$saved_data)[[1]]}
+      # vals$saved_data was emptied above (names(NULL)[[1]] stopped the session), and the
+      # fallback has to be set in mybooks, from which newvals is taken below
+      if(is.null(mybooks$cur_data)&&length(mybooks$saved_data)>0){mybooks$cur_data<-names(mybooks$saved_data)[[1]]}
 
 
       newvals <-mybooks[!names(mybooks)%in%c('newcolhabs','colors_img')]

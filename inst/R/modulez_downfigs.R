@@ -447,51 +447,57 @@ position: relative
       )),
 
       tags$script(HTML(paste0("
-        let scale = 1;  // Initial scale value
-        let isFullSize = false;  // Track the zoom state (false = fit to screen, true = full size)
+        // The script runs each time the modal opens: the state lives on window and the wheel
+        // listener is registered once per page (top-level let failed from the 2nd modal on).
+        (function(){
+        var fz = window.__imescFigZoom = {scale: 1, full: false};
 
         // Scroll-based zooming
-        document.addEventListener('wheel', function(event) {
-          const image = document.querySelector('.figview_body img');
-          if (image) {
-            event.preventDefault();
-            if (event.deltaY < 0) {
-              // Scrolling up, zoom in
-              scale += 0.5;
-            } else {
-              // Scrolling down, zoom out
-              scale -= 0.5;
-              if (scale < 1) scale = 1;  // Prevent zoom out below original size
+        if (!window.__imescFigWheel) {
+          window.__imescFigWheel = true;
+          document.addEventListener('wheel', function(event) {
+            const image = document.querySelector('.figview_body img');
+            var z = window.__imescFigZoom;
+            if (image && z) {
+              event.preventDefault();
+              if (event.deltaY < 0) {
+                z.scale += 0.5;
+              } else {
+                z.scale -= 0.5;
+                if (z.scale < 1) z.scale = 1;  // Prevent zoom out below original size
+              }
+              image.style.transform = 'scale(' + z.scale + ')';
             }
-            image.style.transform = 'scale(' + scale + ')';
-          }
-        });
+          }, {passive: false});
+        }
 
         // Toggle zoom when the button is clicked
-        document.getElementById('",ns('toggle_zoom'),"').addEventListener('click', function() {
+        var btn = document.getElementById('",ns('toggle_zoom'),"');
+        if (btn) btn.addEventListener('click', function() {
           const image = document.querySelector('.figview_body img');
           if (image) {
-            if (isFullSize) {
+            if (fz.full) {
               // Reset to initial scale
-              scale = 1;
+              fz.scale = 1;
               image.style.transform = 'scale(1)';
               // Update button icon and toggle state
               document.getElementById('",ns('toggle_zoom'),"').innerHTML = '<div class=\"i_zoom_full0\"><div  class=\"i_zoom_full\"  tip=\"Preview at final size\"><i class=\"fas fa-solid fa-compress-arrows-alt\"></i></div></div>';
-              isFullSize = false;
+              fz.full = false;
             } else {
               // Zoom to full size
               const originalWidth = image.naturalWidth;
               const displayedWidth = image.clientWidth;
               const fullScale = originalWidth / displayedWidth;
 
-              scale = fullScale;
+              fz.scale = fullScale;
               image.style.transform = 'scale(' + fullScale + ')';
               // Update button icon and toggle state
               document.getElementById('",ns('toggle_zoom'),"').innerHTML = '<div class=\"i_zoom_full0\"><div  class=\"i_zoom_expand\" tip=\"Preview fitting to screen\"><i class=\"fas fa-solid fa-expand\"></i></div></div>';
-              isFullSize = true;
+              fz.full = true;
             }
           }
         });
+        })();
       ")))
     )
   })

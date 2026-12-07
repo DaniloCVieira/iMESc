@@ -258,7 +258,7 @@ sl_overview_help<-function(){
       tags$ul(
         tags$li(strong("Model setup:")," the Datalist of the predictors (X), the response (Y) and, optionally, a ",strong("Partition")," factor that keeps a test set apart from training."),
         tags$li(strong("1. Training:")," the algorithm (Model), the resampling scheme (including spatial and temporal block CV), the tuning grid and options; then ",em("Train"),". The help button next to the Library of the selected model explains that algorithm and gives its R documentation."),
-        tags$li(strong("2. Results:")," resampled performance, confusion matrix (classification), variable and permutation importance, partial dependence and model-specific plots."),
+        tags$li(strong("2. Results:")," resampled performance, confusion matrix (classification; rows = observed, columns = predicted, class.error = 1 - recall), variable and permutation importance, partial dependence and model-specific plots."),
         tags$li(strong("3. Predict:")," apply the model to the test partition or to new data. Compare Models (side menu) compares several trained models.")
       ),
       h4("Good practice"),

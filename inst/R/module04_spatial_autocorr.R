@@ -166,6 +166,8 @@ sptools_autocorr$ui<-function(id){
               div(id=ns("l_down_plot_btn"),actionLink(ns("down_l_plot"),"Download",icon("download"))),
               hidden(div(id=ns("l_down_table_btn"),actionLink(ns("down_l_table"),"Download",icon("fas fa-table"))))
             ),
+            # one content argument (a second one went to the 'inline' argument and the counts were never shown)
+            div(
             fluidRow(div(style="margin-top:-31px;margin-left: 130px",
               div(class="navmap2 lisa_engine",
                 tags$style(".lisa_engine .container-fluid{width: auto !important}"),
@@ -180,6 +182,7 @@ sptools_autocorr$ui<-function(id){
               )
             )),
             uiOutput(ns("l_counts"))
+            )
           )
         )
       ),
@@ -545,6 +548,16 @@ sptools_autocorr$server<-function(id,vals){
         updateCheckboxInput(session,"layer_shape",value=!is.null(attr(d,"layer_shape")))
       })
     })
+    # the observers of the shapes boxes are registered once; the arguments are read from the inputs
+    # (sptools_shapes$server called inside l_plot returned the values of its first evaluation only)
+    isolate(sptools_shapes$server("l_shapes_mod",vals))
+    l_shape_args<-reactive({
+      g<-function(side,k) input[[paste0("l_shapes_mod-",side,"_",k)]]
+      lapply(c(base_shape_args="base",layer_shape_args="layer"),function(side){
+        list(fillOpacity=g(side,"fillOpacity"),shape=g(side,"shape"),color=g(side,"color"),weight=g(side,"weight"),
+             stroke=g(side,"stroke"),fill=g(side,"fill"),border_col=g(side,"border_color"),z=g(side,"z"))
+      })
+    })
     moduleServer("l_gg_opts",function(input,output,session){
       shinyjs::hide("zlab")
       observe({
@@ -555,13 +568,19 @@ sptools_autocorr$server<-function(id,vals){
         shinyjs::toggle("div_axis_width",condition=bw)
       })
     })
+    # automatic titles; a title edited by the user is kept when the test options change
+    l_auto<-reactiveValues()
     observeEvent(list(input$l_what,local_res()),{
       r<-local_res()
-      main<-if(isTRUE(input$l_what=="Ii")) "Local Moran's I" else "Local Moran's I (LISA) clusters"
-      sub<-paste0("p < ",attr(r,"alpha"),if(attr(r,"p_adjust")!="none") paste0(" (",attr(r,"p_adjust")," adjusted)") else "")
-      updateTextInput(session,"l_gg_opts-main",value=main)
-      updateTextInput(session,"l_gg_opts-subtitle",value=sub)
-      updateTextInput(session,"l_legend_mod-leg_title",value=if(isTRUE(input$l_what=="Ii")) "Local I" else "LISA cluster")
+      auto<-list(
+        "l_gg_opts-main"=if(isTRUE(input$l_what=="Ii")) "Local Moran's I" else "Local Moran's I (LISA) clusters",
+        "l_gg_opts-subtitle"=paste0("p < ",attr(r,"alpha"),if(attr(r,"p_adjust")!="none") paste0(" (",attr(r,"p_adjust")," adjusted)") else ""),
+        "l_legend_mod-leg_title"=if(isTRUE(input$l_what=="Ii")) "Local I" else "LISA cluster")
+      for(id in names(auto)){
+        prev<-l_auto[[id]]
+        if(is.null(prev)||is.null(input[[id]])||input[[id]]%in%prev) updateTextInput(session,id,value=auto[[id]])
+        l_auto[[id]]<-unique(c(prev,auto[[id]]))
+      }
     })
     l_plot<-reactive({
       req(input$l_what)
@@ -569,7 +588,7 @@ sptools_autocorr$server<-function(id,vals){
       ac_plot_lisa(local_res(),ac_coords(),
                    base_shape=attr(d,"base_shape"),layer_shape=attr(d,"layer_shape"),
                    point_size=input$l_point_size%||%2.5,what=input$l_what,
-                   shape_args=sptools_shapes$server("l_shapes_mod",vals),
+                   shape_args=l_shape_args(),
                    titles=sptools_gg_opts$server_titles("l_gg_opts"),
                    axes=sptools_gg_opts$server_axes("l_gg_opts"),
                    scalebar=sptools_gg_scalebar$server("l_scalebar"),

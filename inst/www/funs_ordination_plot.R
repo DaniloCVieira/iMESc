@@ -401,10 +401,20 @@ ggrda<-function(model, base_size=12, theme='theme_bw', title="Redundancy analysi
   n_constr <- model$CCA$rank
   n_uncon  <- model$CA$rank
 
-  if (isTRUE(constr)) {
+  if (isTRUE(constr) && isTRUE(n_constr == 1) && isTRUE(n_uncon >= 1)) {
+
+    # a single constrained axis (one response variable, or one explanatory variable): the first
+    # constrained axis is drawn against the first unconstrained one (e.g. RDA1 x PC1)
+    choices_use <- 1:2
+    labs <- round(smry$cont$importance[2, 1:2] * 100, 2)
+    ax_names <- colnames(smry$cont$importance)[1:2]
+    if (is.null(xlab)) xlab <- ax_names[1]
+    ylab <- ax_names[2]
+
+  } else if (isTRUE(constr)) {
 
     if (n_constr < 2) {
-      stop("O modelo não tem pelo menos dois eixos constrained.")
+      stop("The model has fewer than two constrained axes.")
     }
 
     choices_use <- 1:2
@@ -417,7 +427,7 @@ ggrda<-function(model, base_size=12, theme='theme_bw', title="Redundancy analysi
   } else {
 
     if (n_uncon < 2) {
-      stop("O modelo não tem pelo menos dois eixos unconstrained.")
+      stop("The model has fewer than two unconstrained axes.")
     }
 
     # Os eixos unconstrained vêm depois dos eixos constrained
@@ -430,7 +440,7 @@ ggrda<-function(model, base_size=12, theme='theme_bw', title="Redundancy analysi
     if (is.null(ylab)) ylab <- "PC2"
 
     if (isTRUE(biplot)) {
-      warning("As setas ambientais do biplot são interpretáveis nos eixos constrained. Como constr = FALSE, biplot foi definido como FALSE.")
+      warning("The biplot arrows of the explanatory variables only apply to the constrained axes: biplot set to FALSE because constr = FALSE.")
       biplot <- FALSE
     }
   }

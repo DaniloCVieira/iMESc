@@ -476,7 +476,6 @@ rf_explainer$server<-function(id,vals){
 
     output$sankey_gg<-renderUI({
       validate(need(length(measures())>0,"The Measure Importance must be calculated in the '1. Measures' tab."))
-      validate(need(is_installed("devtools"),"Requires DevTools package. Please close iMESc and install the package manually in R"))
       validate(need(length(get_rfs()) > 1, "You must have more than one Random Forest model saved in the Datalist."))
       validate(need(length(get_all_mdd()) > 1, "You must calculate the Measures for more than one model."))
       p<- withProgress(gg_sankey(),NA,NA,message="Creating Sankey...")
@@ -504,12 +503,19 @@ rf_explainer$server<-function(id,vals){
       md
 
     }
+    # Y node label of each model: its response; models with the same response (e.g. two RF models
+    # of the same variable) are told apart by the model name ("CHL_rf_a"), otherwise the node labels
+    # are duplicated. Only letters/digits/_ are added: gg_sankey_plot uses the labels in regular expressions
+    sankey_y_labels<-function(rfs){
+      ys<-sapply(rfs,function(x) as.character(attr(x[[1]],'supervisor')))
+      dup<-ys%in%ys[duplicated(ys)]
+      ys[dup]<-paste0(ys[dup],"_",gsub("[^A-Za-z0-9_]","",names(rfs)[dup]))
+      ys
+    }
     get_sankey_Y<-function(){
 
       rfs<-get_rfs()
-      yss<-sapply(rfs,function(x){
-        attr(x[[1]],'supervisor')
-      })
+      yss<-sankey_y_labels(rfs)
       metric_value<-sapply(rfs,function(x){
         x$m$results[rownames(x$m$bestTune),input$sankey_metric]
       })
@@ -604,12 +610,13 @@ rf_explainer$server<-function(id,vals){
       req(var)
       #pal<-vals$newcolhabs[[input$sankey_palette]]
 
+      y_labels<-sankey_y_labels(rfs)
       mdl<-lapply(seq_along(rfs),function(i){
         x<-rfs[[i]]
         name<-names(rfs)[i]
         mindepth<-attr(x[[1]],'mindepth')[[2]]
         if(length(mindepth)>0){
-          res<-data.frame(Model_name=name,Y= attr(x[[1]],'supervisor'),mindepth)
+          res<-data.frame(Model_name=name,Y= y_labels[[i]],mindepth)
           res[order(res[,var],decreasing=T),]
         }
       })
@@ -1014,7 +1021,7 @@ rf_explainer$server<-function(id,vals){
                    })
       res
 
-    })})
+    },silent=TRUE)})
 
 
 
@@ -1282,7 +1289,7 @@ rf_explainer$server<-function(id,vals){
         vals$newdatalist<-data
         module_save_changes$ui(ns("explainer-create"),vals)
 
-      })
+      },silent=TRUE)
     })
     module_save_changes$server("explainer-create",vals)
     # the measures are reset only when the choices change (classification/regression), not every time the
@@ -1667,7 +1674,8 @@ add_color_ggsankey<-function(df,value_names,pal_y,pal_end,pal_middle,ggsankey_co
   Yids<-df1$x%in%'Y'
   Vids<-df1$x%in%'variable'
   if(ggsankey_colorY=="model_metric"){
-    if(is.numeric(unlist(df1[Yids,"metric"])))
+    # cut() needs at least two distinct metric values (models with the same metric give one)
+    if(is.numeric(unlist(df1[Yids,"metric"])) && length(unique(unlist(df1[Yids,"metric"])))>1)
       #fac_Y<-as.factor(unlist(df1[Yids,"node"]))
       fac_Y<-cut(unlist(df1[Yids,"metric"]),sort(unique(df1[Yids,"metric"])),include.lowest = T)else{
 

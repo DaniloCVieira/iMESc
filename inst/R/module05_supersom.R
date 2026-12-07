@@ -2172,7 +2172,8 @@ table_results_tab1$server<-function(id,vals){
       traindata<-data.frame(m$data[[1]])
       mean = round(mean(unlist(traindata)), 2)
       n.obs = nrow(traindata)
-      n.variables = ncol(traindata)
+      # one count per layer (a SuperSOM has several data layers)
+      n.variables = paste0(sapply(m$data,ncol),collapse="; ")
       summ<-m$grid[-1]
       summ$neighbourhood.fct<-as.character(summ$neighbourhood.fct)
       summ<-do.call(rbind, summ)
@@ -2214,11 +2215,8 @@ table_results_tab1$server<-function(id,vals){
 
     observeEvent(ignoreInit = T,input$som_quality_help, {
 
-      pkgs<-'aweSOM'
-      citations<-do.call('c',lapply(pkgs, citation))
-      citations<- lapply(citations,function(x){
-        format(x, style = "html")
-      })
+      # the measures follow aweSOM::somQuality (computed by som_quality, without the package)
+      citations<-"Boelaert J, Ollion E, Sodoge J (2022). <i>aweSOM: Interactive Self-Organizing Maps</i>. R package version 1.3, <a href='https://CRAN.R-project.org/package=aweSOM' target='_blank'>https://CRAN.R-project.org/package=aweSOM</a>."
 
       showModal(
         modalDialog(
@@ -2229,7 +2227,7 @@ table_results_tab1$server<-function(id,vals){
                  hr(),
                  p(
 
-                   p("Quality measures computed using the aweSOM package (Boelaert, 2022). For multiple layers trained, iMESc implements these measures individually by data layer, except for Neuron utilization."),
+                   p("Quality measures as defined in the aweSOM package (Boelaert et al., 2022). For multiple layers trained, iMESc implements these measures individually by data layer, except for Neuron utilization."),
                    p(h4("Quantization error:"),
                      div(
                        "This measure calculates the average squared distance between the data points and the map prototypes to which they are mapped. A lower value indicates better quality."
@@ -3657,10 +3655,12 @@ table_predict_som$server<-function(id,vals){
         input[[paste0("newdata_w",w)]]
       })
 
-      newdata_names<-newdata_names[which(newdata_names!="None")]
+      # layers with new data (the names must be taken before the "None" layers are dropped)
+      keep<-which(newdata_names!="None")
+      newdata_names<-newdata_names[keep]
       news<-vals$saved_data[newdata_names]
       res<-lapply(news,as.matrix)
-      names(res)<-names(m$data)[which(newdata_names!="None")]
+      names(res)<-names(m$data)[m$whatmap[keep]]
       res
     })
     supersom_newdata0<-reactive({
@@ -3723,10 +3723,14 @@ table_predict_som$server<-function(id,vals){
     })
     get_obs_peform<-reactive({
 
-      newdata<-do.call(cbind,supersom_newdata())
-      req(newdata)
+      # observed and predicted values of the same layers (the layers with new data)
+      newdata_list<-supersom_newdata0()
       req(get_sompred())
-      pred<-do.call(cbind,get_sompred()$predictions)
+      layers<-intersect(names(get_sompred()$predictions),names(newdata_list))
+      req(length(layers)>0)
+      newdata<-do.call(cbind,newdata_list[layers])
+      req(newdata)
+      pred<-do.call(cbind,get_sompred()$predictions[layers])
       req(pred)
       obs_mean=apply(newdata,1,function(x) mean(x,na.rm=T))
       pred_mean= apply(pred,1,function(x) mean(x,na.rm=T))
@@ -3747,7 +3751,10 @@ table_predict_som$server<-function(id,vals){
       newdata_list<-supersom_newdata0()
       pred_list<-get_sompred()$predictions
 
-      result<-lapply(names(get_sompred()$predictions),function(layer){
+      # only the layers with observed data (new data can leave layers out)
+      layers<-intersect(names(pred_list),names(newdata_list))
+      req(length(layers)>0)
+      result<-lapply(layers,function(layer){
         newdata<-newdata_list[[layer]]
         pred<-pred_list[[layer]]
         res<-data.frame(layer=layer,

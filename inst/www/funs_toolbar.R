@@ -448,12 +448,16 @@ basic_summary2<-function(data, style_numeric="",style_factor="",style_coords="",
   if(is.null(name)){
     if(is.factor(data[,1])){
       name<-"Factor-Attribute:"
+    } else if(inherits(data[,1],c("Date","POSIXct","POSIXlt"))){
+      # e.g. Exchange Attributes to the Temporal-Attribute (it was labelled Numeric-Attribute)
+      name<-"Temporal-Attribute:"
     } else{
       name<-"Numeric-Attribute:"
     }
   }
   name_datalist<-NULL
-  value_name_datalist<-attr(data,"datalist")
+  # exact: attr() matches partially, so "datalist_root" (source Datalist) was shown as the name
+  value_name_datalist<-attr(data,"datalist",exact=TRUE)
   if(!is.null(value_name_datalist)){
     name_datalist<-"Datalist name"
   }

@@ -175,11 +175,11 @@ app_server<-server<-function(input, output, session) {
 # Define default color palettes for visualizations, including continuous and categorical scales.
     newcolhabs=list(
       "turbo" = viridis::turbo,
-      "matlab.like2"= colorRamps::matlab.like2,
+      "matlab.like2"= matlab_like2,
       "viridis" = viridis::viridis,
       "plasma" = viridis::plasma,
-      "Rushmore1"=colorRampPalette(wesanderson::wes_palette("Rushmore1",100,type ="continuous")),
-      "FantasticFox1"=colorRampPalette(wesanderson::wes_palette("FantasticFox1",100,type ="continuous")),
+      "Rushmore1"=colorRampPalette(c("#E1BD6D","#EABE94","#0B775E","#35274A","#F2300F")),
+      "FantasticFox1"=colorRampPalette(c("#DD8D29","#E2D200","#46ACC8","#E58601","#B40F20")),
       "inferno"=viridis::inferno,
       "heat"=grDevices::heat.colors,
       "Blues"=colorRampPalette(RColorBrewer::brewer.pal(9,"Blues")),

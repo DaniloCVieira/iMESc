@@ -1199,7 +1199,12 @@ cursor: move;
       if(input$simper_contrast%in%results$group){
         results<-subset(results,group==input$simper_contrast)
       }
-      results<-subset(results,var%in%df_simper_indicadoras()$var)
+      # the top variables (p <= 0.1); without p-values (Permutations = 0) or without any variable with
+      # p <= 0.1 the table was empty: then all the variables are shown
+      inds<-df_simper_indicadoras()$var
+      if(length(inds)){
+        results<-subset(results,var%in%inds)
+      }
       results
     })
     simper_indicadoras<-function(data,ss,npic=20,hc){
@@ -1391,10 +1396,12 @@ cursor: move;
       module_ui_downcenter("downcenter")
       name<-paste0("Diversity_",input$data_div)
       data<-divI()
-      mod_downcenter <- callModule(module_server_downcenter, "downcenter",  vals=vals, message="Diversity restuls",data=data, name=name)
+      mod_downcenter <- callModule(module_server_downcenter, "downcenter",  vals=vals, message="Diversity results",data=data, name=name)
     })
     observeEvent(vals$saved_data,{
-      updatePickerInput(session,"data_div",choices = names(vals$saved_data), selected=vals$cur_data)
+      # keep the current Datalist (saving the diversity results reset it to vals$cur_data)
+      sel<-if(length(input$data_div)==1&&input$data_div%in%names(vals$saved_data)) input$data_div else vals$cur_data
+      updatePickerInput(session,"data_div",choices = names(vals$saved_data), selected=sel)
     })
 
     # help of each index (toggled by its "?"): what it measures, its range and how to read it
@@ -1517,6 +1524,9 @@ cursor: move;
       validate(need(!any(colSums(sapply(abund,function (x) x<0))>0),"Data must be non-negative"))
 
       choices=input$divInds
+      # clear the integer warning: it stayed after Chao1/Fisher were unchecked or the data changed
+      vals$trychao<-NULL
+      vals$tryfisher<-NULL
       res=list()
       if("N"%in%choices){res$N<-rowSums(abund)}
       if("S"%in%choices){res$S<-vegan::specnumber(abund)}

@@ -16,7 +16,7 @@ imesc_search_index<-function(){
   TX<-function(sel,v) list(t="text",sel=sel,v=v)
   PK<-function(id,v) list(t="picker",id=id,v=v)
   CK<-function(sel) list(t="click",sel=sel)
-  E<-function(name,path,desc,kw="",steps=list(),help="",data=TRUE,group=strsplit(path," › ")[[1]][1])
+  E<-function(name,path,desc,kw="",steps=list(),help="",data=TRUE,group=strsplit(path," \u203a ")[[1]][1])
     list(name=name,path=path,desc=desc,kw=kw,steps=steps,help=if(nzchar(help)) paste0(help_url,"#",help) else "",data=data,group=group)
 
   # shortcuts to the main containers
@@ -38,7 +38,7 @@ imesc_search_index<-function(){
   CS<-function(g,tabs,v) c(OPT(15),list(TB("#preproc-toolbar-tool2-classic-cs_group",g),TB(paste0("#preproc-toolbar-tool2-classic-",tabs),v)))
   F3<-function(v) c(TOOL("tool3"),list(TB("#preproc-toolbar-tool3-tabs_tool3",v)))
   F4<-function(txt) c(TOOL("tool4"),list(TX("#preproc-toolbar-tool4-tabs_tool4",txt)))
-  B<-" › "
+  B<-" \u203a "
   PP<-"Pre-processing"; OP<-paste0(PP,B,"Options"); DT<-"Descriptive tools"; BT<-"Biodiversity tools"
   ST<-"Spatial Tools"; UA<-"Unsupervised Algorithms"; SA<-"Supervised Algorithms"
 
@@ -250,7 +250,7 @@ imesc_search_ui<-function(){
     tags$div(class="imesc-search-side",id="imesc_search_box",
              tags$i(class="fas fa-search imesc-search-icon"),
              tags$input(id="imesc_search_input",type="text",autocomplete="off",spellcheck="false",
-                        placeholder="Search tools…",`aria-label`="Search iMESc tools"),
+                        placeholder="Search tools\u2026",`aria-label`="Search iMESc tools"),
              tags$span(class="imesc-search-kbd","Ctrl K")),
     tags$script(HTML(paste0("window.imescSearchIndex=",imesc_search_json(),";"))),
     includeScript("inst/www/imesc_search.js")

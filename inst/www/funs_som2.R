@@ -46,7 +46,6 @@ qe_class<-function(m,somC,whatmap=NULL){
 #' @export
 screeplot_som<-function(m,k.max,hc_fun,hc_method, session = getDefaultReactiveDomain(),whatmap=NULL,use_weights=F) {
 
-  t0<-Sys.time()
   if(is.null(whatmap)){
     whatmap<-names(m$codes)
   }
@@ -59,8 +58,7 @@ screeplot_som<-function(m,k.max,hc_fun,hc_method, session = getDefaultReactiveDo
 
     rel<-lapply(2:k.max,function(k) {
 
-      #incProgress(1,message=paste0(round(k/k.max,2)*100,'%'), session=session)
-      message(k)
+      incProgress(1,message=paste0("Codebook screeplot: k = ",k," of ",k.max), session=session)
       somC_temp<-cutsom_new(m,k,hc_fun,hc_method,whatmap=whatmap,use_weights=F)
       if(k==1){ q<-colMeans(data.frame(as.list(
         qe_class(m,somC_temp,whatmap=whatmap)
@@ -82,8 +80,6 @@ screeplot_som<-function(m,k.max,hc_fun,hc_method, session = getDefaultReactiveDo
     })
   })
 
-  t1<-Sys.time()
-  message(t1-t0)
   data.frame(do.call(rbind,rel))
 }
 

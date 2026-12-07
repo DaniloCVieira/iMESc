@@ -897,6 +897,8 @@ sl_model_setup$server<-function(id,vals=NULL){
     output$partition_ref_out<-renderUI({
       req(input$partition!="None")
       data<-y_factors()
+      # after a change of Datalist the partition input can still hold a factor of the previous one
+      req(input$partition%in%colnames(data))
       choices<-levels(droplevels(as.factor(data[,input$partition])))
       selected<-get_selected_from_choices(vals$cur_testdata,choices)
       pickerInput_fromtop_live(ns("partition_ref"),span("Test reference:",tipright("Choose the level of the selected factor to serve as a reference for the test data. Data corresponding to this level will be excluded from the training set and can be used later for model evaluation or prediction generation")), choices=choices, selected=selected)
@@ -1205,19 +1207,34 @@ sl_model_params$ui <- function(id, vals) {
   req(len)
   req(classes)
 
+  # nnet-based models (nnet, pcaNNet, avNNet): a regression needs a linear output unit; with the
+  # default logistic output (linout=FALSE) the predictions are bounded to 0-1
+  if ("linout" %in% names(argslist) && is.numeric(y)) {
+    argslist$linout <- TRUE
+  }
+
   saved_args <- shiny::isolate(vals$box_caret3_args)
 
+  # reuse the saved values only for the same model: parameters with the same name in another model
+  # (e.g. rpart maxdepth=30 in evtree) can make the fit infeasible
   if (
     !is.null(saved_args) &&
     length(saved_args) > 0 &&
+    identical(attr(saved_args, "model"), model) &&
     all(names(saved_args) %in% names(argslist))
   ) {
     for (i in names(saved_args)) {
       argslist[[i]] <- saved_args[[i]]
     }
   }
+  # linout follows the type of Y (a saved regression value TRUE broke classification)
+  if ("linout" %in% names(argslist)) {
+    argslist$linout <- is.numeric(y)
+  }
 
   tagList(
+    # tells the server which model these inputs belong to (removed inputs keep their last value in input)
+    tags$script(HTML(sprintf("Shiny.setInputValue('%s','%s');", ns("ui_model"), model))),
     lapply(seq_along(argslist), function(i) {
 
       input_id <- names(argslist)[i]
@@ -1302,16 +1319,34 @@ sl_model_params$server<-function(id,vals){
   moduleServer(id,function(input,output,session){
 
 
+    # the inputs of a model are only read after its UI is on the page: an input removed with the previous
+    # model keeps its last value, and parameters with the same name (maxdepth, ntree...) leaked across models
+    model_ui_ready<-reactive({
+      isTRUE(identical(input$ui_model,vals$cmodel))
+    })
+    model_arg_names<-function(model){
+      names(c(sl_formals[[model]],sl_ctl_formals[[model]]))
+    }
     observeEvent(vals$cur_model_params,{
-      for(i in names(vals$cur_model_params)){
-        updateTextInput(session,i,value= vals$cur_model_params[[i]])
+      req(model_ui_ready())
+      saved<-vals$cur_model_params
+      req(identical(attr(saved,"model"),vals$cmodel))
+      for(i in names(saved)){
+        updateTextInput(session,i,value= saved[[i]])
       }
 
     })
     observe({
-      for(i in names(input)){
-        vals$cur_model_params[[i]]<-input[[i]]
+      req(model_ui_ready())
+      model<-vals$cmodel
+      cur<-isolate(vals$cur_model_params)
+      if(!identical(attr(cur,"model"),model)){
+        cur<-structure(list(),model=model)
       }
+      for(i in intersect(names(input),model_arg_names(model))){
+        cur[[i]]<-input[[i]]
+      }
+      vals$cur_model_params<-cur
 
     })
 
@@ -1323,6 +1358,7 @@ sl_model_params$server<-function(id,vals){
     y<-reactive({args0()$y_train[,1]})
     result0<-function(){
       req(vals$cmodel)
+      req(model_ui_ready())
       model<-vals$cmodel
       x<-x()
       y<-y()
@@ -1410,8 +1446,9 @@ sl_model_params$server<-function(id,vals){
 
 
     observeEvent(result(),{
-
-      vals$box_caret3_args<-result()
+      res<-result()
+      attr(res,"model")<-vals$cmodel
+      vals$box_caret3_args<-res
 
 
     })
@@ -2880,7 +2917,8 @@ msp_rf$server<-function(id,vals){
       obc<-getdata_model(m,"test")
       pred<-predall[,input$fm_tree]
 
-      cm<-table(pred,obc)
+      # confusion matrices: rows = Observed, columns = Predicted
+      cm<-table(Observed=obc,Predicted=pred)
       if(input$fm_norm=="overall"){
         cm<-cm/sum(cm)*100
       }
@@ -2910,7 +2948,7 @@ msp_rf$server<-function(id,vals){
       if(model()$modelType=="Classification"){
         div(
           renderPlot(getcm()),
-          renderPrint(caret::confusionMatrix(getcm0(), norm=input$fm_norm))
+          renderPrint(caret_cm_obs(getcm0(), norm=input$fm_norm))
         )
       } else{
         m<-model()
@@ -3304,7 +3342,7 @@ msp_cforest$server<-function(id,model,vals){
 
       pred<-predict_cforest_tree(tree=ct@tree,newdata, model)
       po<-sl_align_classes(obs,pred)
-      cm<-table(pred=po$pred,obs=po$obs)
+      cm<-table(Observed=po$obs,Predicted=po$pred)
       cm
     })
 
@@ -3345,7 +3383,7 @@ msp_cforest$server<-function(id,model,vals){
         renderPlot({
           get_cm()
         }),
-        renderPrint(caret::confusionMatrix(  get_cm0(), norm=input$cforest_norm))
+        renderPrint(caret_cm_obs(get_cm0(), norm=input$cforest_norm))
       )
     })
 
@@ -3390,8 +3428,14 @@ msp_cforest$server<-function(id,model,vals){
                  inner_fill="white",
                  title=input$title)
 
-      do.call(cforet_tree,args)
-      res<-recordPlot()
+      # drawn on an off-screen device with the display list on: outside renderPlot the current device
+      # is a file device, whose display list is off, and recordPlot() returned an empty (blank) plot
+      grDevices::pdf(NULL)
+      grDevices::dev.control("enable")
+      res<-tryCatch({
+        do.call(cforet_tree,args)
+        recordPlot()
+      },finally=grDevices::dev.off())
       res
     })
 
@@ -4635,7 +4679,7 @@ temporal_validation$server<-function(id,vals){
 # cv_spatial2): while it is selected the folds input is fixed at 2 and disabled, with a note
 cv_folds_input<-function(ns,id,value,selection){
   checker<-isTRUE(selection=="checkerboard")
-  inp<-numericInput(ns(id),"Nº Folds",value=if(checker) 2 else value)
+  inp<-numericInput(ns(id),"N\u00ba Folds",value=if(checker) 2 else value)
   div(
     if(checker) shinyjs::disabled(inp) else inp,
     div(id=ns(paste0(id,"_checker")),style=paste0("margin: -10px 0 10px 0; font-size: 12px; color: #555;",if(!checker) " display: none;"),
@@ -4645,7 +4689,7 @@ cv_folds_input<-function(ns,id,value,selection){
 # lines describing a spatial CV scheme (blocks created in iMESc, or folds read from the Factor-Attribute)
 cvsp_info_lines<-function(k,size,hexagon,selection,repeats,source=NULL){
   tagList(
-    div(strong("Nº Folds:"),k),
+    div(strong("N\u00ba Folds:"),k),
     if(length(source)){
       div(strong("Folds from:"),paste0("Factor-Attribute (",paste(source,collapse=", "),")"))
     } else {
@@ -4838,7 +4882,7 @@ spatial_size_evaluation$server<-function(id,vals,cvsp_params,result_cvsp_sizeeva
         callback=DT::JS(
           "setTimeout(function(){",
           "  table.columns.adjust().draw(false);",
-          "  if (table.fixedColumns) {",
+          "  if (table.fixedColumns && typeof table.fixedColumns().relayout === 'function') {",
           "    table.fixedColumns().relayout();",
           "  }",
           "}, 300);"
@@ -4869,7 +4913,7 @@ spatial_size_evaluation$server<-function(id,vals,cvsp_params,result_cvsp_sizeeva
             h4(strong("Spatial Block Scheme Summary:")),
             div(style="display: flex; gap: 40px",
                 div(style="background: #dbf4ffff; padding: 10px; font-size: 12px",
-                    div(strong("Nº Folds:"),result_cvsp_sizeeval()$best_cv$k),
+                    div(strong("N\u00ba Folds:"),result_cvsp_sizeeval()$best_cv$k),
                     div(strong("Suggested size:"),result_cvsp_sizeeval()$best_result$size,"meters"),
                     div(strong("Hexagon:"),result_cvsp_sizeeval()$best_result$hexagon),
                     div(strong("Selection:"),result_cvsp_sizeeval()$best_result$selection),
@@ -5654,6 +5698,11 @@ sl_validation$server<-function(id,vals){
 
     observeEvent(result_cvsp_sizeeval(),{
       req(!is.null(result_cvsp_sizeeval()$best_result$size))
+      # an existing scheme is kept: changing the Size here would silently discard it
+      if(!is.null(cvsp_scheme())){
+        showNotification(paste0("Suggested size: ",result_cvsp_sizeeval()$best_result$size," m. The current spatial CV scheme was kept; click 'Use this' or set the Size and Create to replace it."),type="message",duration=10)
+        return()
+      }
       vals$cur_cvsp_size<-result_cvsp_sizeeval()$best_result$size
       updateNumericInput(session,"cvsp_size",value=vals$cur_cvsp_size)
     })
@@ -6075,7 +6124,6 @@ sl_validation$server<-function(id,vals){
         return(NULL)
       }
       output$cvsp_size_warning<-renderUI({NULL})
-      print(res)
       attr(res,"hexagon")<-input$cvsp_hexagon
       attr(res,"selection")<-input$cvsp_selection
       cvsp_scheme_cache(list(key=key,result=res))
@@ -6263,7 +6311,7 @@ sl_validation$server<-function(id,vals){
         callback = DT::JS(
           "setTimeout(function(){",
           "  table.columns.adjust().draw(false);",
-          "  if (table.fixedColumns) {",
+          "  if (table.fixedColumns && typeof table.fixedColumns().relayout === 'function') {",
           "    table.fixedColumns().relayout();",
           "  }",
           "}, 300);"
@@ -6298,7 +6346,7 @@ sl_validation$server<-function(id,vals){
             h4(strong("Spatial Block Scheme Summary:")),
             div(style="display: flex; gap: 40px",
                 div(style="background: #dbf4ffff; padding: 10px; font-size: 12px",
-                    div(strong("Nº Folds:"),result_cvsp_sizeeval()$best_cv$k),
+                    div(strong("N\u00ba Folds:"),result_cvsp_sizeeval()$best_cv$k),
                     div(strong("Suggested size:"),result_cvsp_sizeeval()$best_result$size, "meters"),
                     div(strong("Hexagon:"),result_cvsp_sizeeval()$best_result$hexagon),
                     div(strong("Selection:"),result_cvsp_sizeeval()$best_result$selection),
@@ -6830,7 +6878,7 @@ get_cm_impact<-function(predtable,var){
 
   rands_lis<-split(predtable,predtable$var)
   res<-rands_lis[[var]]
-  dft<-table(res$pred,res$obs)
+  dft<-table(Observed=res$obs,Predicted=res$pred)
   dft
 }
 rf_oob_pred<-function(forest, X) {
@@ -6858,7 +6906,7 @@ rf_oob_pred<-function(forest, X) {
 }
 permutation_importance3<-function(model, n_permutations = 99, num_cores = 1,session=MockShinySession$new(),seed=NA,replace=F) {
   if (num_cores < 1) {
-    stop("num_cores deve ser um número inteiro positivo.")
+    stop("num_cores must be a positive integer.")
   }
   if(is.na(seed)){seed=NULL}
 
@@ -7189,6 +7237,13 @@ permutation_importance$server<-function(id,vals){
     observe({
       shinyjs::toggle('feat_wrap_inputs',
                       condition=m()$modelType=="Classification")    })
+    # the post-shuffling confusion matrix exists only for classification models
+    observe({
+      if(identical(m()$modelType,"Classification")) showTab("pi_result","tab2") else{
+        if(identical(input$pi_result,"tab2")) updateTabsetPanel(session,"pi_result",selected="tab1")
+        hideTab("pi_result","tab2")
+      }
+    })
 
     observed_train<-reactive({
       req(m()$modelType=="Classification")
@@ -7496,6 +7551,7 @@ permutation_importance$server<-function(id,vals){
       req(length(m())>0)
       predtable<-attr(vals$saved_data[[data_x()]],vals$cmodel)[[model_name()]]$feature_rands
       req(predtable)
+      validate(need(identical(m()$modelType,"Classification"),"Confusion matrices are only valid for classification models."))
       dft<-get_cm_impact(predtable, var=input$var_feature_cm)
 
       if(input$feature_norm=="overall"){
@@ -7509,7 +7565,6 @@ permutation_importance$server<-function(id,vals){
       try({
 
         cm<-get_cm0()
-        print(cm)
         cm=round(getConfusion(cm,norm=input$feature_norm),input$feature_round)
         value=max(sapply(cm, nchar))+2
         updateNumericInput(session,'cm_cell_width',value=value)
@@ -7527,7 +7582,7 @@ permutation_importance$server<-function(id,vals){
           vals$feature_cm_plot<-plotCM(dft, palette=input$pal_feature_cm,vals$newcolhabs, font_color="black", title=input$title_cm, round_cm=input$feature_round, norm=input$feature_norm, cell_width = input$cm_cell_width)
           vals$feature_cm_plot
         }),
-        renderPrint(caret::confusionMatrix(dft, norm=input$feature_norm))
+        renderPrint(caret_cm_obs(dft, norm=input$feature_norm))
       )
     })
 
@@ -8201,7 +8256,11 @@ msp_nb$server<-function(id,model,  vals){
       var=  input$msp_nb_vars
 
       nb_densities<-  pnb(nb,vars=var)[[1]]
-
+      # pnb returns x rescaled to 0-1 and the class index: back to the variable scale and class names
+      rng<-range(nb$x[,var],na.rm=TRUE)
+      nb_densities$x<-rng[1]+nb_densities$x*diff(rng)
+      cls<-names(nb$apriori)
+      if(length(cls)>=max(nb_densities$class)) nb_densities$class<-factor(cls[nb_densities$class],levels=cls)
 
       nb_densities$class<-factor(nb_densities$class)
       nb_densities$var<-factor(nb_densities$var)
@@ -8220,7 +8279,7 @@ msp_nb$server<-function(id,model,  vals){
       )
       p+
         theme_bw(base_size=input$base_size)+
-        ggtitle(input$title)+xlab(input$xlab)+ylab(input$ylab)+
+        ggtitle(input$title)+xlab(if(nzchar(input$xlab)) input$xlab else var)+ylab(if(nzchar(input$ylab)) input$ylab else "Density")+
         theme(
           axis.text=element_text(size=input$axis.text),
           axis.title=element_text(size=input$axis.title.size),
@@ -8341,8 +8400,7 @@ confusion_module$server<-function(id, vals){
         # random forest: out-of-bag predictions; other models: predict() of the caret model
         # (predict() of a bare finalModel fails for knn, gbm, nnet, rpart...)
         pred<-if(inherits(model()$finalModel,"randomForest")) predict(model()$finalModel) else predict(model())
-        cm<-table(pred,model()$trainingData[,'.outcome'])
-        names(dimnames(cm))<-NULL
+        cm<-table(Observed=model()$trainingData[,'.outcome'],Predicted=pred)
         cm
       }
     })
@@ -8366,7 +8424,7 @@ confusion_module$server<-function(id, vals){
     output$confusion_caret2<-renderPrint({
       validate(need(model()$modelType=="Classification","Confusion matrices are only valid for classification models."))
       cm<-get_cm0()
-      res<-caret::confusionMatrix(cm, norm=input$cm_norm)
+      res<-caret_cm_obs(cm, norm=input$cm_norm)
       vals$caret_cm_train_table<-as.data.frame.matrix(res$table)
       res
     })
@@ -8444,13 +8502,13 @@ confusion_module$server_obspred<-function(id, vals,pred,obs){
 
     cmprint<-reactiveVal()
     output$confusion_caret2<-renderPrint({
-      res<-caret::confusionMatrix(table(pred,obs))
+      res<-caret_cm_obs(table(Observed=obs,Predicted=pred))
       cmprint(as.data.frame.matrix(res$table))
       res
     })
 
     cm_plot<-reactive({
-      cm<-table(pred,obs)
+      cm<-table(Observed=obs,Predicted=pred)
       res<-plotCM(cm,input$caretpalette,vals$newcolhabs)
       res
     })
@@ -8735,6 +8793,13 @@ model_results$server<-function(id,vals){
     box_caret_server("box_hz_plot")
     box_caret_server("box_hz_table")
 
+    # 2.3 Confusion matrix only for classification models (as in 3. Predict)
+    observeEvent(model(),{
+      if(identical(model()$modelType,"Classification")) showTab("tab2","t3") else{
+        if(identical(input$tab2,"t3")) updateTabsetPanel(session,"tab2",selected="t1")
+        hideTab("tab2","t3")
+      }
+    })
     # By Horizon only exists for models trained with forecast horizons (prequential CV)
     observeEvent(list(model(),input$tab2),{
       m<-model()
@@ -9118,8 +9183,14 @@ model_results$server<-function(id,vals){
     })
     output$observation_metrics_table<-renderUI({
       table<-observation_metrics_payload()
-      inline(fixed_dt(
-        table,pageLength = 20,dom="ltp",extensions = c("FixedHeader")))
+      note<-attr(table,"note")
+      # regression: show mape = NA (undefined at observed = 0) instead of a blank cell
+      if(!is.null(note) && "mape"%in%colnames(table)) table$mape<-ifelse(is.na(table$mape),"NA",as.character(table$mape))
+      div(
+        inline(fixed_dt(
+          table,pageLength = 20,dom="ltp",extensions = c("FixedHeader"))),
+        if(!is.null(note)) div(em(note),style="color: #666; font-size: 12px")
+      )
     })
 
     fold_metrics_cache<-reactiveVal(list(key=NULL,payload=NULL))
@@ -9616,7 +9687,8 @@ model_results$server<-function(id,vals){
           if(build_fold_plots){
             sf_dat<-cbind(vals$saved_data[[xy$Xdatalist]],coords)
             sf_dat<-sf::st_as_sf(sf_dat,coords=colnames(coords))
-            pred_sf<-sf_dat[resample_table$rowIndex,]
+            # rowIndex indexes the training rows (a partition or filtered IDs leave out rows of the Datalist)
+            pred_sf<-sf_dat[match(rownames(m$trainingData)[resample_table$rowIndex],rownames(vals$saved_data[[xy$Xdatalist]])),]
             pred_sf$Fold<-resample_table$Fold
             pred_sf$obs<-resample_table$obs
             pred_sf$pred<-resample_table$pred
@@ -10113,7 +10185,8 @@ model_results$server<-function(id,vals){
         req(!is.null(coords))
         sf_dat<-cbind(vals$saved_data[[xy$Xdatalist]],coords)
         sf_dat<-sf::st_as_sf(sf_dat,coords=colnames(coords))
-        pred_sf<-sf_dat[resample_table$rowIndex,]
+        # rowIndex indexes the training rows (a partition or filtered IDs leave out rows of the Datalist)
+        pred_sf<-sf_dat[match(rownames(m$trainingData)[resample_table$rowIndex],rownames(vals$saved_data[[xy$Xdatalist]])),]
         pred_sf$Fold<-resample_table$Fold
         pred_sf$obs<-resample_table$obs
         pred_sf$pred<-resample_table$pred
@@ -10245,11 +10318,13 @@ model_results$server<-function(id,vals){
     })
 
 
+    rfe_inserted<-FALSE
     observeEvent(vals$cmodel,{
       req(vals$cmodel)
-      removeTab('tab2',"rfe")
-      req(vals$cmodel)
+      if(isTRUE(rfe_inserted)) removeTab('tab2',"rfe")
+      rfe_inserted<<-FALSE
       if(vals$cmodel=='rf'){
+        rfe_inserted<<-TRUE
         insertTab('tab2',
                   tabPanel("2.7. randomForestExplainer",
                            value="rfe",
@@ -10265,71 +10340,70 @@ model_results$server<-function(id,vals){
 
     })
 
+    # model-specific tabs inserted for the current model: only these are removed (removing a tab that
+    # does not exist logged a client error for each of the other model types)
+    msp_inserted<-character(0)
+    insert_msp<-function(tab){
+      msp_inserted<<-c(msp_inserted,tab$attribs[["data-value"]])
+      insertTab('tab2',tab)
+    }
     observeEvent(vals$cur_caret_model,{
-
-      removeTab('tab2',"msp_nb")
-      removeTab('tab2',"msp_rf")
-      removeTab('tab2',"msp_xyf")
-      removeTab('tab2',"msp_dnn")
-      removeTab('tab2',"msp_avNNet")
-      removeTab('tab2',"msp_nnet")
-      removeTab('tab2',"msp_monmlp")
-      removeTab('tab2',"msp_rpart")
-      removeTab('tab2',"msp_cforest")
+      for(v in msp_inserted) removeTab('tab2',v)
+      msp_inserted<<-character(0)
       req(length(model()$finalModel)>0)
 
       if(inherits(model()$finalModel,"NaiveBayes")){
-        insertTab('tab2',
+        insert_msp(
                   tabPanel("2.7 Densities",value="msp_nb",
                            msp_nb$ui(ns("nb"),model()),
                            uiOutput(ns("nb_density"))
                   ))
       } else if(inherits(model()$finalModel,"randomForest")){
-        insertTab('tab2',
+        insert_msp(
                   tabPanel("2.8 Trees",value="msp_rf",
                            msp_rf$ui(ns("rf"),vals),
                            uiOutput(ns("rf_trees"))
                   ))
       } else if(inherits(model()$finalModel,"kohonen")) {
-        insertTab('tab2',
+        insert_msp(
                   tabPanel("2.7 BMU plot",value="msp_xyf",
                            msp_xyf$ui(ns("xyf"),vals),
                            uiOutput(ns("xyf_plot"))
                   ))
       } else if(model()$modelInfo$label=="Stacked AutoEncoder Deep Neural Network") {
-        insertTab('tab2',
+        insert_msp(
                   tabPanel("2.7 Network",value="msp_dnn",
                            msp_dnn$ui(ns("dnn"),vals),
                            uiOutput(ns("dnn_plot"))
                   ))
       } else if(inherits(model()$finalModel,"avNNet")) {
-        insertTab('tab2',
+        insert_msp(
                   tabPanel("2.7 Network",value="msp_avNNet",
                            msp_dnn$ui(ns("avNNet"),vals),
                            uiOutput(ns("avNNet_plot"))
                   ))
 
       } else if(model()$method%in%c('nnet','pcaNNet','monmlp','mlpML')) {
-        insertTab('tab2',
+        insert_msp(
                   tabPanel("2.7 Network",value="msp_nnet",
                            msp_dnn$ui(ns("nnet"),vals),
                            uiOutput(ns("nnet_plot"))
                   ))
       }
       if(model()$method%in%c('monmlp')){
-        insertTab('tab2',
+        insert_msp(
                   tabPanel("2.8 monmlp",value="msp_monmlp",
                            msp_monmlp$ui(ns("monmlp"),vals),
                            uiOutput(ns("monmlp_plot"))
                   ))
       } else if(model()$method%in%c('rpart','evtree')) {
-        insertTab('tab2',
+        insert_msp(
                   tabPanel("2.7 Tree Plot",value="msp_rpart",
                            msp_rpart$ui(ns("rpart"),vals),
                            uiOutput(ns("rpart_plot"))
                   ))
       } else if(model()$method%in%c("cforest")) {
-        insertTab('tab2',
+        insert_msp(
                   tabPanel("2.7 Tree Plot",value="msp_cforest",
                            msp_cforest$ui(ns("cforest"),vals),
                            uiOutput(ns("cforest_plot"))
@@ -10340,47 +10414,58 @@ model_results$server<-function(id,vals){
 
     })
 
+    # each output re-renders with the new model before its tab is removed: start the model-specific
+    # server only for its own model type (e.g. the network of a gbm model ended the session)
     output$cforest_plot<-renderUI({
+      req(model()$method%in%"cforest")
       msp_cforest$server("cforest",model(),vals)
       NULL
     })
     output$rpart_plot<-renderUI({
+      req(model()$method%in%c('rpart','evtree'))
       msp_rpart$server("rpart",model(),vals)
       NULL
     })
 
     output$monmlp_plot<-renderUI({
+      req(model()$method%in%'monmlp')
       msp_monmlp$server("monmlp",model(),vals)
       NULL
     })
 
     output$dnn_plot<-renderUI({
+      req(identical(model()$modelInfo$label,"Stacked AutoEncoder Deep Neural Network"))
       msp_dnn$server("dnn",model(),vals)
       NULL
     })
 
     output$avNNet_plot<-renderUI({
+      req(inherits(model()$finalModel,"avNNet"))
       msp_dnn$server_avNNet("avNNet",model(),vals)
       NULL
     })
 
     output$nnet_plot<-renderUI({
+      req(model()$method%in%c('nnet','pcaNNet','monmlp','mlpML'))
       msp_dnn$server_nnet("nnet",model(),vals)
       NULL
     })
 
     output$xyf_plot<-renderUI({
+      req(inherits(model()$finalModel,"kohonen"))
       msp_xyf$server("xyf",model(),vals)
       NULL
     })
 
     output$rf_trees<-renderUI({
+      req(inherits(model()$finalModel,"randomForest"))
       msp_rf$server("rf",vals)
       NULL
     })
 
 
     output$nb_density<-renderUI({
+      req(inherits(model()$finalModel,"NaiveBayes"))
       msp_nb$server("nb",model(),vals)
       NULL
     })
@@ -10414,7 +10499,8 @@ model_results$server<-function(id,vals){
         div(style="font-size: 11px",
 
             strong_forest("Running time"),
-            em(format(round(attr(model, "run_time"), 2)))
+            # models from older savepoints have no run_time attribute (round(NULL) failed)
+            em(if(length(attr(model,"run_time"))==1) format(round(attr(model, "run_time"), 2)) else "not recorded")
 
 
 
@@ -11570,7 +11656,8 @@ model_predic$server<-function(id,vals){
       pred<-SL_predobs()$pred
       req(length(obs)==length(pred))
 
-      conf<-table(obs, pred)
+      # rows = Observed, columns = Predicted (caret_cm_obs passes it to caret in caret's orientation)
+      conf<-table(Observed=obs,Predicted=pred)
       if(input$cmpred_norm=="overall"){
         conf<-conf/sum(conf)*100
       }
@@ -11610,7 +11697,7 @@ model_predic$server<-function(id,vals){
 
     output$confusion_svm2_pred<-renderPrint({
       req(model()$modelType=="Classification")
-      res<-caret::confusionMatrix(get_cm_pred(), norm=input$cmpred_norm)
+      res<-caret_cm_obs(get_cm_pred(), norm=input$cmpred_norm)
       vals$svm_cm_test<-  as.data.frame.matrix(res$table)
       res
     })
@@ -11627,13 +11714,19 @@ model_predic$server<-function(id,vals){
         obs<-attr(m,"sup_test")
       } else if(input$svmpred_which=="Datalist"){
         req(length(input$predSL_newY)>0)
+        # observed values matched to the predicted observations by ID (the observed Datalist may have
+        # its rows in another order)
+        pred_ids<-rownames(predictionSL())
         if(m$modelType=="Classification"){
           sup<-attr(m,"supervisor")
           factors<-attr(vals$saved_data[[input$predSL_newY]],"factors")
           req(sup%in%colnames(factors))
+          if(!is.null(pred_ids)&&all(pred_ids%in%rownames(factors))) factors<-factors[pred_ids,,drop=FALSE]
           obs<-factors[,sup]
         } else{
-          obs<-vals$saved_data[[input$predSL_newY]][,attr(m,"supervisor")]
+          ydata<-vals$saved_data[[input$predSL_newY]]
+          if(!is.null(pred_ids)&&all(pred_ids%in%rownames(ydata))) ydata<-ydata[pred_ids,,drop=FALSE]
+          obs<-ydata[,attr(m,"supervisor")]
         }
       } else if(input$svmpred_which=="Training"){
         obs<-getdata_model(m,"test")
@@ -11655,6 +11748,8 @@ model_predic$server<-function(id,vals){
       pred<-SL_predobs()$pred
 
       req(length(obs)==length(pred))
+      # obs and pred of different types happen transiently while the model/prediction pair is updated
+      req((is.factor(obs)&&is.factor(pred))||(is.numeric(obs)&&is.numeric(pred)))
 
       m<-model()
       NULL
@@ -11681,7 +11776,7 @@ model_predic$server<-function(id,vals){
       div(
         div(class="half-drop-inline",
             inline(renderTable(table,digits=input$round_metric, rownames = T))),
-        renderPrint(str(predictionSL()))
+        if(!is.null(attr(table,"note"))) div(em(attr(table,"note")),style="color: #666; font-size: 12px")
       )
 
     })
@@ -12408,7 +12503,8 @@ fs$server<-function(id,vals){
       req(run_ga())
 
       renderPlot({
-        plot(run_ga()$fit)
+        # final randomForest fit: OOB error by number of trees (plot.randomForest uses the call as title)
+        plot(run_ga()$fit,main="Final random forest: error vs. number of trees")
         plot2(recordPlot())
         plot2()
       },height=300)
@@ -12696,7 +12792,7 @@ sl_module$server<-function(id,vals){
 
       div(div(
         class="inline_pickers ",
-        tipright('Number of tuning-parameter combinations evaluated (each one is fitted in every resample):'),strong("Nº Combinations:"),
+        tipright('Number of tuning-parameter combinations evaluated (each one is fitted in every resample):'),strong("N\u00ba Combinations:"),
         strong(n_comb)
 
       ))
@@ -13111,6 +13207,8 @@ sl_module$server<-function(id,vals){
           args_train$tuneGrid<-user_defined_args()
         }
         box_caret3<-vals$box_caret3_args
+        # parameters saved for another model (e.g. a model without parameters after rf) are not used
+        if(!identical(attr(box_caret3,"model"),vals$cmodel)) box_caret3<-list()
         if(vals$cmodel=='rpart'){
           box_caret3<-list(control=do.call(
             rpart.control ,box_caret3))
@@ -13125,6 +13223,12 @@ sl_module$server<-function(id,vals){
             evtree::evtree.control ,box_caret3))
         }
         args_train<-c(args_train,box_caret3)
+        # pcaNNet/avNNet regression: linear output unit (nnet's default logistic output is bounded to 0-1)
+        if(vals$cmodel%in%c("pcaNNet","avNNet") && is.numeric(args_train[[2]]) && is.null(args_train$linout)) args_train$linout<-TRUE
+        # classification: linout=TRUE kept from a regression run made every nnet/pcaNNet/avNNet fit fail (all metrics NA)
+        if(vals$cmodel%in%c("nnet","pcaNNet","avNNet") && is.factor(args_train[[2]]) && isTRUE(args_train$linout)) args_train$linout<-FALSE
+        # classification: nnet.formula sets entropy (2 classes) or softmax itself; an explicit entropy collided ("matched by multiple actual arguments")
+        if(vals$cmodel%in%c("nnet","pcaNNet","avNNet") && is.factor(args_train[[2]])) args_train$entropy<-NULL
         if(vals$cmodel=="rf"){
           args_train$localImp = TRUE
           args_train$keep.forest=TRUE
@@ -13138,10 +13242,11 @@ sl_module$server<-function(id,vals){
           {
             time0<-Sys.time()
 
+            # clean evaluation env: rpart/cforest/evtree keep formula environments that otherwise reach this observer (vals, session) and bloat savepoints
             vals$model_error<-m<-try(suppressWarnings({
               set.seed(seed)
 
-              do.call(caret::train,args_train)}), silent=T)
+              do.call(caret::train,args_train,envir=new.env(parent=globalenv()))}), silent=T)
             time1<-Sys.time()
             if(args_r$method=='spat_cv'){
               attr(m,"cvsp")<-attr(vals$cvsp,"params")
@@ -13348,6 +13453,7 @@ sl_module$server<-function(id,vals){
                 args_train$tuneGrid<-user_defined_args()
               }
               box_caret3<-vals$box_caret3_args
+              if(!identical(attr(box_caret3,"model"),vals$cmodel)) box_caret3<-list()
               if(vals$cmodel=='rpart'){
                 box_caret3<-list(control=do.call(
                   rpart.control ,box_caret3))
@@ -13362,6 +13468,11 @@ sl_module$server<-function(id,vals){
                   evtree::evtree.control ,box_caret3))
               }
               args_train<-c(args_train,box_caret3)
+              if(vals$cmodel%in%c("pcaNNet","avNNet") && is.numeric(args_train[[2]]) && is.null(args_train$linout)) args_train$linout<-TRUE
+              # classification: linout=TRUE kept from a regression run made every nnet/pcaNNet/avNNet fit fail (all metrics NA)
+              if(vals$cmodel%in%c("nnet","pcaNNet","avNNet") && is.factor(args_train[[2]]) && isTRUE(args_train$linout)) args_train$linout<-FALSE
+              # classification: nnet.formula sets entropy (2 classes) or softmax itself; an explicit entropy collided ("matched by multiple actual arguments")
+              if(vals$cmodel%in%c("nnet","pcaNNet","avNNet") && is.factor(args_train[[2]])) args_train$entropy<-NULL
               if(vals$cmodel=="rf"){
                 args_train$localImp = TRUE
                 args_train$keep.forest=TRUE
@@ -13372,9 +13483,10 @@ sl_module$server<-function(id,vals){
 
               time0<-Sys.time()
 
+              # clean evaluation env: rpart/cforest/evtree keep formula environments that otherwise reach this observer (vals, session) and bloat savepoints
               vals$model_error<-m<-try(suppressWarnings({
                 set.seed(seed)
-                do.call(caret::train,args_train)}), silent=T)
+                do.call(caret::train,args_train,envir=new.env(parent=globalenv()))}), silent=T)
 
 
 
@@ -13452,6 +13564,12 @@ sl_module$server<-function(id,vals){
               tags$li(em(x)))
           )
         )
+      }
+      if(inherits(vals$model_error0,"try-error")){
+        # the confirmation dialog stayed open over the error message of the Training panel
+        removeModal()
+        msg<-if(inherits(vals$model_error,"try-error")) conditionMessage(attr(vals$model_error,"condition")) else ""
+        showNotification(paste0("Training failed",if(nzchar(msg)) paste0(": ",msg) else ""," (see the Training panel)."),type="error",duration=10)
       }
     })
 

@@ -11,7 +11,7 @@ install_imesc()
 load_packs<-function(){
 
   #saveRDS(time000,'inst/www/time000.rds')
-  base_packs<-c("shiny",'colorRamps','data.table','shinyBS','colorspace','shinyWidgets','shinyjs')
+  base_packs<-c("shiny",'data.table','shinyBS','colorspace','shinyWidgets','shinyjs')
   sapply(seq_along(base_packs),function(i){
     suppressPackageStartupMessages(library(base_packs[[i]],character.only = T))
   })

@@ -207,7 +207,7 @@ module_server_downcenter<-function (input, output, session,vals, name=NULL,messa
 
       }, content = function(file) {
         if(input$down_type==".csv"){
-          write.table(x=data.frame(getdown()),file,append=T,quote=F,row.names=T,col.names=NA, input$down_sep,
+          write.table(x=data.frame(getdown(),check.names=FALSE),file,append=FALSE,quote=F,row.names=T,col.names=NA, input$down_sep,
                       dec=input$down_dec)
         }
         if(input$down_type==".xlsx"){

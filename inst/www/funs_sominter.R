@@ -269,7 +269,7 @@ imesc_hclutering<-function(data, k,hc_fun,hc_method,distance_metric=NULL, target
   }
 
   if(length(d)>0){
-    hclog<-capture_log1(factoextra::hcut)(d,k,hc_func =hc_fun ,hc_method =hc_method  ,isdiss =T)
+    hclog<-capture_log1(imesc_hcut)(d,k,hc_func =hc_fun ,hc_method =hc_method  ,isdiss =T)
     hc<-hclog[[1]]
     h_message<-sapply(hclog$logs,function(x) x$message)
     h_message_type<-sapply(hclog$logs,function(x) x$type)
@@ -341,7 +341,7 @@ cutsom_new<-function(m, k,hc_fun,hc_method,distance_metric=NULL,use_weights=F,wh
     }
     d=get_somdist_weighted(m,weights=weights,whatmap)
 
-    hc<-factoextra::hcut(d,k,hc_func =hc_fun ,hc_method =hc_method  ,method=hc_method,isdiss =T)
+    hc<-imesc_hcut(d,k,hc_func =hc_fun ,hc_method =hc_method  ,method=hc_method,isdiss =T)
 
     hcut<-hc$cluster
     names(hcut)<-rownames(codes)
@@ -360,7 +360,7 @@ cutsom_new<-function(m, k,hc_fun,hc_method,distance_metric=NULL,use_weights=F,wh
       d_message<-NULL
     }
 
-    hclog<-capture_log1(imesc_fviz_nbclust)(d,k,hc_func =hc_fun ,hc_method =hc_method  ,isdiss =T)
+    hclog<-capture_log1(imesc_hcut)(d,k,hc_func =hc_fun ,hc_method =hc_method  ,isdiss =T)
     hc<-hclog[[1]]
     h_message<-sapply(hclog$logs,function(x) x$message)
 

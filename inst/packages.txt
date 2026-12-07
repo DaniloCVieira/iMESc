@@ -1,7 +1,6 @@
 shiny
 shinyTree
 terra
-aweSOM
 pkgload
 lme4
 ade4
@@ -10,7 +9,6 @@ base
 base64enc
 beepr
 caret
-colorRamps
 colorspace
 colourpicker
 data.table
@@ -22,7 +20,6 @@ DT
 e1071
 earth
 evtree
-factoextra
 foreach
 gbm
 geodist
@@ -45,7 +42,6 @@ kohonen
 lattice
 leaflet
 leaflet.minicharts
-Metrics
 mice
 monmlp
 NeuralNetTools
@@ -64,9 +60,7 @@ readxl
 reshape2
 rpart
 RSNNS
-rstudioapi
 scales
-scatterpie
 segRDA
 sf
 shinyBS
@@ -83,7 +77,6 @@ tibble
 vegan
 viridis
 webshot
-wesanderson
 writexl
 plotly
 plot3D

@@ -257,10 +257,10 @@ k_means_module$server<-function (id,vals){
             tags$ul(
               tags$li(strong("Elbow:")," WSS for k = 1 to K.max; take the k where the curve bends."),
               tags$li(strong("Silhouette:")," average silhouette width (-1 to 1); the highest value marks the best separated partition."),
-              tags$li(strong("Gap Statistic:")," compares the WSS with that of oc_boot reference data sets without groups; the suggested k is the smallest one whose gap is within one standard error of the first local maximum.")
+              tags$li(strong("Gap Statistic:")," compares the WSS with that of N bootstraps reference data sets without groups; the suggested k is the smallest one whose gap is within one standard error of the first local maximum.")
             ),
             p("The diagnostics are suggestions: when they disagree, compare the candidate partitions and choose the one that makes sense for the data."),
-            p(style="font-size: 12px; color: #5f6b75;","iMESc uses ",code("stats::kmeans"),"; the diagnostics use ",code("factoextra::fviz_nbclust")," and ",code("cluster::clusGap"),".")
+            p(style="font-size: 12px; color: #5f6b75;","iMESc uses ",code("stats::kmeans"),"; the diagnostics follow ",code("factoextra::fviz_nbclust")," and use ",code("cluster::clusGap"),".")
         )
       ))
     })
@@ -643,6 +643,8 @@ k_means_module$server<-function (id,vals){
       data_o<-vals$saved_data[[input$data_kmeans]]
       data<-vals$saved_data[[input$hc_ord_datalist]]
       hc<-get_hc()
+      # the variable picker may still hold a variable of the previous Datalist
+      req(input$hc_ord_factor%in%colnames(data))
       fac<-data[names(hc$somC),input$hc_ord_factor,drop=F]
       validate(need(sum(rownames(data_o)%in%rownames(data))==nrow(data_o),"The IDs of the sorted data chosen do not match those of the training data."))
       clusters<-hc$somC
@@ -814,7 +816,7 @@ k_means_module$server<-function (id,vals){
 
               pickerInput(ns("kmeans_oc"),span("Method",tiphelp("Elbow: the within-cluster sum of squares (WSS) for each k; look for the bend. Silhouette: average silhouette width; higher is better. Gap Statistic: WSS compared with data without groups; see the help (?) of the module.","right")),c("Elbow","Gap Statistic","Silhouette")),
               numericInput(ns("k.max"),span("K.max:",tiphelp("Largest number of clusters tested (at least 2). k-means is run for every k up to it, with iter.max, nstart and Algorithm of the Model setup.","right")),24,step=1,width='100px'),
-              numericInput(ns("oc_boot"),span("oc_boot:", tiphelp("Number of reference data sets drawn at random for the Gap statistic (more: stabler but slower).","right")),50,step=1),
+              numericInput(ns("oc_boot"),span("N bootstraps:", tiphelp("Number of reference data sets drawn at random for the Gap statistic (more: stabler but slower).","right")),50,step=1),
               actionButton(ns("oc_run"),"RUN >>"),
 
 
@@ -837,14 +839,24 @@ k_means_module$server<-function (id,vals){
       )
     })
 
+    # one plot output for the three diagnostics (the Silhouette and Gap paths used to replace this
+    # plotOutput by a renderUI, which drew nothing and broke the Elbow afterwards)
     output$oc_elbow_out<-renderPlot({get_elbow()})
     get_elbow<-eventReactive(input$oc_run,{
-      req(input$kmeans_oc=='Elbow')
-      p<-factoextra::fviz_nbclust(getdata_kmeans(), kmeans, method="wss", k.max=input$k.max,iter.max=input$km_itermax, nstart=input$km_nstart,algorithm=km_alg()) + theme_minimal() + ggtitle("the Elbow Method")
+      req(input$k.max>=2)
+      if(isTRUE(!is.na(input$kmeans_seed))) set.seed(input$kmeans_seed)
+      p<-switch(input$kmeans_oc,
+                "Elbow"=imesc_nbclust(getdata_kmeans(), kmeans, method="wss", k.max=input$k.max,iter.max=input$km_itermax, nstart=input$km_nstart,algorithm=km_alg()) + theme_minimal() + ggtitle("the Elbow Method"),
+                "Silhouette"=imesc_nbclust(getdata_kmeans(), kmeans, method="silhouette", k.max=input$k.max,iter.max=input$km_itermax, nstart=input$km_nstart,algorithm=km_alg()) + theme_minimal() + ggtitle("the Silhouette Method"),
+                "Gap Statistic"={
+                  gap_stat<-suppressWarnings(cluster::clusGap(getdata_kmeans(), FUN=kmeans, K.max=input$k.max,iter.max=input$km_itermax, nstart=input$km_nstart,algorithm=km_alg(), B=input$oc_boot,verbose=F))
+                  vals$gap_stat<-gap_stat
+                  imesc_gap_plot(vals$gap_stat) + theme_minimal() + ggtitle("Gap Statistic")
+                })
+      req(p)
+      vals$kmeans_elbow<-p
       p
-
     })
-
 
 
 
@@ -869,33 +881,6 @@ k_means_module$server<-function (id,vals){
       km_alg<-input$km_alg
       if(km_alg=="Forgy/Lloyd"){km_alg='Lloyd'}
       km_alg
-    })
-
-    observeEvent(ignoreInit=T,input$oc_run,{
-      req(input$kmeans_oc=='Silhouette')
-      output$oc_elbow_out<-renderUI({
-        req(input$k.max)
-        renderPlot({
-          p<-factoextra::fviz_nbclust(getdata_kmeans(), kmeans, method="silhouette", k.max=input$k.max,iter.max=input$km_itermax, nstart=input$km_nstart,algorithm=km_alg()) + theme_minimal() + ggtitle("the Silhouette Method")
-          vals$kmeans_elbow<-p
-          vals$kmeans_elbow
-        })
-      })
-    })
-
-
-    observeEvent(ignoreInit=T,input$oc_run,{
-      req(input$kmeans_oc=='Gap Statistic')
-      output$oc_elbow_out<-renderUI({
-        req(input$k.max)
-        renderPlot({
-          gap_stat<-suppressWarnings(clusGap(getdata_kmeans(), FUN=kmeans, K.max=input$k.max,iter.max=input$km_itermax, nstart=input$km_nstart,algorithm=km_alg(), B=input$oc_boot,verbose=F))
-          vals$gap_stat<-gap_stat
-          p<-fviz_gap_stat(vals$gap_stat) + theme_minimal() + ggtitle("fviz_gap_stat: Gap Statistic")
-          vals$kmeans_elbow<-p
-          vals$kmeans_elbow
-        })
-      })
     })
 
 
@@ -1299,12 +1284,18 @@ k_means_module$server<-function (id,vals){
       updatePickerInput(session,"kmeans_models",choices=c("new kmeans (unsaved)",names(attr(vals$saved_data[[input$data_kmeans]],"kmeans"))), selected='new kmeans (unsaved)')
 
 
-      try({
+      # errors and warnings (e.g. more centers than distinct points, no convergence in iter.max) are shown
+      km_try<-try({
 
         if (!is.na(input$kmeans_seed)) {set.seed(input$kmeans_seed)}
         centers<-input$km_centers
         data<-getdata_kmeans()
-        kmeans_result<-kmeans(data, centers, iter.max=input$km_itermax, nstart=input$km_nstart,algorithm=km_alg())
+        kmeans_result<-withCallingHandlers(
+          kmeans(data, centers, iter.max=input$km_itermax, nstart=input$km_nstart,algorithm=km_alg()),
+          warning=function(w){
+            showNotification(paste0("k-means warning: ",conditionMessage(w),". Consider increasing iter.max or nstart."),type="warning",duration=8)
+            invokeRestart("muffleWarning")
+          })
         vals$k_means_results<-kmeans_result
 
         kmeans_result<-lapply(kmeans_result, function(x)data.frame(x))
@@ -1317,7 +1308,10 @@ k_means_module$server<-function (id,vals){
         vals$k_means_results<-kmeans_result
 
 
-      })
+      },silent=TRUE)
+      if(inherits(km_try,"try-error")&&!inherits(attr(km_try,"condition"),"shiny.silent.error")){
+        showNotification(paste("k-means failed:",conditionMessage(attr(km_try,"condition"))),type="error",duration=8)
+      }
 
     })
 

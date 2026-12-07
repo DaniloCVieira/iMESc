@@ -1,3 +1,39 @@
+# regression errors of observed (obs) and predicted (pred) values
+reg_mse<-function(obs,pred) mean((obs-pred)^2)
+reg_rmse<-function(obs,pred) sqrt(reg_mse(obs,pred))
+reg_mae<-function(obs,pred) mean(abs(obs-pred))
+# MAPE is undefined where obs = 0: it is computed over the observations with obs != 0 only
+reg_mape<-function(obs,pred){
+  ok<-!is.na(obs) & !is.na(pred) & obs!=0
+  if(!any(ok)) return(NA_real_)
+  mean(abs((obs[ok]-pred[ok])/obs[ok]))
+}
+# note telling how many observations were left out of the MAPE (NULL when none)
+reg_mape_note<-function(obs){
+  obs<-obs[!is.na(obs)]
+  nz<-sum(obs!=0)
+  if(nz==length(obs)) return(NULL)
+  paste0("MAPE computed over ",nz," of ",length(obs)," observations (observed = 0 excluded).")
+}
+# confusion matrices are shown with rows = Observed (reference) and columns = Predicted
+# (as randomForest and scikit-learn); tables whose first dimension is the prediction are transposed
+cm_obs_rows<-function(tab){
+  dn<-names(dimnames(tab))
+  if(length(dn)==2 && isTRUE(tolower(dn[1])%in%c("pred","prediction","predicted"))) tab<-t(tab)
+  if(length(dimnames(tab))==2) names(dimnames(tab))<-c("Observed","Predicted")
+  tab
+}
+# caret::confusionMatrix computes its statistics with rows = prediction; the returned table is
+# then oriented with rows = Observed for printing/downloading (statistics unchanged)
+caret_cm_obs<-function(x,...){
+  if(inherits(x,"train")){
+    res<-caret::confusionMatrix(x,...)
+  } else{
+    res<-caret::confusionMatrix(t(cm_obs_rows(x)),...)
+  }
+  res$table<-cm_obs_rows(res$table)
+  res
+}
 
 #' @export
 stats_ml <- function(obs, pred,m) {
@@ -36,20 +72,22 @@ multiclass_stats<-function(obs,pred,m){
 
 #' @export
 regression_stats<-function(obs,pred){
-  regression_metrics <- caret::postResample(pred, obs)
   residuals <- obs - pred
 
+  # the SDs are of the errors of the predicted observations (caret's RMSESD/RsquaredSD/MAESD are
+  # SDs across resamples, which a single prediction set does not have)
   metrics <- data.frame(
-    RMSE = Metrics::rmse(obs, pred),
+    RMSE = reg_rmse(obs, pred),
     Rsquared = rsq(obs, pred),
-    MAE = Metrics::mae(obs, pred),
-    RMSESD = sd(residuals),
-    RsquaredSD = sd(residuals^2),
-    MAESD = sd(abs(residuals)),
-    MAPE = Metrics::mape(obs, pred)
+    MAE = reg_mae(obs, pred),
+    ErrorSD = sd(residuals),
+    SqErrorSD = sd(residuals^2),
+    AbsErrorSD = sd(abs(residuals)),
+    MAPE = reg_mape(obs, pred)
   )
   df<-data.frame(metric=t(metrics))
   colnames(df)<-"metric"
+  attr(df,"note")<-reg_mape_note(obs)
   df
 }
 
@@ -244,21 +282,23 @@ accu_rf_class<-function(m)
 accu_rf_reg_model<-function(m)
 {
  # x<-split(m$pred,m$pred$row)[[1]]
-  do.call(rbind,lapply(split(m$pred,m$pred$row),function(x){
+  res<-do.call(rbind,lapply(split(m$pred,m$pred$row),function(x){
     x<-na.omit(x)
     x$pred<-as.numeric(x$pred)
 
-    mape=Metrics::mape(x$pred,x$obs)
-    mse=Metrics::mse(x$obs,x$pred)
-    mae=Metrics::mae(x$obs,x$pred)
-    rmse=Metrics::rmse(x$obs,x$pred)
+    mape=reg_mape(x$obs,x$pred)
+    mse=reg_mse(x$obs,x$pred)
+    mae=reg_mae(x$obs,x$pred)
+    rmse=reg_rmse(x$obs,x$pred)
     data.frame(mape,mse,mae,rmse,
                n_test=length(x$pred)
 
     )
   }))
-
-
+  # mape is NA for observations with observed = 0 (undefined)
+  nz<-sum(is.na(res$mape))
+  if(nz>0) attr(res,"note")<-paste0("mape is NA for ",nz," of ",nrow(res)," observations with observed = 0 (MAPE is undefined at 0).")
+  res
 }
 
 
@@ -272,9 +312,9 @@ accu_rf_reg_model<-function(m)
 getConfusion<-function(rf,norm="overall"){
   ConfMat<-list()
   if(class(rf)[1]=="train"){
-    validate(need(rf$modelType=="Classification","Confusion Matrices are only valid for Regression models"))
+    validate(need(rf$modelType=="Classification","Confusion Matrices are only valid for Classification models"))
     ConfMat<-confusionMatrix_train_imesc(rf,norm=norm)
-  } else  if(class(rf)[1]=='table'){  ConfMat<-caret::confusionMatrix(rf,norm=norm)} else{
+  } else  if(class(rf)[1]=='table'){  ConfMat<-caret::confusionMatrix(t(cm_obs_rows(rf)),norm=norm)} else{
   if(sum(names(rf)=="finalModel")==0)
   {
     ConfMat$table<-rf$confusion[,-c(ncol(rf$confusion))]
@@ -282,6 +322,8 @@ getConfusion<-function(rf,norm="overall"){
     if(norm=="overall"){
     ConfMat$table<-ConfMat$table/sum(ConfMat$table)}
   } else {  ConfMat<-caret::confusionMatrix(rf,norm=norm)}}
+  # rows = Observed, columns = Predicted: class.error (per row) = 1 - recall, as in randomForest
+  ConfMat$table<-cm_obs_rows(ConfMat$table)
 
   CM<-CMerror<-ConfMat$table
   CM3<-as.data.frame(matrix(NA,nrow(CM),ncol(CM)))
@@ -443,7 +485,8 @@ plotCM<-function(rf, palette="turbo",newcolhabs=list(turbo=viridis::turbo), font
   col_vector2<-c("white",col_vector)
 
   tab<-cbind(paste0(rownames(my.data),"  "),as.matrix(my.data))
-  tab<-rbind(c("",rownames(my.data), "class.error"), tab)
+  # rows = Observed, columns = Predicted
+  tab<-rbind(c("Observed \\ Predicted",colnames(my.data)[-ncol(my.data)], "class.error"), tab)
 
   if(is.null(cell_width)){
     tab<-formatC(tab,format = "f", digits = round_cm)
@@ -494,6 +537,7 @@ plotCM<-function(rf, palette="turbo",newcolhabs=list(turbo=viridis::turbo), font
 
   ggtab<-ggpubr::table_cell_font(ggtab, 2, 2:ncol(tab), face = "bold.italic", size = 14)
   ggtab<-ggpubr::table_cell_font(ggtab, 2:nrow(tab)+1, 1, face = "bold.italic", size = 14)
+  ggtab<-ggpubr::table_cell_font(ggtab, 2, 1, face = "bold", size = 12)
 
 
   ggtab<-ggpubr::table_cell_bg(ggtab, 2:(nrow(tab)+1), ncol(tab), fill="white",color ="white")

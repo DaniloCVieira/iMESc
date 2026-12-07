@@ -634,13 +634,13 @@ imesc_smote <- function(data, class_column, vars = NULL,
     coords_in <- coords[rownames(data_in), , drop = FALSE]
     coords_out <- coords_in
     if (added > 0) {
-      synth_coords <- smote_synth_attr_rows(
+      synth_coords_rows <- smote_synth_attr_rows(
         attr_data = coords_in,
         synth_info = result$synth_info,
         row_names = rownames(out)[(original_n + 1):nrow(out)],
         enabled = isTRUE(synth_coords)
       )
-      coords_out <- rbind(coords_in, synth_coords)
+      coords_out <- rbind(coords_in, synth_coords_rows)
     }
     attr(out, "coords") <- coords_out
   }
@@ -650,13 +650,13 @@ imesc_smote <- function(data, class_column, vars = NULL,
     time_in <- time[rownames(data_in), , drop = FALSE]
     time_out <- time_in
     if (added > 0) {
-      synth_time <- smote_synth_attr_rows(
+      synth_time_rows <- smote_synth_attr_rows(
         attr_data = time_in,
         synth_info = result$synth_info,
         row_names = rownames(out)[(original_n + 1):nrow(out)],
         enabled = isTRUE(synth_time)
       )
-      time_out <- rbind(time_in, synth_time)
+      time_out <- rbind(time_in, synth_time_rows)
     }
     attr(out, "time") <- time_out
   }
@@ -807,13 +807,13 @@ imesc_smoter <- function(data, response_column, vars = NULL,
     coords_in <- coords[rownames(data_in), , drop = FALSE]
     coords_out <- coords_in
     if (added > 0) {
-      synth_coords <- smote_synth_attr_rows(
+      synth_coords_rows <- smote_synth_attr_rows(
         attr_data = coords_in,
         synth_info = result$synth_info,
         row_names = rownames(out)[(original_n + 1):nrow(out)],
         enabled = isTRUE(synth_coords)
       )
-      coords_out <- rbind(coords_in, synth_coords)
+      coords_out <- rbind(coords_in, synth_coords_rows)
     }
     attr(out, "coords") <- coords_out
   }
@@ -823,13 +823,13 @@ imesc_smoter <- function(data, response_column, vars = NULL,
     time_in <- time[rownames(data_in), , drop = FALSE]
     time_out <- time_in
     if (added > 0) {
-      synth_time <- smote_synth_attr_rows(
+      synth_time_rows <- smote_synth_attr_rows(
         attr_data = time_in,
         synth_info = result$synth_info,
         row_names = rownames(out)[(original_n + 1):nrow(out)],
         enabled = isTRUE(synth_time)
       )
-      time_out <- rbind(time_in, synth_time)
+      time_out <- rbind(time_in, synth_time_rows)
     }
     attr(out, "time") <- time_out
   }

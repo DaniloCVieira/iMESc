@@ -657,13 +657,15 @@ gg_dbs_kdist<-function(kd,k,eps=NULL,base_size=12,sugg=NULL,weighted=FALSE){
   kn<-dbs_knee(y)
   df<-data.frame(index=seq_along(y),dist=y)
   p<-ggplot2::ggplot(df,ggplot2::aes(x=index,y=dist))
-  cap<-"Red: knee of the curve. Dotted: current eps."
+  cap<-"Red: knee of the curve."
   if(!is.null(sugg$plateau)){
     p<-p+ggplot2::annotate("rect",xmin=-Inf,xmax=Inf,ymin=sugg$plateau[1],ymax=sugg$plateau[2],fill="#2f6f3e",alpha=0.12)+
       ggplot2::geom_hline(yintercept=sugg$eps,linetype=1,color="#2f6f3e",linewidth=0.6)+
       ggplot2::annotate("text",x=1,y=sugg$eps,label=paste0("suggested: ",signif(sugg$eps,3)),hjust=0,vjust=-0.6,color="#2f6f3e",size=base_size/3.2)
-    cap<-"Red: knee of the curve. Green: suggested eps (highest DBCV) and the range with the same number of clusters. Dotted: current eps."
+    cap<-"Red: knee of the curve. Green: suggested eps (highest DBCV) and the range with the same number of clusters."
   }
+  # the dotted line (and its note) only when an eps is drawn: HDBSCAN has no eps
+  if(!is.null(eps)&&is.finite(eps)) cap<-paste(cap,"Dotted: current eps.")
   p<-p+ggplot2::geom_line(color="#05668D",linewidth=0.8)+
     ggplot2::geom_hline(yintercept=kn$value,linetype=2,color="#B2182B")+
     ggplot2::annotate("point",x=kn$index,y=kn$value,color="#B2182B",size=2.5)+
@@ -1931,7 +1933,8 @@ dbscan_module$server<-function(id,vals){
         showNotification(paste("Prediction failed:",cl),type="error")
         return()
       }
-      f<-dbs_factor(cl)
+      # same cluster numbers as the Results (Sort clusters renumbers them)
+      f<-dbs_factor(relabel_clusters(cl))
       names(f)<-rownames(nd)
       pred(list(f=f,datalist=input$new_data))
     })

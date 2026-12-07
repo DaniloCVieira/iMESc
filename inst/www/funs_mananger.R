@@ -74,14 +74,14 @@ get_attr_recursive <- function(tree) {
         return(res)
       }
     } else {
-      # Se não for uma lista, retorna o atributo stselected
+      # if it is not a list, return the stselected attribute
       if(!is.null(attr(x, "stselected")))
         return(attr(x, "stselected"))
     }
   }
 
 
-  # Usa sapply para aplicar a função auxiliar a cada elemento da lista
+  # apply the helper function to each element of the list
   attrs <- lapply(tree, get_attr_or_dive_deeper)
   attrs
 }
@@ -123,7 +123,8 @@ get_attr_imesc<-function(datalist,attr, model_name=NA,vals,return_data=F,size=T,
     if(attr%in% imesc_models){
       result<-imesc_model_get(data,attr,model_name,unwrap=TRUE)
     } else{
-      result<-attr(data,attr,exact=TRUE)
+      # the tree node "factor" is the "factors" attribute (class/size were NULL / 0 bytes)
+      result<-attr(data,if(attr=="factor") "factors" else attr,exact=TRUE)
     }
   }
 

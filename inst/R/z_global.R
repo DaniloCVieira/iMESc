@@ -1,11 +1,28 @@
 # Global objects and sources
 
 #' @import kohonen sf ggplot2 data.table shinyBS
-#' @import viridis colorRamps
+#' @import viridis
 #' @importFrom shinyWidgets updatePickerInput pickerInput radioGroupButtons updateRadioGroupButtons dropdownButton tooltipOptions toggleDropdownButton switchInput
 #' @importFrom shinyjs hide show hidden addClass removeClass toggle runjs toggleState extendShinyjs useShinyjs delay onclick
 #' @importFrom raster crs mask rasterToPoints coordinates extent ratify raster rasterize `crs<-` values `values<-` `extent<-`
 
+
+# matlab.like2 palette of colorRamps (Keitt), rebuilt here so the package is not needed:
+# each channel is a trapezoid ramp over the n colours (colorRamps::table.ramp)
+table_ramp<-function(n,mid=0.5,sill=0.5,base=1,height=1){
+  y<-rep(0,n)
+  sill.min<-max(c(1,round((n-1)*(mid-sill/2))+1))
+  sill.max<-min(c(n,round((n-1)*(mid+sill/2))+1))
+  y[sill.min:sill.max]<-1
+  base.min<-round((n-1)*(mid-base/2))+1
+  base.max<-round((n-1)*(mid+base/2))+1
+  xi<-base.min:sill.min; yi<-seq(0,1,length.out=length(xi)); k<-which(xi>0&xi<=n); y[xi[k]]<-yi[k]
+  xi<-sill.max:base.max; yi<-seq(1,0,length.out=length(xi)); k<-which(xi>0&xi<=n); y[xi[k]]<-yi[k]
+  height*y
+}
+matlab_like2<-function(n){
+  grDevices::rgb(table_ramp(n,0.8,0.2,1),table_ramp(n,0.5,0.4,0.8),table_ramp(n,0.2,0.2,1))
+}
 
 inicio<-Sys.time()
 if(dir.exists("inst")){
@@ -170,6 +187,7 @@ source("inst/www/funs_usage_stats.R")
 usage_stats_done<-new.env()
 source('inst/www/funs_texts.R')
 source("inst/www/funs_pre_treat.R")
+source("inst/www/funs_cluster_diag.R")
 source("inst/www/funs_sominter.R")
 source("inst/www/funs_somplot.R")
 source("inst/www/funs_mapplot.R")

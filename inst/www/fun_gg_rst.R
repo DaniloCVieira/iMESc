@@ -479,7 +479,8 @@ rst_tile<-function(p,rasterpoints,rst,newcolhabs,pal,fillOpacity,reverse_palette
 
     # limits include the breaks: with the unified breaks of a grid every map uses the same colour
     # scale (with the range of each map's own values, a colour meant a different value in each map)
-    p=p+geom_tile(data = rasterpoints , aes(x = x, y = y, fill = z))+scale_fill_gradientn(colours =scale_color_2(pal,newcolhabs, fillOpacity,reverse_palette),name=name,breaks=breaks, limits=range(c(as.numeric(breaks),rasterpoints$z),na.rm=TRUE), labels=round(as.numeric(custom_breaks),round))
+    # Lighten applied (it was used only for factor rasters)
+    p=p+geom_tile(data = rasterpoints , aes(x = x, y = y, fill = z))+scale_fill_gradientn(colours =colorspace::lighten(scale_color_2(pal,newcolhabs, fillOpacity,reverse_palette),light),name=name,breaks=breaks, limits=range(c(as.numeric(breaks),rasterpoints$z),na.rm=TRUE), labels=round(as.numeric(custom_breaks),round))
 
   }
   return(p)
@@ -1149,7 +1150,11 @@ add_shape_plotly<-function(p,my_rst1,shape_args,which_shape="layer_shape"){
   }
   ext<-extent(shape)
   rpoly<-raster::raster(ext,  nrows=360,ncols=360)
-  r_shape<-rasterize(to_spatial(data.frame(raster::coordinates(rpoly))),rpoly,shape_args$z)
+  # the Z input exists only after the shape box was shown: default to the raster minimum
+  # (as its input does); NULL failed in rasterize ("invalid value for field")
+  z_shape<-shape_args$z
+  if(length(z_shape)!=1||is.na(z_shape)) z_shape<-min(raster::values(my_rst1),na.rm=TRUE)
+  r_shape<-rasterize(to_spatial(data.frame(raster::coordinates(rpoly))),rpoly,z_shape)
   rp0<-mask( raster::crop(r_shape, ext), shape)
 
 
@@ -1182,6 +1187,7 @@ add_3dpolygon<-function(my_rst1,args_shape, pmat,which_shape="base_shape"){
     }
 
     if(!is.null(shape)){
+      if(length(args_shape$z)!=1||is.na(args_shape$z)) args_shape$z<-min(raster::values(my_rst1),na.rm=TRUE)
       poly_list<-get_polygon_coordinates(shape)
       poly_list<-poly_list[ sapply(sapply(poly_list,dim),length)>0]
       poly_list<-poly_list[sapply(poly_list,length)>0]
@@ -1274,9 +1280,10 @@ get_4D<-function(my_rst1,my_rst2=NULL,colors,exp=0.2,wlegend=20,hlegend=20,ticty
 
     zval<-addpoints$size_value
 
-    br<-unique(seq(min(zval),max(zval),len=5))
+    br<-unique(seq(min(zval,na.rm=TRUE),max(zval,na.rm=TRUE),len=5))
 
-    cut_var<-cut(zval,breaks=br,include.lowest =T)
+    # one size (points not scaled, or a constant variable): one class (cut() failed: 'invalid number of intervals')
+    cut_var<-if(length(br)<2) factor(rep(1,length(zval))) else cut(zval,breaks=br,include.lowest =T)
 
     libr<-split(zval,cut_var)
     libr<-libr[sapply(libr,length)>0]
@@ -1286,7 +1293,8 @@ get_4D<-function(my_rst1,my_rst2=NULL,colors,exp=0.2,wlegend=20,hlegend=20,ticty
     pt.cex=unique(seq(min(zsize,na.rm=T),max(zsize,na.rm=T),len=length(libr)))
     col=rev(unique(addpoints$color))
     legend=rev(zval_legend)
-    legend("topright",legend=legend,pch=16,pt.cex=pt.cex,col=col,y.intersp=y.intersp,inset=c(inset_x,inset_y),bty="n",x.intersp=x.intersp)
+    # no size legend when all points have the same size (it showed a single "1.5 - 1.5" entry)
+    if(length(br)>=2) legend("topright",legend=legend,pch=16,pt.cex=pt.cex,col=col,y.intersp=y.intersp,inset=c(inset_x,inset_y),bty="n",x.intersp=x.intersp)
 
   }
 
@@ -1416,6 +1424,7 @@ map_discrete<-function(data, pal=viridis(100),nbreaks=5,min_radius=1,max_radius=
   colors00<-colorspace::lighten(newcolhabs[[palette]](256),light)
   newcolhabs[[palette]]<-colorRampPalette(colors00)
   pal<-colorspace::lighten(pal,light)
+  data_obs<-data # observations (labels): with a raster, 'data' becomes the raster cells
 
 
   if(is.factor(data[,1])){
@@ -1515,11 +1524,12 @@ map_discrete<-function(data, pal=viridis(100),nbreaks=5,min_radius=1,max_radius=
   if(!is.null(args_labels)){
     if(isTRUE(args_labels$show_labels)){
       if(!is.null(args_labels$labels)){
-        labels<-attr(data,"factors")[,args_labels$labels]
+        # a raster has no factors: the labels are drawn at the observations (it failed silently)
+        lab_df<-if(!is.null(rst)) {co<-attr(data_obs,"coords"); data.frame(x=co[,1],y=co[,2],lab=as.character(attr(data_obs,"factors")[rownames(co),args_labels$labels]))} else data.frame(x=df$x,y=df$y,lab=as.character(attr(data,"factors")[,args_labels$labels]))
         map<- leaflet::addLabelOnlyMarkers(
             map,
-            lng = df$x,
-            lat = df$y, label =  ~as.character(labels),
+            lng = lab_df$x,
+            lat = lab_df$y, label = lab_df$lab,
             group="labels",
             labelOptions = leaflet::labelOptions(
               style =list('color'=args_labels$col.fac),
@@ -1990,15 +2000,46 @@ get_limits2<-function(data,base_shape_args,
 
 }
 
-gg_pie<-function(p,rst,factor_chart,buffer_zize,fun,min_radius,max_radius,newcolhabs,pal,reverse_palette, fillOpacity, light,leg_title=NULL){
+# Pie charts at map coordinates without scatterpie: the same layer that scatterpie::geom_scatterpie
+# builds (ggforce::geom_arc_bar with stat "pie"), from a wide table with x, y and one column per slice.
+# r: radius in map units; NULL uses the scatterpie default (x range / 50).
+imesc_geom_pies<-function(data,cols,r=NULL,legend_name="type",...){
+  if(is.null(r)) r<-diff(range(data$x,na.rm=TRUE))/50
+  data$r<-r
+  data<-data[rowSums(data[,cols,drop=FALSE])>0,,drop=FALSE]
+  long<-do.call(rbind,lapply(cols,function(cl){
+    data.frame(x=data$x,y=data$y,r=data$r,type=cl,value=data[[cl]])
+  }))
+  long$type<-factor(long$type,levels=cols)
+  names(long)[names(long)=="type"]<-legend_name
+  long$.group.id<-as.integer(factor(paste(long$x,long$y)))
+  ggforce::geom_arc_bar(data=long,
+                        mapping=ggplot2::aes(x0=.data[["x"]],y0=.data[["y"]],r0=0,r=.data[["r"]],amount=.data[["value"]],
+                                    fill=.data[[legend_name]],group=.data[[".group.id"]]),
+                        stat="pie",inherit.aes=FALSE,...)
+}
+
+
+gg_pie<-function(p,rst,factor_chart,buffer_zize,fun,min_radius,max_radius,newcolhabs,pal,reverse_palette, fillOpacity, light,leg_title=NULL,xlim=NULL){
   pie_data<-get_pie_gg(rst,factor_chart,buffer_zize,fun,min_radius,max_radius,newcolhabs, pal,fillOpacity,light=light)
 
-  size<-rowSums(pie_data[,-c(1:2)])
-  size<-scales::rescale(scales::rescale(size,c(min_radius,max_radius)),c(0,2))/5
+  # pie radius in map units: Min/Max radius are in 1/100 of the map width (default 1-5),
+  # scaled by the pie totals (numeric data) or fixed at Max (factor data, as in Leaflet)
+  size<-rowSums(pie_data[,-c(1:2),drop=FALSE]) # drop=FALSE: a single slice (one level) failed in rowSums
+  if(is.factor(rst[,1])){
+    size<-rep(max_radius,length(size))
+  } else{
+    size<-scales::rescale(size,c(min_radius,max_radius))
+  }
+  map_w<-if(length(xlim)==2&&all(is.finite(as.numeric(xlim)))) abs(diff(as.numeric(xlim))) else 0
+  if(map_w==0) map_w<-diff(range(pie_data$x,na.rm=TRUE))
+  if(map_w==0) map_w<-diff(range(pie_data$y,na.rm=TRUE))
+  if(map_w==0) map_w<-1
+  pie_r<-size*map_w/100
   if(is.factor(rst[,1])){
     colpie<-attr(pie_data,"color")
   } else{
-    colpie<-newcolhabs[[pal]](ncol(pie_data))
+    colpie<-newcolhabs[[pal]](ncol(pie_data)-2) # one colour per slice (x and y are not slices), as in Leaflet
   }
   colpie<-adjustcolor(colorspace::lighten(colpie,light),fillOpacity)
 
@@ -2010,11 +2051,7 @@ gg_pie<-function(p,rst,factor_chart,buffer_zize,fun,min_radius,max_radius,newcol
   y<-pie_data$y
   x<-pie_data$x
 
-  p<-p+ scatterpie::geom_scatterpie(mapping=aes(x=x, y=y
-                                    #,r=size
-  ), data=pie_data,
-  cols=colnames(pie_data)[-c(1:2,ncol(pie_data))],
-  color=NA)
+  p<-p+imesc_geom_pies(pie_data,cols=colnames(pie_data)[-c(1:2,ncol(pie_data))],r=pie_r,color=NA)
 
   p<-p+
     scale_fill_manual(name=leg_title,values = colpie,drop=F)
@@ -2644,11 +2681,11 @@ gg_rst<-function(rst=NULL,data=NULL,limits=NULL,legend.text_size=10,layer_shape=
 
     if(isTRUE(addCircles)){
 
-      p<-gg_circles(p,rasterpoints,rst,newcolhabs,pal,fillOpacity,reverse_palette,name,custom_breaks=sort(custom_breaks00),min_radius,max_radius, scale_radius, light,show_legend=T,leg_title=leg_title)}
+      p<-gg_circles(p,rasterpoints,rst,newcolhabs,pal,fillOpacity,reverse_palette,name,custom_breaks=sort(custom_breaks00),min_radius,max_radius, scale_radius, light=light,show_legend=T,leg_title=leg_title)}
 
 
     if(isTRUE(addMinicharts)){
-      p<-gg_pie(p,rst,factor_chart,buffer_zize,fun,min_radius,max_radius,newcolhabs,pal,reverse_palette, fillOpacity,light,leg_title=leg_title)
+      p<-gg_pie(p,rst,factor_chart,buffer_zize,fun,min_radius,max_radius,newcolhabs,pal,reverse_palette, fillOpacity,light,leg_title=leg_title,xlim=xlim)
 
     }
   }
@@ -2828,7 +2865,6 @@ gg_bwaxes<-function(axis_width,x.n.breaks,y.n.breaks,data,base_shape_args,p,laye
   #yb<-round(yb,max(sapply(pretty(yb),decimal_places)))
   #xb<-c(min(xb),xb,max(xb))
   #yb<-c(min(yb),yb,max(yb))
-  print(any_shape(data))
   if(!any_shape(data)){
     #  xb<-c(min(xb),xb,max(xb)+(yh*4))
     # yb<-c(min(yb),yb,max(yb)+(yh*4))

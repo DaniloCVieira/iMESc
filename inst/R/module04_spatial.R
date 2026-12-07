@@ -805,9 +805,11 @@ sptools_tab$ui<-function(id, circles=F, pie=F, radius=F,raster=F,interp=F,  shap
                     )
                   }
                   ,
-                  div(style="padding-left: 25px",
-                      numericInput(ns("down_grade"),"Factor",3)
-                  ),
+                  if(isTRUE(raster)){
+                    div(style="padding-left: 25px",
+                        numericInput(ns("down_grade"),"Factor",3)
+                    )
+                  },
                   if(isTRUE(interp)){
                     div(
                       ll_interp$ui(ns('interp1')),
@@ -1093,8 +1095,23 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
     leaflet_opts1<-sptools_providers$server("sptools_providers")
     args_labels<-sptools_text$server('sptools_text')
     rst<-reactiveVal()
+    # observers of the Base/Layer Shape boxes registered once; the shape arguments are read from the
+    # inputs here: obtained from sptools_shapes$server inside this reactive, they stopped following
+    # the inputs after the second evaluation (colours, widths and on/off were ignored by RUN)
+    isolate(sptools_shapes$server("sptools_shapes",vals))
     get_shapes<-reactive({
-      sptools_shapes$server("sptools_shapes",vals)
+      sh<-function(x) input[[paste0("sptools_shapes-",x)]]
+      shape_args<-function(k) list(
+        fillOpacity=sh(paste0(k,"_fillOpacity")),
+        shape=sh(paste0(k,"_shape")),
+        color=sh(paste0(k,"_color")),
+        weight=sh(paste0(k,"_weight")),
+        stroke=sh(paste0(k,"_stroke")),
+        fill=sh(paste0(k,"_fill")),
+        border_col=sh(paste0(k,"_border_color")),
+        z=sh(paste0(k,"_z"))
+      )
+      list(base_shape_args=shape_args("base"),layer_shape_args=shape_args("layer"))
     })
 
 
@@ -1133,7 +1150,11 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
       if(isTRUE(surface)){
         req(surface_args_saved_maps()$saved_maps)
         p1<-vals$saved_maps[[surface_args_saved_maps()$saved_maps]]
+        req(p1)
         z<- attr(p1,"data_z")
+        # maps without data_z (older savepoints): the raster values; NAs broke get_breaks_input
+        if(is.null(z)&&inherits(p1,"Raster")) z<-raster::values(p1)
+        if(is.numeric(z)) z<-as.numeric(na.omit(z))
       } else{
         req(is.numeric(vals$data_map[,1]))
         z<-na.omit(vals$data_map[,1])}
@@ -1196,12 +1217,14 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
     })
 
     if(pie&!circles){
-      # GGplot pies are not scaled by size (only Leaflet pies are)
-      observe({
-        shinyjs::toggle("radius_box",condition=!input$mode_plot%in%"ggplot")
-      })
+      # Min/Max radius: Leaflet and GGplot pies are both scaled by size
+      # observers registered once; the values read here (from the module inside the reactive they
+      # stopped following the inputs: factor and buffer changes were ignored by RUN)
+      isolate(sptools_pie$server("sptools_pie"))
       pie_reactive<-reactive({
-        sptools_pie$server("sptools_pie")
+        list(addMinicharts=T,
+             factor_chart=input[["sptools_pie-factor_chart"]],
+             buffer_zize=input[["sptools_pie-buffer_zize"]])
       })
       factor_chart<-reactiveVal()
       observeEvent(pie_reactive(),{
@@ -2078,10 +2101,14 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
           div(g_cross_results(attr(vals$g_final_cv,"cv")))
         })
 
+        # the Model Results tab is removed only when it was inserted (console error otherwise)
+        gstat_tab_on<-FALSE
         observeEvent(vals$interp_args$interp_type,{
-          removeTab('mode_plot','tab_gstat')
+          if(isTRUE(gstat_tab_on)) removeTab('mode_plot','tab_gstat')
+          gstat_tab_on<<-FALSE
           if(isTRUE(interp))
             if(!vals$interp_args$interp_type%in%c("idw")){
+              gstat_tab_on<<-TRUE
               shiny::insertTab(
                 "mode_plot",
                 tabPanel("Model Results",value="tab_gstat",
@@ -2229,9 +2256,14 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
 
 
             if(isTRUE(input$down_grade_raster)){
-              rst <- raster::aggregate(rst, fact=input$down_grade)
-
-
+              # aggregate() drops the attributes (coords, shapes, levels...) and the factor table, so
+              # RUN failed silently ("Error :" in the console); factors are aggregated by the mode
+              keep<-setdiff(names(attributes(rst)),c(methods::slotNames(rst),"class"))
+              old<-rst
+              fac<-isTRUE(raster::is.factor(old))
+              rst <- raster::aggregate(old, fact=input$down_grade, fun=if(fac) raster::modal else mean)
+              if(fac) levels(rst)<-raster::levels(old)
+              for(a in keep) attr(rst,a)<-attr(old,a)
             }
             vals$cur_raster<-rst
             rst(rst)
@@ -2304,7 +2336,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
 
 
 
-        })
+        },silent=TRUE)
       })
       observeEvent(input$run_grid,ignoreInit = T,{
         if(!isTRUE(input$ncol_grid>=1)){
@@ -2456,8 +2488,8 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
         if(is.null(args$data)){
           args$data<- args$data_o
         }
-        try({
-
+        # errors were swallowed by try(): RUN then kept the previous map without any message
+        tryCatch({
           p<-do.call(gg_rst, args)
           args$p<-p
           p<-do.call(gg_add_titles,args)
@@ -2469,7 +2501,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
           p<-do.call(gg_add_north,args)
           map_result2(p)
           map_result2_final(map_result2())
-        })
+        },error=function(e){ if(!inherits(e,"shiny.silent.error")) showNotification(paste("The map could not be created:",conditionMessage(e)),type="error",duration=8) })
 
 
 
@@ -2565,17 +2597,26 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
       })
       plotly_installed<-reactiveVal(is_installed("plotly"))
       plot3D_installed<-reactiveVal(is_installed("plot3D"))
+      # read from the inputs (from the module called inside the reactive, the selection stopped
+      # following the picker: after the saved maps changed, the Break values were never drawn)
       surface_args_saved_maps<-reactive({
-
-        surface_saved_maps$server('surf_maps')
+        list(saved_maps=input[["surf_maps-saved_maps"]],
+             saved_maps2=input[["surf_maps-saved_maps2"]])
       })
+      # read from the inputs (same problem as the saved maps above)
       surface_args_addpoints<-reactive({
-
-        surface_add_points$server('surf_addpoints')
+        ap<-c("surf_addpoints","surf_points_datalist","surf_points_z_value","surf_points_z_color",
+              "surf_ap_palette","surf_y.intersp","surf_x.intersp","surf_inset_x","surf_inset_y",
+              "surf_ap_size","surf_z_scale","surf_ap_z_scale_vars","surf_ap_minsize")
+        stats::setNames(lapply(ap,function(x) input[[paste0("surf_addpoints-",x)]]),ap)
       })
+      # observer registered once; the values read here (from the module inside the reactive they
+      # stopped following the inputs, as the shapes)
+      isolate(surface_3d_control$server('surf_control',vals))
       surface_args_3dcontrol<-reactive({
-
-        surface_3d_control$server('surf_control',vals)
+        sc<-function(x) input[[paste0("surf_control-",x)]]
+        list(surf_exp=sc("surf_exp"),surf_theta=sc("surf_theta"),surf_phi=sc("surf_phi"),
+             surf_r=sc("surf_r"),surf_tick=sc("surf_tick"),surf_d=sc("surf_d"))
       })
       observe({
         if(is.null(vals$saved_maps)){
@@ -3095,7 +3136,7 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
         })
         output$stack_layers<-renderUI({
 
-          div(numericInput(ns('stack_layers'),"Nº layers",min(2,length(vals$saved_maps)),min=1, max=length(vals$saved_maps)),
+          div(numericInput(ns('stack_layers'),"N\u00ba layers",min(2,length(vals$saved_maps)),min=1, max=length(vals$saved_maps)),
               numericInput(ns('sep_factor'),"z-expansion",1),
               numericInput(ns('surf_exp'),"surface-expansion",1),
               div(class="switch_box",switchInput(ns("stack_surface"),"Surface",value=F,size="mini",labelWidth="60px")),
@@ -3232,8 +3273,8 @@ sptools_tab$server<-function(id, raster=F, interp=F, pie=F,circles=F,vals,surfac
             addtext=get_surftext(),
             custom_breaks=as.numeric(strsplit(input$custom_breaks,",")[[1]])
           )
-          label_args<-all_ggplot_options_args()
-          label_args<-gg_axes_args()
+          # the title (main, size) was dropped: label_args was replaced by the axes arguments only
+          label_args<-c(gg_title_args()[intersect(names(gg_title_args()),c("main","plot.title_size"))],gg_axes_args())
 
           args<-c(args,label_args)
 
@@ -3441,7 +3482,11 @@ sptools_pie$server_update<-function(id,vals){
 
 
     observe({
-      updatePickerInput(session,'factor_chart',choices=colnames(factors()))
+      # keep the chosen factor while it exists (changing the Variable reset it to the first factor)
+      choices<-colnames(factors())
+      cur<-isolate(input$factor_chart)
+      updatePickerInput(session,'factor_chart',choices=choices,
+                        selected=if(length(cur)==1&&cur%in%choices) cur else choices[1])
     })
 
 
@@ -5056,7 +5101,7 @@ sptools_breaks$ui<-function(id){
   ns<-NS(id)
   div(
     tags$div(
-      numericInput(ns("nbreaks"), span("Nº breaks",tiphelp("approximate number of breaks")),5, width="200px"))
+      numericInput(ns("nbreaks"), span("N\u00ba breaks",tiphelp("approximate number of breaks")),5, width="200px"))
   )
 }
 sptools_breaks$server<-function(id){
@@ -5494,9 +5539,14 @@ surface_saved_maps$ui<-function(id){
 surface_saved_maps$server_update<-function(id,vals){
   moduleServer(id,function(input,output,session){
     observeEvent(vals$saved_maps,{
-      updatePickerInput(session,'saved_maps2',choices=names(vals$saved_maps))
+      # keep the selected maps while they exist, otherwise the first one: without 'selected' the
+      # input kept a map that no longer existed (e.g. after loading a savepoint), so the Break values
+      # were never drawn and RUN did nothing
+      ch<-names(vals$saved_maps)
+      keep<-function(cur) if(length(cur)==1&&cur%in%ch) cur else ch[1]
+      updatePickerInput(session,'saved_maps2',choices=ch,selected=keep(input$saved_maps2))
 
-      updatePickerInput(session,'saved_maps',choices=names(vals$saved_maps))
+      updatePickerInput(session,'saved_maps',choices=ch,selected=keep(input$saved_maps))
     })
 
     observeEvent(input$trash_map,ignoreInit = T,{

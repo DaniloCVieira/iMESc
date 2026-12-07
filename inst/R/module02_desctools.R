@@ -679,7 +679,7 @@ desctools_tab1$ui<-function(id){
                    virtualPicker_unique(ns("varhisto_metric"),NULL,choices=c(
                      'Min.' ,'1st Qu.',"Mean",'Median','3rd Qu.','Max.'
                    ), selected=c('Min.' ,"Mean",'Max.'),multiple = T),
-                   numericInput(ns("varhisto_ps_round"),"Round:", value=2, step=010)
+                   numericInput(ns("varhisto_ps_round"),"Round:", value=2, step=1)
                  )
                ),
                box_caret(
@@ -754,8 +754,8 @@ desctools_tab1$ui<-function(id){
                     choices =    NULL),
                   numericInput(ns('pfac_pastel'),"Fill light:",0.4),
                   textInput(ns('pfac_title'),'Title:',value="Observation Totals by Factor and Level"),
-                  textInput(ns('pfac_xlab'),"lab:",value="Factors"),
-                  textInput(ns('pfac_ylab'),"lab:",value='Number of Observations'),
+                  textInput(ns('pfac_xlab'),"X label:",value="Factors"),
+                  textInput(ns('pfac_ylab'),"Y label:",value='Number of Observations'),
 
 
                 )
@@ -1062,7 +1062,7 @@ desctools_tab1$server<-function(id,vals){
 
 
     observe({
-      shinyjs::toggle('pfac_col_obs', condition=isTRUE(input$pfac_show_levels))
+      shinyjs::toggle('pfac_col_obs', condition=isTRUE(input$pfac_show_obs))
       shinyjs::toggle('pfac_col_lev', condition=isTRUE(input$pfac_show_levels))
     })
 
@@ -1264,12 +1264,12 @@ desctools_tab2$server<-function(id,vals){
         res
 
       })
+      req(!inherits(result,"try-error"))
       if(input$box_facetwrap!="None"){
         result$group<-attr(bbox_x_datalist(),"factors")[rownames(result),input$box_facetwrap]
         attr(result,"group_name")<-input$box_facetwrap
       }
 
-      req(!inherits(result,"try-error"))
       result
 
     })
@@ -1517,9 +1517,9 @@ desctools_tab3$ui<-function(id){
 
                        div(
                          div(
-                           pickerInput_fromtop(inputId=ns("rid_y"),label = "X (factor)",choices =NULL, options=shinyWidgets::pickerOptions(liveSearch =T)),
+                           pickerInput_fromtop(inputId=ns("rid_y"),label = "Factor (y axis)",choices =NULL, options=shinyWidgets::pickerOptions(liveSearch =T)),
 
-                           div(tags$label("Y (numeric)")),
+                           div(tags$label("Variables (x axis)")),
                            div(
                              class="virtual-130",
                              virtualPicker(ns("ridge_variables"),label=NULL,NULL,SelectedText="Variables selected",optionHeight='22px',style="font-size: 12px; ")
@@ -1664,7 +1664,7 @@ desctools_tab3$server<-function(id,vals){
         #args<-readRDS("args_ridges.rds")
         args
 
-      })
+      },silent=TRUE)
       req(!inherits(result,"try-error"))
 
       result
@@ -1967,7 +1967,8 @@ desctools_tab4$server<-function(id,vals){
                    xlab=input$ggpair.xlab,
                    ylab=input$ggpair.ylab,
 
-                   title_corr=input$ggpair.title_corr,
+                   # an empty title would print ": 0.57***" in the panels
+                   title_corr=if(isTRUE(nzchar(input$ggpair.title_corr))) input$ggpair.title_corr else "Corr",
                    # star thresholds used by GGally::ggally_cor (signif_stars)
                    subtitle="*** p< 0.001, ** p< 0.01, * p< 0.05 and . p< 0.1",
                    include.y=include.y,
@@ -2259,9 +2260,10 @@ desctools_tab5$server<-function(id,vals){
 
     output$corr_cutoff<-renderUI({
       req(input$cutoff_hl!="all")
-      if(is.null(vals$cor_cutoff)){vals$cor_cutoff<-0.9}
+      # isolate: the box must not be re-created at each change of its own value
+      cutoff<-isolate(vals$cor_cutoff); if(is.null(cutoff)) cutoff<-0.9
       div(
-        inline(numericInput(ns("cor_cutoff"),"Cutoff",value = vals$cor_cutoff,min = 0.1,max = 1,step = .1)),
+        inline(numericInput(ns("cor_cutoff"),"Cutoff",value = cutoff,min = 0.1,max = 1,step = .1)),
 
 
 
@@ -2314,9 +2316,13 @@ desctools_tab5$server<-function(id,vals){
                         choicesOpt = list(content = vals$colors_img$img),selected=selected)
     })
     observeEvent(ignoreInit = T,input$corr_down_results,{
-      vals$hand_down<-"Corr result"
+      # the correlation matrix on screen (method, NA handling and cutoff filter applied);
+      # vals$corr_results ("Corr result") was never filled, so the file came out empty
+      vals$hand_down<-"generic"
       module_ui_downcenter("downcenter")
-      mod_downcenter<-callModule(module_server_downcenter, "downcenter",  vals=vals)
+      data<-data.frame(get_corrdata(),check.names=FALSE)
+      name<-paste0(input$data_descX,"-",input$cor_method,"-correlations")
+      mod_downcenter<-callModule(module_server_downcenter, "downcenter",  vals=vals,data=data,name=name)
 
     })
     observeEvent(ignoreInit = T,input$corr_downp,{
@@ -2976,20 +2982,34 @@ desctools_tab6$server<-function(id,vals){
 
     observeEvent(input$run_mds,{
       req(input$mds_distance)
-
-      validate(need(!anyNA(getdata_descX()), "This functionality does not support missing values; Please use the transformation tool to the handle missing values."))
+      # validate() inside an observer shows nothing: the messages go to notifications
+      if(anyNA(getdata_descX())){
+        showNotification("MDS does not support missing values: handle them first (Pre-processing > Data imputation or Filter observations).",type="error",duration=8)
+        return()
+      }
+      # metaMDS on 2400 observations (FZA) took more than 20 minutes
+      if(nrow(getdata_descX())>1000){
+        showNotification(paste0("MDS of ",nrow(getdata_descX())," observations: this can take many minutes."),type="warning",duration=10)
+      }
       withProgress(message="Running...",
                    min=NA,max=NA,{
-                     mds<-try(vegan::metaMDS(getdata_descX(), distance = input$mds_distance))
+                     mds<-try(vegan::metaMDS(getdata_descX(), distance = input$mds_distance),silent=TRUE)
                    })
       if(!inherits(mds,"try-error")){
-        vals$mds<-mds}
+        vals$mds<-mds
+      } else {
+        showNotification(paste("MDS could not be computed:",attr(mds,"condition")$message),type="error",duration=8)
+      }
     })
 
     observeEvent(ignoreInit = T,input$down_mds_results,{
-      vals$hand_down<-"mds result"
+      # the table on screen (scores or envfit); "mds result" had no entry in the download center
+      res<-vals$mmds_summaryvals$mds_results
+      req(res)
+      vals$hand_down<-"generic"
       module_ui_downcenter("downcenter")
-      mod_downcenter<-callModule(module_server_downcenter, "downcenter",  vals=vals)
+      name<-paste0(input$data_descX,"-MDS-",input$show_mds_results)
+      mod_downcenter<-callModule(module_server_downcenter, "downcenter",  vals=vals,data=data.frame(res,check.names=FALSE),name=name)
 
     })
 
@@ -3015,7 +3035,10 @@ desctools_tab7$ui<-function(id){
                      div(
                        div(class="setup_box picker-flex picker-before-x",
 
-                           pickerInput_fromtop(ns("data_descX"),span("Datalist:",tiphelp("Datalist with the numeric variables of the PCA")),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T)))))),
+                           pickerInput_fromtop(ns("data_descX"),span("Datalist:",tiphelp("Datalist with the numeric variables of the PCA")),choices = NULL, options=shinyWidgets::pickerOptions(liveSearch =T)),
+                           div(style="display: flex; gap: 15px; padding-left: 15px; align-items: center",
+                               checkboxInput(ns("pca_center"),span("Center",tiphelp("Subtract the mean of each variable (prcomp center). Recommended: without it, PC1 mostly reflects the variable means.")),value=TRUE),
+                               checkboxInput(ns("pca_scale"),span("Scale",tiphelp("Divide each variable by its standard deviation (prcomp scale., PCA on the correlation matrix). Uncheck only when all variables share the same unit and their variances should count.")),value=TRUE)))))),
     div(
       column(4,class="mp0",style="height:  calc(100vh - 200px);overflow: auto",
              id=ns("options_plot"),
@@ -3172,7 +3195,7 @@ desctools_tab7$server<-function(id,vals){
       desc_help(
         "PCA (principal component analysis)",
         p("PCA replaces the variables by new, uncorrelated axes (principal components), ordered by how much of the variation of the data they capture. PC1 is the direction along which the observations differ most, PC2 the next one, and so on; the first two or three usually summarise the main gradients. PCA suits continuous variables (e.g. environmental) with roughly linear relationships; for species abundances, transform them first (e.g. Hellinger)."),
-        p(strong("Prepare the data: "),"this PCA uses the data as they are (prcomp with center = FALSE and scale = FALSE). Center the variables in Pre-processing > Transformations (Scale, with Center), and also scale them when they have different units; otherwise PC1 reflects the means or the variables with the largest values."),
+        p(strong("Center and Scale "),"(Setup box, both checked by default) are the center and scale. arguments of prcomp. Center subtracts the mean of each variable; without it, PC1 mostly reflects the variable means. Scale divides each variable by its standard deviation, so that all variables count equally (PCA on the correlation matrix); uncheck it only when all variables share the same unit and their variances should count (PCA on the covariance matrix)."),
         h4("Reading the results"),
         tags$ul(
           tags$li(strong("Importance: "),"the proportion (and cumulative proportion) of the variance captured by each component."),
@@ -3377,13 +3400,14 @@ desctools_tab7$server<-function(id,vals){
 
     }
 
-    # PCA runs on the data as they are (center=FALSE): the user centers them in Pre-processing.
-    # Shown under RUN when the column means are not zero; with NA the NA message is shown instead.
+    # Center and Scale are checked by default; the warning is shown when Center is unchecked
+    # and the column means are not zero; with NA the NA message is shown instead.
     output$pca_warning<-renderUI({
       data<-getdata_descX()
       req(!anyNA(data))
+      if(isTRUE(input$pca_center)) return(NULL)
       if(isTRUE(is_centered(data))) return(NULL)
-      p(icon("fas fa-exclamation-triangle"),"The data are not centered (column means are not zero). This PCA does not center the data, so PC1 mostly reflects the variable means instead of the variation among observations. Center them in Pre-processing > Transformations (Scale, with Center) and select the new Datalist.",
+      p(icon("fas fa-exclamation-triangle"),"Center is unchecked and the data are not centered (column means are not zero): PC1 mostly reflects the variable means instead of the variation among observations.",
         style="color: #8a6d3b; padding: 5px 10px 0 10px; font-size: 12px")
     })
     output$pca_btn<-renderUI({
@@ -3424,6 +3448,11 @@ desctools_tab7$server<-function(id,vals){
     })
 
 
+    observeEvent(list(input$pca_center,input$pca_scale),ignoreInit=TRUE,{
+      req(!is.null(pca_model()))
+      runval$pca<-"save_changes_nice"
+    })
+
     observeEvent(getdata_descX(),{
       # only flags the RUN button: the plot of the previous model is not rebuilt here
       req(!is.null(pca_model()))
@@ -3459,7 +3488,7 @@ desctools_tab7$server<-function(id,vals){
         showNotification(pca_na_msg,type="warning",duration=10)
         return()
       }
-      pca<-try(prcomp(data, center=F, scale=F),silent=TRUE)
+      pca<-try(prcomp(data, center=isTRUE(input$pca_center), scale.=isTRUE(input$pca_scale)),silent=TRUE)
       if(inherits(pca,"try-error")){
         showNotification(paste("PCA failed:",conditionMessage(attr(pca,"condition"))),type="error",duration=10)
         return()
@@ -3666,7 +3695,7 @@ desctools_tab8$ui<-function(id,method="rda"){
            ns("box_8g"),title="Options",
            color="#c3cc74ff",
            div(
-             pickerInput_fromtop(ns("disp_rda_summ"),"Results:",choices=c('Importance (unconstrained)',"Importance (constrained)",'Variable scores','Observation scores','Linear constraints','Biplot')),
+             pickerInput_fromtop(ns("disp_rda_summ"),"Results:",choices=c("Importance (all axes)"='Importance (unconstrained)',"Importance (constrained axes)"="Importance (constrained)",'Variable scores','Observation scores','Linear constraints','Biplot')),
              numericInput(ns("rda_axes"),"Axes", value=2)
 
 
@@ -3784,7 +3813,6 @@ desctools_tab8$server<-function(id,vals,method="rda"){
     box_caret_server("box_8h")
     observeEvent(input$save_bug,{
       saveRDS(reactiveValuesToList(input),"input.rds")
-      print("saved input")
     })
     ns<-session$ns
     runval<-reactiveValues(rda="save_changes_nice")
@@ -3854,8 +3882,6 @@ desctools_tab8$server<-function(id,vals,method="rda"){
       req(input$rda_X)
       req(input$rda_Y)
 
-      print(paste0("X",input$rda_X))
-      print(paste0("Y",input$rda_Y))
 
       m<-cur_method()
       model<-try({
@@ -4474,7 +4500,7 @@ desctools_tab9$ui<-function(id){
                          div(
 
                            div(
-                             pickerInput_fromtop(ns("disegrda_sp_summ"),"Results:",choices=c('Summary stats','Importance (unconstrained)',"Importance (constrained)",'Variable scores','Observation scores','Linear constraints','Biplot'))),
+                             pickerInput_fromtop(ns("disegrda_sp_summ"),"Results:",choices=c('Summary stats',"Importance (all axes)"='Importance (unconstrained)',"Importance (constrained axes)"="Importance (constrained)",'Variable scores','Observation scores','Linear constraints','Biplot'))),
                            numericInput(ns("segrda_axes"),"Axes", value=2),
 
                            div(tiphelp_icon(downloadLink(ns('downmodel_segrda'),span("Download model"), style="button_active"),"Download model as .rds file"))
@@ -5048,7 +5074,7 @@ desctools_tab9$server<-function(id,vals){
         vals$dp_smw<-res
         vals$dp_smw
 
-      })
+      },silent=TRUE)
     })
     getDP<-reactive({
       req(length(input$dp_BPs)>0)
@@ -5146,19 +5172,26 @@ desctools_tab9$server<-function(id,vals){
     })
     segrda_summary<-reactive({
       req(input$disegrda_sp_summ)
-      res<-summary(vals$segrda_model$rda.pw)
+      m<-vals$segrda_model$rda.pw
+      axes<-max(1,input$segrda_axes%||%2)
+      # scores are taken with vegan::scores (vegan >= 2.7 no longer returns them in summary(), and
+      # the four score tables came out empty), as in the RDA tab
+      sc<-function(display){
+        n<-if(display%in%c("species","sites")) m$CCA$rank+m$CA$rank else m$CCA$rank
+        vegan::scores(m,choices=seq_len(max(1,min(axes,n))),display=display)
+      }
       res<-switch(input$disegrda_sp_summ,
                   "Summary stats"= vals$segrda_model$summ,
-                  "Variable scores"=res$species,
-                  "Observation scores"=res$sites,
-                  "Linear constraints"=res$constraints,
-                  "Biplot"=res$biplot,
+                  "Variable scores"=sc("species"),
+                  "Observation scores"=sc("sites"),
+                  "Linear constraints"=sc("lc"),
+                  "Biplot"=sc("bp"),
 
-                  "Importance (unconstrained)"=res$cont$importance,
-                  "Importance (constrained)"=res$concont$importance
+                  "Importance (unconstrained)"=summary(m)$cont$importance,
+                  "Importance (constrained)"=summary(m)$concont$importance
 
       )
-      vals$segrda_summary<-res[,1:input$segrda_axes]
+      vals$segrda_summary<-if(identical(input$disegrda_sp_summ,"Summary stats")) res else res[,seq_len(min(axes,ncol(res))),drop=FALSE]
       vals$segrda_summary
 
     })
@@ -6672,6 +6705,8 @@ desctools_tab10$server<-function(id,vals){
       callModule(module_server_figs,"downfigs",vals=vals,generic=temporal_plot(),message="Temporal descriptive plot",name_c=paste0("temporal_descriptives_",input$analysis%||%"series"),datalist_name=attr(data_x(),"datalist"))
     })
     observeEvent(input$downcenter_temporal_desc,ignoreInit=TRUE,{
+      # "generic": without it the download center used the previous hand_down and wrote an empty file
+      vals$hand_down<-"generic"
       module_ui_downcenter("downcenter")
       callModule(module_server_downcenter,"downcenter",vals=vals,message="Download temporal descriptive table",data=table_result(),name=paste0("temporal_descriptives_",input$analysis%||%"series"))
     })

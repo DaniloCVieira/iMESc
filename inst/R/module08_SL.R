@@ -484,21 +484,34 @@ sl_model_setup$server<-function(id,vals=NULL){
       }
 
     })
-    # Datalist X to which the current column selection belongs
-    filter_owner<-reactiveVal(NULL)
-    observeEvent(input$filter,{
-      filter_owner(isolate(input$data_x))
+    # Columns chosen by the user for each Datalist X (NULL = all columns). Only changes made
+    # in the picker are stored: data_x() also changes when a model is trained or saved in the
+    # Datalist X (vals$saved_data), and that must not reset the selection
+    filter_cols<-reactiveVal(list())
+    observeEvent(input$filter,ignoreNULL=FALSE,ignoreInit=TRUE,{
+      dx<-isolate(input$data_x)
+      req(isTRUE(dx%in%names(vals$saved_data)))
+      cols<-colnames(isolate(data_x()))
+      sel<-input$filter
+      # columns left from another Datalist X (picker not rendered again yet) are not stored
+      req(all(sel%in%cols))
+      if(length(sel)==0||setequal(sel,cols)) sel<-NULL
+      fc<-isolate(filter_cols())
+      fc[dx]<-list(sel)
+      filter_cols(fc)
+    })
+    # columns of the Datalist X used as predictors: the ones chosen for it that still exist,
+    # otherwise all columns
+    sel_cols<-reactive({
+      cols<-colnames(data_x())
+      sel<-intersect(filter_cols()[[input$data_x]],cols)
+      if(length(sel)==0) sel<-cols
+      req(length(sel)>0)
+      sel
     })
     output$filter_var<-renderUI({
       cols<-colnames(data_x())
-      # the Datalist X also changes when a model is saved in it: the columns chosen by the
-      # user are kept; another Datalist X starts with all its columns
-      selected<-cols
-      prev<-isolate(input$filter)
-      if(length(prev)>0&&identical(isolate(filter_owner()),input$data_x)){
-        kept<-intersect(prev,cols)
-        if(length(kept)>0) selected<-kept
-      }
+      selected<-isolate(sel_cols())
       div(class="picker_open",
           shinyWidgets::virtualSelectInput(
             inputId = session$ns("filter"),
@@ -529,12 +542,7 @@ sl_model_setup$server<-function(id,vals=NULL){
     observe({
       res<-try({
         data<-data_x()
-        filter<-colnames(data)
-        if(length(input$filter)>0){
-          filter<-input$filter
-        }
-        req(filter%in%colnames(data))
-        data[,filter,drop=F]
+        data[,sel_cols(),drop=F]
       }, silent=T)
       req(!inherits(res,"try-error"))
 
@@ -545,29 +553,15 @@ sl_model_setup$server<-function(id,vals=NULL){
 
 
       data<-data_x()
-      filter<-colnames(data)
-      if(length(input$filter)>0){
-        filter<-input$filter
-      }
       data<-data[get_partition()$train,,drop=F]
-      # columns chosen for another Datalist: only those that exist here (req() passes a partly TRUE vector)
-      filter<-intersect(filter,colnames(data))
-      req(length(filter)>0)
-      data<-data[,filter,drop=F]
+      data<-data[,sel_cols(),drop=F]
       data
     })
     x_test<-reactive({
 
       data<-data_x()
-      filter<-colnames(data)
-      if(length(input$filter)>0){
-        filter<-input$filter
-      }
       data<-data[get_partition()$test,,drop=F]
-      # columns chosen for another Datalist: only those that exist here (req() passes a partly TRUE vector)
-      filter<-intersect(filter,colnames(data))
-      req(length(filter)>0)
-      data<-data[,filter,drop=F]
+      data<-data[,sel_cols(),drop=F]
       data
     })
     y_train<-reactive({
@@ -724,11 +718,7 @@ sl_model_setup$server<-function(id,vals=NULL){
     setup_issues<-reactive({
       req(input$var_y)
       x<-data_x()
-      filter<-colnames(x)
-      if(length(input$filter)>0){
-        filter<-intersect(input$filter,colnames(x))
-      }
-      x<-x[,filter,drop=FALSE]
+      x<-x[,sel_cols(),drop=FALSE]
       part<-get_partition()
       y<-get_data_y()
       req(input$var_y%in%colnames(y))
@@ -747,17 +737,6 @@ sl_model_setup$server<-function(id,vals=NULL){
     })
     output$setup_check<-renderUI({
       sl_setup_issues_ui(vals$sl_setup_issues)
-    })
-    observeEvent(data_x(),{
-      choices<-colnames(data_x())
-      #selected<-get_all_selected_from_choices(vals$cur_filter_model,choices)
-      selected=choices
-
-      shinyWidgets::updateVirtualSelect(
-        "filter",
-        choices=choices,
-        selected=selected
-      )
     })
 
 

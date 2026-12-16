@@ -81,9 +81,39 @@ gausspr_predict_blocks<-function(modelFit,newdata,submodels=NULL){
   if(is.factor(out[[1]])) factor(unlist(lapply(out,as.character),use.names=FALSE),levels=levels(out[[1]])) else unlist(out,use.names=FALSE)
 }
 SL_models$gaussprRadial$predict<-gausspr_predict_blocks
+# models added after SL_models.rds was built, read from caret's model library: lda (MASS) and gam (mgcv),
+# both recommended packages distributed with R
+sl_add_caret_model<-function(SL_models,method,fun,help){
+  if(method%in%SL_models$models) return(SL_models)
+  info<-tryCatch(caret::getModelInfo(method,regex=FALSE)[[1]],error=function(e) NULL)
+  if(is.null(info)) return(SL_models)
+  lab<-paste0(method," - ",info$label)
+  SL_models$model_fits[[method]]<-deparse(info$fit)
+  SL_models$model_grid[[method]]<-info$grid
+  SL_models$model_labels[method]<-info$label
+  SL_models$model_labels2<-c(SL_models$model_labels2,lab)
+  SL_models$model_labels3<-c(SL_models$model_labels3,lab)
+  SL_models$model_library[[method]]<-info$library
+  SL_models$model_parameters[[method]]<-info$parameters
+  SL_models$model_tags[[method]]<-info$tags
+  SL_models$model_varImp[method]<-list(info$varImp)
+  SL_models$models<-c(SL_models$models,stats::setNames(method,lab))
+  SL_models$newmodels<-c(SL_models$newmodels,method)
+  SL_models$train_functions[[method]]<-fun
+  SL_models$train_functions2[[method]]<-help
+  SL_models
+}
+SL_models<-sl_add_caret_model(SL_models,"lda","MASS::lda",list(package="MASS",topic="lda"))
+SL_models<-sl_add_caret_model(SL_models,"gam","mgcv::gam",list(package="mgcv",topic="gam"))
+# caret's gam importance is -log10(p-value): p-values that underflow to 0 give Inf and NaN after scaling, so
+# gam uses the model-independent importance (2.4.1) and the permutation importance (2.4.2)
+SL_models$model_varImp["gam"]<-list(NULL)
 sl_tips<-readRDS("inst/www/sl_tips.rds")
 sl_formals<-readRDS("inst/www/sl_formals.rds")
 sl_ctl_formals<-readRDS("inst/www/sl_ctl_formals.rds")
+# lda and gam: no extra arguments (gam tunes select and method)
+for(.m in c("lda","gam")) if(is.null(sl_formals[[.m]])) sl_formals[[.m]]<-stats::setNames(list(),character(0))
+rm(.m)
 #sl_tips<-sl_tips2
 
 # Date of the last commit on GitHub, shown in the footer.
@@ -306,6 +336,3 @@ ns_model_trash<-NS("dlm_model_trash")
 ns_feature_trash<-NS("dlm_feature_trash")
 ns_attr_down<-NS("dlm_attr_down")
 ns_feature_down<-NS("dlm_feat_down")
-
-
-

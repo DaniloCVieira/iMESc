@@ -6095,7 +6095,7 @@ desctools_tab10$ui<-function(id){
             pickerInput_fromtop(
               ns("analysis"),
               help_label("analysis_help","Analysis"),
-              choices=c("Time series"="series","Period summary"="period","Autocorrelation"="acf","Cross-correlation"="ccf","Trend"="trend","Decomposition"="decomp","Change"="change"),
+              choices=c("Time series"="series","Period summary"="period","Autocorrelation"="acf","Periodogram"="spec","Cross-correlation"="ccf","Trend"="trend","Decomposition"="decomp","Change"="change"),
               selected="series"
             ),
             conditionalPanel(
@@ -6127,6 +6127,11 @@ desctools_tab10$ui<-function(id){
             conditionalPanel(
               condition=sprintf("input['%s'] == 'acf'", ns("analysis")),
               numericInput(ns("acf_lag"),tiphelp5("Max lag","Maximum lag used by the autocorrelation function."),value=12,min=1,step=1)
+            ),
+            conditionalPanel(
+              condition=sprintf("input['%s'] == 'spec'", ns("analysis")),
+              numericInput(ns("spec_span"),tiphelp5("Smoothing span","Number of neighbouring frequencies averaged by a modified Daniell kernel. 0: raw periodogram. Use an odd integer (3, 5, 7): even values are raised to the next odd one. Larger spans reduce the noise but blur nearby peaks: in short series (few cycles), spans above 3 can flatten a peak over the neighbouring periods."),value=0,min=0,step=1),
+              checkboxInput(ns("spec_log"),tiphelp5("Log scale","Spectrum on a log10 axis, so that weak cycles remain visible next to a dominant one."),value=TRUE)
             ),
             conditionalPanel(
               condition=sprintf("input['%s'] == 'ccf'", ns("analysis")),
@@ -6215,6 +6220,7 @@ desctools_tab10$server<-function(id,vals){
             p(strong("Time series"), " shows the observed trajectory."),
             p(strong("Period summary"), " compares distributions by month, year, or season."),
             p(strong("Autocorrelation"), " checks whether values remain similar across time lags."),
+            p(strong("Periodogram"), " finds the dominant cycles of a regular series (e.g. the annual cycle)."),
             p(strong("Trend"), " estimates the overall increase or decrease (linear fit and Mann-Kendall / Sen), optionally without the seasonal cycle."),
             p(strong("Decomposition"), " separates a regular series into trend, seasonal cycle and remainder."),
             p(strong("Change"), " shows step-to-step differences.")
@@ -6227,7 +6233,8 @@ desctools_tab10$server<-function(id,vals){
         p(strong("Time series:"), " a direct plot of values through time. Use it to see peaks, dips, cycles, gaps, and broad changes."),
         p(strong("Period summary:"), " groups observations by calendar periods such as month, year, or season. It is useful for seasonal comparisons."),
         p(strong("Autocorrelation:"), " measures whether observations separated by a lag are similar. High positive autocorrelation means nearby time steps tend to have similar values."),
-        p(strong("Cross-correlation:"), " the correlation between each selected variable and a Reference variable shifted by a lag (stats::ccf), using the means per time step. A peak at a positive lag k means the reference leads: the variable at time t + k follows the reference at time t (e.g. chlorophyll responding to river discharge k months later); a peak at a negative lag means the variable leads. The dashed lines are approximate 95% limits for independent series (±1.96/√n). Autocorrelated series, especially with a shared seasonal cycle, produce broad peaks beyond these limits even without a causal link: compare with the Autocorrelation of each series, and treat the lag of the peak as a hypothesis, not as proof. Time steps must be regular."),
+        p(strong("Periodogram:"), " decomposes the variance of the series of means per time step into cycles of different periods (stats::spec.pgram). A peak shows a cycle that accounts for much of the variance: a peak at period 12 in monthly data is the annual cycle, at period 6 a semi-annual one. The X axis gives the period in time steps (1/frequency); the table also gives the frequency, in cycles per time step. The raw periodogram is noisy (each value has only two degrees of freedom), so isolated spikes are common: a Smoothing span (modified Daniell kernel, odd integer such as 3 or 5) averages neighbouring frequencies, reducing this variance at the cost of resolution. A trend inflates the lowest frequencies (long periods), so each series is linearly detrended (and tapered at the ends) before the computation. It needs regular time steps without gaps, and enough cycles: a period should repeat at least 2-3 times in the series before it is trusted, so peaks at periods longer than a third of the series are better read as trend or low-frequency variability."),
+        p(strong("Cross-correlation:"), " the correlation between each selected variable and a Reference variable shifted by a lag (stats::ccf), using the means per time step. A peak at a positive lag k means the reference leads: the variable at time t + k follows the reference at time t (e.g. chlorophyll responding to river discharge k months later); a peak at a negative lag means the variable leads. The dashed lines are approximate 95% limits for independent series (\u00b11.96/\u221an). Autocorrelated series, especially with a shared seasonal cycle, produce broad peaks beyond these limits even without a causal link: compare with the Autocorrelation of each series, and treat the lag of the peak as a hypothesis, not as proof. Time steps must be regular."),
         p(strong("Trend:"), " fits a straight line through time (OLS) and the non-parametric Mann-Kendall test with the Sen slope (median of all pairwise slopes, robust to outliers). Consecutive time steps are rarely independent: the table gives the lag-1 autocorrelation of the residuals and a p-value computed with the effective number of independent time steps (P_value_adj). With a seasonal cycle, choose Remove seasonal cycle to fit the trend on anomalies."),
         p(strong("Decomposition:"), " STL (Seasonal-Trend decomposition by Loess) of the series of means per time step into Trend + Seasonal + Remainder. The strengths (0-1) compare the variance of the remainder with that of trend + remainder and seasonal + remainder. It needs regular time steps without gaps, covering at least two cycles."),
         p(strong("Change:"), " calculates the difference from one ordered time step to the next. It helps identify abrupt increases or decreases.")
@@ -6461,6 +6468,17 @@ desctools_tab10$server<-function(id,vals){
         r<-tryCatch(decomp_results(),error=function(e) NULL)
         if(!is.null(r)&&length(r$notes)) notes<-c(notes,paste0("Not decomposed: ",paste(r$notes,collapse=" ")))
       }
+      if(analysis=="spec"){
+        r<-tryCatch(spec_results(),error=function(e) NULL)
+        if(!is.null(r)){
+          pk<-spec_peaks(r$tab)
+          lab<-paste0(pk$Variable,if(length(unique(r$tab$Group))>1) paste0(", ",pk$Group) else "")
+          notes<-c(notes,paste0("Strongest peak: ",paste0("period ",formatC(pk$Period,format="f",digits=1)," time steps (",lab,")",collapse="; "),"."),
+                   paste0(if(spec_span()>0) paste0("Smoothed (span ",spec_span(),")") else "Raw periodogram","; series linearly detrended; dashed line: strongest peak."))
+          if(any(pk$Period>pk$n/3)) notes<-c(notes,"A peak longer than a third of the series repeats less than 3 times: read it as trend or low-frequency variability, not as a cycle.")
+          if(length(r$notes)) notes<-c(notes,paste0("Not computed: ",paste(r$notes,collapse=" ")))
+        }
+      }
       if(analysis=="ccf"){
         cc<-tryCatch(ccf_table(),error=function(e) NULL)
         if(!is.null(cc)){
@@ -6485,6 +6503,45 @@ desctools_tab10$server<-function(id,vals){
       })
       do.call(rbind,res)
     })
+    # periodogram of the series of means per time step (each variable and group): needs regular
+    # time steps without gaps (no filling); span 0 = raw periodogram, otherwise an odd integer
+    spec_span<-reactive({
+      k<-suppressWarnings(as.integer(round(input$spec_span%||%0)))
+      if(length(k)!=1||is.na(k)||k<2) return(0L)
+      if(k%%2==0) k<-k+1L
+      k
+    })
+    spec_results<-reactive({
+      df<-aggregate_series(temporal_df())
+      k<-spec_span()
+      keys<-split(df,list(df$variable,df$group),drop=TRUE)
+      res<-lapply(keys,function(x){
+        lab<-paste0(x$variable[1],if(!identical(as.character(x$group[1]),"All")) paste0(" (",x$group[1],")") else "")
+        y<-x$value
+        n<-length(y)
+        if(n<8) return(list(note=paste0(lab,": fewer than 8 time steps.")))
+        dif<-diff(x$time_num)
+        step<-stats::median(dif)
+        if(!isTRUE(step>0)||any(dif>1.5*step)||any(dif<0.5*step)) return(list(note=paste0(lab,": irregular time steps or gaps (missing time steps).")))
+        if(k>0&&k>=n/2) return(list(note=paste0(lab,": Smoothing span too large for ",n," time steps.")))
+        sp<-tryCatch(stats::spec.pgram(y,spans=if(k>0) c(k) else NULL,detrend=TRUE,fast=FALSE,plot=FALSE),error=function(e) conditionMessage(e))
+        if(is.character(sp)) return(list(note=paste0(lab,": ",sp)))
+        list(tab=data.frame(Variable=as.character(x$variable[1]),Group=as.character(x$group[1]),Frequency=as.numeric(sp$freq),Period=1/as.numeric(sp$freq),Spectrum=as.numeric(sp$spec),n=n))
+      })
+      notes<-unlist(lapply(res,`[[`,"note"))
+      ok<-Filter(function(r) is.null(r$note),res)
+      validate(need(length(ok)>0,paste0("Periodogram not possible. ",paste(notes,collapse=" ")," Each series (mean per time step) needs regular time steps without gaps (missing steps are not filled), at least 8 of them, and a Smoothing span smaller than half its length.")))
+      tab<-do.call(rbind,lapply(ok,`[[`,"tab"))
+      rownames(tab)<-NULL
+      list(tab=tab,notes=notes)
+    })
+    # strongest peak of each variable/group, in the order of the table
+    spec_peaks<-function(tab){
+      key<-factor(paste(tab$Variable,tab$Group,sep="\r"),levels=unique(paste(tab$Variable,tab$Group,sep="\r")))
+      pk<-do.call(rbind,lapply(split(tab,key),function(x) x[which.max(x$Spectrum),,drop=FALSE]))
+      rownames(pk)<-NULL
+      pk
+    }
     output$ccf_ref_ui<-renderUI({
       choices<-numeric_vars()
       sel<-get_selected_from_choices(isolate(input$ccf_ref),choices)
@@ -6537,6 +6594,7 @@ desctools_tab10$server<-function(id,vals){
       if(analysis=="trend") return(trend_table())
       if(analysis=="decomp") return(decomp_results()$tab)
       if(analysis=="acf") return(acf_table())
+      if(analysis=="spec") return(spec_results()$tab)
       if(analysis=="ccf") return(ccf_table())
       if(analysis=="change") return(change_table())
       series_summary()
@@ -6628,6 +6686,25 @@ desctools_tab10$server<-function(id,vals){
         vals$temporal_desc_plot<-p
         return(p)
       }
+      if(analysis=="spec"){
+        tab<-spec_results()$tab
+        tab$variable<-factor(tab$Variable,levels=vars)
+        pk<-spec_peaks(tab)
+        br<-c(2,3,4,6,12,24,48,120,240,480,1200,2400,4800)
+        br<-br[br>=min(tab$Period)&br<=max(tab$Period)]
+        k<-spec_span()
+        p<-ggplot(tab,aes(x=Period,y=Spectrum,color=Group,group=interaction(Variable,Group)))+
+          geom_vline(data=pk,aes(xintercept=Period,color=Group),linetype=2,show.legend=FALSE)+
+          geom_line(linewidth=input$line_width%||%.7)+
+          geom_point(size=input$point_size%||%2)+
+          scale_x_log10(breaks=br)+
+          labs(x="Period (time steps, log scale)",y=if(isTRUE(input$spec_log)) "Spectrum (log scale)" else "Spectrum",
+               title=paste0("Periodogram",if(k>0) paste0(" (smoothed, span ",k,")") else ""),color=color_lab)+color_scale
+        if(isTRUE(input$spec_log)) p<-p+scale_y_log10(labels=function(b) formatC(b,format="g"))
+        p<-finish_plot(p,levels(droplevels(tab$variable)))
+        vals$temporal_desc_plot<-p
+        return(p)
+      }
       if(analysis=="ccf"){
         cc<-ccf_table()
         cc$variable<-factor(cc$Variable,levels=vars)
@@ -6697,6 +6774,10 @@ desctools_tab10$server<-function(id,vals){
       # renderTable prints Date/POSIXct columns as numbers (days since 1970): show them as text
       tab<-table_result()
       for(i in seq_along(tab)) if(inherits(tab[[i]],c("Date","POSIXt"))) tab[[i]]<-as.character(tab[[i]])
+      if(identical(input$analysis,"spec")){
+        tab$Frequency<-formatC(tab$Frequency,format="f",digits=4)
+        tab$Spectrum<-formatC(tab$Spectrum,format="g",digits=4)
+      }
       tab
     },striped=TRUE,bordered=TRUE,spacing="xs")
     observeEvent(input$downp_temporal_desc,ignoreInit=TRUE,{

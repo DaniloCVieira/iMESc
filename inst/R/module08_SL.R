@@ -967,7 +967,7 @@ caret_model$server<-function(id,vals){
       # Agrupamento dos modelos
       grupos <- list(
         "Tree-based" = c("rf","gbm", "cforest", "rpart", "evtree"),
-        "Miscellaneous Methods" = c("nb", "knn","xyf", "glm"),
+        "Miscellaneous Methods" = c("nb", "knn","xyf", "glm", "lda", "gam"),
         "Kernel" = c("gaussprRadial", "svmLinear", "svmRadial", "svmRadialCost"),
 
         "Neural network" = c("dnn", "avNNet", "nnet", "pcaNNet", "monmlp", "mlpML"),
@@ -8160,6 +8160,167 @@ pd$server<-function(id,model,vals){
 
   })
 }
+# LDA (caret method "lda"): the training observations projected on the linear discriminants (LD scores).
+# Each axis is labelled with its share of the between-class separation (proportion of trace); with two
+# classes there is a single axis, shown as one density per class.
+lda_scores<-function(m){
+  fm<-m$finalModel
+  X<-getdata_model(m)
+  if(!is.null(m$preProcess)) X<-stats::predict(m$preProcess,X)
+  X<-as.data.frame(X)[,colnames(fm$means),drop=FALSE]
+  sc<-stats::predict(fm,newdata=X)$x
+  prop<-fm$svd^2/sum(fm$svd^2)
+  lab<-paste0(colnames(sc)," (",sprintf("%.1f",100*prop),"%)")
+  names(lab)<-colnames(sc)
+  list(scores=sc,X=X,class=factor(m$trainingData$.outcome,levels=m$levels),labels=lab)
+}
+msp_lda<-list()
+msp_lda$ui<-function(id,model){
+  req(inherits(model$finalModel,"lda"))
+  ns<-NS(id)
+  lds<-colnames(model$finalModel$scaling)
+  two_axes<-length(lds)>1
+  div(
+    column(4,class='mp0',
+           box_caret(ns("msp_lda_a"),
+                     title="Analysis options",
+                     color="#c3cc74ff",
+                     div(
+                       if(two_axes) div(
+                         pickerInput_fromtop(ns("lda_x"),span("X axis",tiphelp("Linear discriminant on the horizontal axis. LD1 separates the classes best, LD2 next, and so on; the percentage is the share of the between-class separation explained by the axis (proportion of trace).")),lds,selected=lds[1],
+                                             options=shinyWidgets::pickerOptions(windowPadding="top")),
+                         pickerInput_fromtop(ns("lda_y"),"Y axis",lds,selected=lds[2],
+                                             options=shinyWidgets::pickerOptions(windowPadding="top")),
+                         checkboxInput(ns("lda_ellipse"),span("95% ellipses",tiphelp("Normal-theory 95% ellipse of each class. LDA assumes the classes share one covariance matrix, so similar shapes and sizes support the assumption.")),TRUE),
+                         checkboxInput(ns("lda_centroids"),span("Class centroids",tiphelp("Mean of each class on the two axes (diamonds).")),TRUE),
+                         checkboxInput(ns("lda_arrows"),span("Predictor arrows",tiphelp("Correlation of each predictor with the two discriminant axes (structure correlations), scaled to the plot. Long arrows mark the predictors that drive the separation shown.")),FALSE),
+                         numericInput(ns("lda_pt"),"Point size",2,min=0.5,step=0.5)
+                       ) else
+                         p(style="font-size: 12px; color: #555555;",icon("circle-info")," Two classes give a single discriminant axis (LD1): the plot shows the density of the LD1 scores of each class.")
+                     )
+           ),
+           box_caret(ns('msp_lda_b'),
+                     title="Plot options",
+                     color="#c3cc74ff",
+                     div(
+                       pickerInput_fromtop_live(inputId = ns("palette"),
+                                                label = 'Palette',
+                                                choices =  NULL,
+                                                options=shinyWidgets::pickerOptions(windowPadding="top")),
+                       numericInput(ns("base_size"),"Base size",12),
+                       textInput(ns("title"),"Title:",""),
+                       textInput(ns("xlab"),"xlab:",""),
+                       textInput(ns("ylab"),"ylab:","")
+                     )
+           )
+    ),
+    column(8,class='mp0',
+           box_caret(
+             ns('msp_lda_c'),
+             title="Discriminant axes",
+             button_title = actionLink(ns("download_plot"),"Download",icon("download")),
+             div(uiOutput(ns("lda_note")),
+                 plotOutput(ns("lda_plot"),height="500px"))
+           )
+    )
+  )
+}
+msp_lda$server<-function(id,model,vals){
+  moduleServer(id,function(input,output,session){
+    # started again when the model changes: the observers of the earlier start are destroyed
+    .obs<-imesc_module_observers(session); observeEvent<-.obs$observeEvent; observe<-.obs$observe
+    box_caret_server('msp_lda_a')
+    box_caret_server('msp_lda_b')
+    box_caret_server('msp_lda_c')
+    m<-model
+
+    observeEvent(vals$newcolhabs,{
+      updatePickerInput(session,"palette",
+                        choices = vals$colors_img$val,
+                        choicesOpt = list(content = vals$colors_img$img),
+                        selected=vals$colors_img$val[1])
+    })
+
+    lda_data<-reactive({
+      req(inherits(m$finalModel,"lda"))
+      tryCatch(lda_scores(m),error=function(e) NULL)
+    })
+
+    output$lda_note<-renderUI({
+      d<-lda_data()
+      if(is.null(d)) return(div(class="alert alert-warning","The discriminant scores could not be computed for this model."))
+      acc<-mean(stats::predict(m$finalModel,newdata=d$X)$class==d$class)
+      p(style="font-size: 12px; color: #555555; margin: 4px 0;",
+        paste0("Training observations (n = ",nrow(d$scores),") on the linear discriminants of the final model. ",
+               "Share of the between-class separation: ",paste(d$labels,collapse=", "),
+               ". Training accuracy of the final model: ",round(100*acc,1),"% (optimistic; see 2.2 for the resampled performance)."))
+    })
+
+    lda_plot<-reactive({
+      d<-lda_data()
+      req(d)
+      req(input$palette)
+      cols<-vals$newcolhabs[[input$palette]](nlevels(d$class))
+      ps<-if(is.numeric(input$lda_pt)&&!is.na(input$lda_pt)) input$lda_pt else 2
+      sc<-d$scores
+      if(ncol(sc)==1){
+        df<-data.frame(LD1=sc[,1],class=d$class)
+        p<-ggplot(df,aes(x=LD1,fill=class,colour=class))+
+          geom_density(alpha=0.45,colour="grey30")+
+          geom_rug(sides="b",show.legend=FALSE)+
+          scale_fill_manual(values=cols)+scale_colour_manual(values=cols)+
+          labs(x=d$labels[1],y="Density",fill=NULL,colour=NULL)
+      } else {
+        ax<-input$lda_x; ay<-input$lda_y
+        req(ax%in%colnames(sc),ay%in%colnames(sc))
+        validate(need(ax!=ay,"Choose two different axes."))
+        df<-data.frame(x=sc[,ax],y=sc[,ay],class=d$class)
+        p<-ggplot(df,aes(x=x,y=y,colour=class))
+        if(isTRUE(input$lda_ellipse)){
+          # an ellipse needs at least 3 observations per class
+          big<-names(which(table(df$class)>=3))
+          p<-p+stat_ellipse(data=df[df$class%in%big,,drop=FALSE],level=0.95,type="norm",show.legend=FALSE)
+        }
+        p<-p+geom_point(size=ps,alpha=0.8)
+        if(isTRUE(input$lda_centroids)){
+          cen<-stats::aggregate(df[c("x","y")],list(class=df$class),mean)
+          p<-p+geom_point(data=cen,aes(x=x,y=y,fill=class),shape=23,size=ps*2.2,colour="black",show.legend=FALSE)+
+            scale_fill_manual(values=cols)
+        }
+        if(isTRUE(input$lda_arrows)){
+          r<-suppressWarnings(stats::cor(as.matrix(d$X),sc[,c(ax,ay)]))
+          r<-r[stats::complete.cases(r),,drop=FALSE]
+          if(nrow(r)){
+            k<-0.45*min(diff(range(df$x)),diff(range(df$y)))
+            ar<-data.frame(var=rownames(r),xend=r[,1]*k,yend=r[,2]*k)
+            p<-p+geom_segment(data=ar,aes(x=0,y=0,xend=xend,yend=yend),inherit.aes=FALSE,
+                              arrow=grid::arrow(length=grid::unit(0.18,"cm")),colour="grey25")+
+              geom_text(data=ar,aes(x=xend*1.12,y=yend*1.12,label=var),inherit.aes=FALSE,size=3.4,colour="grey15")
+          }
+        }
+        p<-p+scale_colour_manual(values=cols)+labs(x=d$labels[ax],y=d$labels[ay],colour=NULL)
+      }
+      p<-p+theme_bw(base_size=input$base_size)+
+        theme(panel.grid.minor=element_blank())
+      if(nzchar(input$title)) p<-p+ggtitle(input$title)
+      if(nzchar(input$xlab)) p<-p+xlab(input$xlab)
+      if(nzchar(input$ylab)) p<-p+ylab(input$ylab)
+      p
+    })
+
+    output$lda_plot<-renderPlot(lda_plot())
+
+    observeEvent(input$download_plot,ignoreInit = T,{
+      vals$hand_plot<-"generic_gg"
+      module_ui_figs("downfigs")
+      generic=imesc_plot_or_null(lda_plot())
+      name_c<-"Discriminant axes"
+      datalist_name<-attr(vals$cur_caret_model,"model_name")
+      mod_downcenter<-callModule(module_server_figs,"downfigs", vals=vals,generic=generic,message="LDA-axes",datalist_name=datalist_name,name_c=name_c)
+    })
+    return(NULL)
+  })
+}
 msp_nb<-list()
 msp_nb$ui<-function(id,model){
   req(inherits(model$finalModel,"NaiveBayes"))
@@ -8624,7 +8785,7 @@ model_results$ui<-function(id){
 
                                           align="right",actionButton(ns('run_feature'),"RUN >>",style="height: 20px;font-size: 11px;padding: 2px")),
                                       div(class="radio_search",
-                                          radioGroupButtons(ns("useModel"), span("Use Model:",tipright(paste0("Use a model based technique for measuring variable importance?. TRUE is only available for ", code('rf','gbm','glm','cforest', 'avNNet','nnet','rpart')))), choices = FALSE)
+                                          radioGroupButtons(ns("useModel"), span("Use Model:",tipright(paste0("Use a model based technique for measuring variable importance?. TRUE is only available for models with their own importance measure, e.g. ", code('rf','gbm','glm','gam','cforest', 'avNNet','nnet','rpart')))), choices = FALSE)
                                       ),
                                       numericInput(ns("nvars"),span("+ nvars:",tipright("Number of variables to display")), value=20,  step=1),
                                       colourpicker::colourInput(ns("feat_palette"),"Palette:","#191970"),
@@ -10352,7 +10513,13 @@ model_results$server<-function(id,vals){
       msp_inserted<<-character(0)
       req(length(model()$finalModel)>0)
 
-      if(inherits(model()$finalModel,"NaiveBayes")){
+      if(inherits(model()$finalModel,"lda")){
+        insert_msp(
+                  tabPanel("2.7 Discriminant axes",value="msp_lda",
+                           msp_lda$ui(ns("lda"),model()),
+                           uiOutput(ns("lda_plot"))
+                  ))
+      } else if(inherits(model()$finalModel,"NaiveBayes")){
         insert_msp(
                   tabPanel("2.7 Densities",value="msp_nb",
                            msp_nb$ui(ns("nb"),model()),
@@ -10464,6 +10631,11 @@ model_results$server<-function(id,vals){
     })
 
 
+    output$lda_plot<-renderUI({
+      req(inherits(model()$finalModel,"lda"))
+      msp_lda$server("lda",model(),vals)
+      NULL
+    })
     output$nb_density<-renderUI({
       req(inherits(model()$finalModel,"NaiveBayes"))
       msp_nb$server("nb",model(),vals)
@@ -12216,7 +12388,7 @@ sl_tuning$server<-function(id,vals){
     observeEvent(vals$cmodel,{
       req(vals$cmodel)
       choices<-c("grid","random","custom-grid")
-      if(vals$cmodel=="glm"){
+      if(identical(as.character(model_parameters[[vals$cmodel]]$parameter),"parameter")){
         choices=choices[1:2]
       }
       selected<-get_selected_from_choices(vals$cur_caret_search,choices)
@@ -12825,7 +12997,7 @@ sl_module$server<-function(id,vals){
               tiphelp_icon(actionLink(ns("model_help"),icon('fas fa-question-circle')),"About the algorithm and its R documentation","right"),
 
             ),
-        if(vals$cmodel!='glm')
+        if(!identical(as.character(model_parameters[[vals$cmodel]]$parameter),"parameter"))
           p(style="display: flex",class="mp0",
             tiphelp(paste0("Parameters included in the tuning grid search:</p> argument name (e.g. mtry), the type of data in the parameter grid (e.g. numeric, character) and textual labels for the parameter.")),
             strong("Tuning:"),
@@ -13180,6 +13352,11 @@ sl_module$server<-function(id,vals){
           )
         }
         trControl=do.call(caret::trainControl,trControl_list)
+        if(vals$cmodel=="gam"&&ncol(x)>8) showNotification(paste0("gam fits one smooth term (about 10 coefficients) per predictor: with ",ncol(x)," predictors training can take many minutes, more so for classification. Consider selecting fewer predictors."),type="warning",duration=12)
+if(vals$cmodel%in%c("glm","gam")&&is.factor(y)&&nlevels(droplevels(y))>2){
+          showNotification(paste0(vals$cmodel," classifies two classes only; Y has ",nlevels(droplevels(y))," classes. Use another model (e.g. lda, rf) or a two-class Y."),type="error",duration=10)
+          req(FALSE)
+        }
         method_train<-vals$cmodel
         if(method_train=="gaussprRadial"){
           method_train=SL_models$gaussprRadial
@@ -13426,6 +13603,11 @@ sl_module$server<-function(id,vals){
                 )
               }
               trControl=do.call(caret::trainControl,trControl_list)
+              if(vals$cmodel=="gam"&&ncol(x)>8) showNotification(paste0("gam fits one smooth term (about 10 coefficients) per predictor: with ",ncol(x)," predictors training can take many minutes, more so for classification. Consider selecting fewer predictors."),type="warning",duration=12)
+if(vals$cmodel%in%c("glm","gam")&&is.factor(y)&&nlevels(droplevels(y))>2){
+                showNotification(paste0(vals$cmodel," classifies two classes only; Y has ",nlevels(droplevels(y))," classes. Use another model (e.g. lda, rf) or a two-class Y."),type="error",duration=10)
+                req(FALSE)
+              }
               method_train<-vals$cmodel
               if(method_train=="gaussprRadial"){
                 method_train=SL_models$gaussprRadial
@@ -14208,4 +14390,3 @@ size_evaluation <- function(sf_dat,column = "y",autocor_column = NULL,k = 5,n_si
 
   return(out)
 }
-

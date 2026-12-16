@@ -157,10 +157,12 @@ imesc_search_index<-function(){
       "smw split moving window descontinuidade breakpoints pwrda piecewise quebras gradiente",DESC("tab9"),"desc-segrda"),
     E("CCA",DT,"Canonical correspondence analysis: constrained ordination with unimodal responses.",
       "correspondencia canonica canonical correspondence constrained unimodal qui-quadrado chi-square ordenacao restrita",DESC("tab_cca"),"desc-cca"),
-    E("Temporal Descriptives",DT,"Time series, period summaries, autocorrelation, trend, decomposition and change.",
+    E("Temporal Descriptives",DT,"Time series, period summaries, autocorrelation, periodogram, cross-correlation, trend, decomposition and change.",
       "serie temporal time series tempo temporal",DESC("tab10"),"desc-temporal-descriptives"),
     E("Period summary",paste0(DT,B,"Temporal Descriptives"),"Box plots by month, year or season.","mensal anual sazonal estacao month year season",TEMP("period"),"desc-temporal-descriptives"),
     E("Autocorrelation (ACF)",paste0(DT,B,"Temporal Descriptives"),"Autocorrelation function of a series.","acf autocorrelacao temporal",TEMP("acf"),"desc-temporal-descriptives"),
+    E("Periodogram (spectral analysis)",paste0(DT,B,"Temporal Descriptives"),"Dominant cycles of a series: spectrum by period (spec.pgram).",
+      "periodograma espectro spectrum spectral analysis analise espectral fourier ciclos cycles periodicidade periodicity frequencia frequency spec.pgram",TEMP("spec"),"desc-temporal-descriptives"),
     E("Cross-correlation (CCF)",paste0(DT,B,"Temporal Descriptives"),"Lagged correlation between a variable and a reference.",
       "ccf correlacao cruzada defasagem lag atraso lead lagged",TEMP("ccf"),"desc-temporal-descriptives"),
     E("Trend (Mann-Kendall, Sen)",paste0(DT,B,"Temporal Descriptives"),"Linear trend, Mann-Kendall test and Sen's slope.",
@@ -215,7 +217,7 @@ imesc_search_index<-function(){
 
     # ---- Supervised -------------------------------------------------------------------------
     E("Train a supervised model",SA,"Choose the model, tuning and validation, and train it.",
-      "treinar train modelo machine learning aprendizado de maquina random forest rf svm gbm glm knn naive bayes neural network redes neurais xyf cforest rpart arvore",
+      "treinar train modelo machine learning aprendizado de maquina random forest rf svm gbm glm knn naive bayes neural network redes neurais xyf cforest rpart arvore lda linear discriminant analysis analise discriminante gam generalized additive model modelo aditivo generalizado splines",
       SL("tab1"),"supervised-algorithms"),
     E("Validation (cross-validation)",paste0(SA,B,"Training"),"k-fold, LOOCV, bootstrap, spatial, temporal and spatiotemporal block CV.",
       "validacao cruzada cross-validation cv k-fold loocv bootstrap blocos espaciais spatial block temporal block prequential spatiotemporal",

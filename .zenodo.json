@@ -1,0 +1,27 @@
+{
+  "title": "iMESc: An Interactive Machine Learning App for Environmental Science",
+  "upload_type": "software",
+  "description": "This app is intended to dynamically integrate machine learning techniques to explore multivariate data sets.",
+  "creators": [
+    {
+      "name": "Vieira, Danilo Cândido",
+      "affiliation": "Instituto Oceanográfico, Universidade de São Paulo",
+      "orcid": "0000-0002-7989-6553"
+    },
+    {
+      "name": "Fonseca, Gustavo",
+      "affiliation": "Universidade Federal de São Paulo",
+      "orcid": "0000-0001-8625-4279"
+    }
+  ],
+  "license": "cc-by-nc-nd-4.0",
+  "keywords": ["machine learning", "environmental science", "shiny", "R"],
+  "related_identifiers": [
+    {
+      "identifier": "10.3389/fenvs.2025.1533292",
+      "relation": "isSupplementTo",
+      "scheme": "doi",
+      "resource_type": "publication-article"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+title: "iMESc: An Interactive Machine Learning App for Environmental Science"
+message: "If you use iMESc, please cite the software and the article in 'preferred-citation'."
+type: software
+authors:
+  - given-names: Danilo Cândido
+    family-names: Vieira
+    orcid: "https://orcid.org/0000-0002-7989-6553"
+    affiliation: "Instituto Oceanográfico, Universidade de São Paulo"
+  - given-names: Gustavo
+    family-names: Fonseca
+    orcid: "https://orcid.org/0000-0001-8625-4279"
+    affiliation: "Universidade Federal de São Paulo"
+version: 1.1.0
+date-released: "2026-12-16"
+doi: 10.5281/zenodo.6484065
+url: "https://github.com/DaniloCVieira/iMESc"
+repository-code: "https://github.com/DaniloCVieira/iMESc"
+license: CC-BY-NC-ND-4.0
+keywords:
+  - machine learning
+  - environmental science
+  - shiny
+  - R
+preferred-citation:
+  type: article
+  title: "iMESc - an interactive machine learning app for environmental sciences"
+  authors:
+    - family-names: Vieira
+      given-names: Danilo Cândido
+    - family-names: Paula
+      given-names: Fabiana S.
+    - family-names: Yaginuma
+      given-names: Luciana E.
+    - family-names: Fonseca
+      given-names: Gustavo
+  journal: "Frontiers in Environmental Science"
+  volume: 13
+  year: 2025
+  doi: 10.3389/fenvs.2025.1533292
